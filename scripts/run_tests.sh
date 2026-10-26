@@ -136,6 +136,7 @@ echo "log: $LOG"
 # ---------------------------------------------------------------------- run
 xcodebuild test \
   -scheme LunaReader \
+  -testPlan Luna \
   -destination "platform=iOS Simulator,id=$DEVICE" \
   -configuration Debug \
   -derivedDataPath "${LUNA_TEST_DD:-$REPO/.build-dd-tests}" \
@@ -147,7 +148,7 @@ XCB=$!
 # the presence of one means nothing. The run is over only once the ROOT suite
 # closes; its summary is then the last such line in the log.
 root_finished() {
-  grep -qE "Test Suite '(All tests|Selected tests|.*\.xctest)' (passed|failed) at" \
+  grep -qE "Test Suite '(All tests|Selected tests)' (passed|failed) at" \
     "$LOG" 2>/dev/null
 }
 
@@ -181,10 +182,10 @@ XCB_STATUS=$?
 
 # ------------------------------------------------------------------ verdict
 SUMMARY="$(summary_line)"
-if [[ -z "$SUMMARY" ]]; then
+if [[ -z "$SUMMARY" ]] || ! root_finished; then
   echo
-  echo "NO TEST SUMMARY — the run never got as far as executing tests."
-  echo "That is a real failure (build error, or the runner never connected)."
+  echo "NO COMPLETE TEST SUMMARY — the root suite never finished."
+  echo "That is a real failure (build error, interrupted run, or runner failure)."
   grep -E "^(.*error:|\*\* (BUILD|TEST) FAILED)" "$LOG" | sort -u | head -20
   echo "full log: $LOG"
   exit 2

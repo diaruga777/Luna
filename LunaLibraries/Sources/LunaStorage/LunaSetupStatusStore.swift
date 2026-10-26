@@ -264,7 +264,7 @@ public final class LunaSetupStatusStore {
             Self.sharedShortcutKey,
             Self.sharedShareActionKey,
             Self.centralShareActionKey,
-        ] + LunaApp.allCases.flatMap({ app in
+        ] + (LunaApp.allCases + [.reader, .downloader, .priceTracker]).flatMap({ app in
             [
                 Self.shortcutInstallPressedKey(for: app),
                 Self.shortcutIntentRunKey(for: app),

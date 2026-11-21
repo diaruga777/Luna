@@ -284,8 +284,9 @@ final class SafariXEligibilityTests: XCTestCase {
         js.evaluate("document.getElementById(window.__lunaPillID).click(); void 0")
         XCTAssertFalse(player, "Opening the menu must not immediately start playback")
         XCTAssertEqual(js.string("Array.from(document.querySelectorAll('[role=menuitem]')).map(x => x.textContent).join('|')"), "Play Video|Open in Luna|Hide")
-        XCTAssertEqual(js.number("document.getElementById(window.__lunaPillID).getBoundingClientRect().width"), 52)
-        XCTAssertEqual(js.number("document.getElementById(window.__lunaPillID).getBoundingClientRect().height"), 52)
+        let pillRect = "document.getElementById(window.__lunaPillID).getBoundingClientRect()"
+        XCTAssertEqual(js.number("\(pillRect).width * visualViewport.scale"), 52, accuracy: 0.01)
+        XCTAssertEqual(js.number("\(pillRect).height * visualViewport.scale"), 52, accuracy: 0.01)
         XCTAssertLessThan(js.number("document.getElementById('luna-action-menu').getBoundingClientRect().bottom"),
                           js.number("document.getElementById(window.__lunaPillID).getBoundingClientRect().top"),
                           "The menu should anchor immediately above the circle")

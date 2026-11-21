@@ -21,7 +21,7 @@ final class ProductHistoryPillRenderTests: XCTestCase {
     /// A fresh document (so one test's pills never leak into the next) with the
     /// content script and the generated tables loaded, then `script`.
     private func run(_ script: String) {
-        js.load(html: "<h1>Widget</h1>", urlString: "https://shop.example/p/1", scripts: [
+        js.load(urlString: "https://shop.example/p/1", scripts: [
             SafariJSTestHarness.newsHosts,
             SafariJSTestHarness.productRules,
             SafariJSTestHarness.contentScript,
@@ -130,6 +130,57 @@ final class ProductHistoryPillRenderTests: XCTestCase {
                 });
             })()
             """), "the stack snaps to the leading edge and remains clear of the top padding")
+    }
+
+    func testPillSizeAndEdgePaddingSurvivePinchZoomAndPanning() throws {
+        // Drive the viewport events directly and run one queued layout frame at a time.
+        js.load(urlString: "https://shop.example/p/1", scripts: [
+            """
+            const geometry = { scale: 1, offsetTop: 0, offsetLeft: 0, width: 390, height: 844 };
+            for (const key of Object.keys(geometry)) {
+                Object.defineProperty(visualViewport, key, { get: () => geometry[key] });
+            }
+            let frame;
+            window.requestAnimationFrame = callback => { frame = callback; return 1; };
+            void 0;
+            """,
+            SafariJSTestHarness.contentScript,
+        ])
+        let samples = try XCTUnwrap(js.evaluate("""
+            (() => {
+                window.__lunaRenderProductPills({ supportsProducts: true, scheme: 'luna' },
+                    { hasHistory: true, isTracked: false, amount: '79.99', currency: 'USD', day: '2026-01-12' });
+                function update(type) {
+                    visualViewport.dispatchEvent(new Event(type));
+                    if (frame) {
+                        const callback = frame;
+                        frame = null;
+                        callback();
+                    }
+                    const pill = document.getElementById('queue-read-button').getBoundingClientRect();
+                    const history = document.getElementById('queue-history-pill').getBoundingClientRect();
+                    return {
+                        width: pill.width * geometry.scale,
+                        bottom: (geometry.offsetTop + geometry.height - pill.bottom) * geometry.scale,
+                        right: (geometry.offsetLeft + geometry.width - pill.right) * geometry.scale,
+                        gap: (pill.top - history.bottom) * geometry.scale
+                    };
+                }
+                const initial = update('resize');
+                Object.assign(geometry, { scale: 2, offsetTop: 80, offsetLeft: 30, width: 195, height: 422 });
+                const zoomed = update('resize');
+                Object.assign(geometry, { offsetTop: 220, offsetLeft: 100 });
+                const panned = update('scroll');
+                Object.assign(geometry, { scale: 1, offsetTop: 0, offsetLeft: 0, width: 390, height: 844 });
+                return [initial, zoomed, panned, update('resize')];
+            })()
+            """) as? [[String: Double]])
+        for sample in samples {
+            XCTAssertEqual(try XCTUnwrap(sample["width"]), 52, accuracy: 0.1)
+            XCTAssertEqual(try XCTUnwrap(sample["bottom"]), 16, accuracy: 0.1)
+            XCTAssertEqual(try XCTUnwrap(sample["right"]), 16, accuracy: 0.1)
+            XCTAssertEqual(try XCTUnwrap(sample["gap"]), 10, accuracy: 0.1)
+        }
     }
 
     // MARK: - The alternative-seller lookup

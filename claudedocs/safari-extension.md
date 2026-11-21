@@ -143,12 +143,12 @@ snaps it to that edge. The `lunaPillPosition` record in `browser.storage.local`
 stores the snapped side plus a normalized vertical position, so it survives page
 reloads and carries to every eligible site. A normalized value (rather than a
 pixel offset) preserves the intended height through rotation and different Safari
-viewport sizes. Each layout pass measures CSS `safe-area-inset-top` and
-`safe-area-inset-bottom`, then clamps the entire group inside those insets plus
-16pt padding. This applies to the two-high product stack as one unit, not just
-the pill that began the drag. `ProductHistoryPillRenderTests` covers the removed
-chevron, drag installation on both pill types, left/right placement, and the
-viewport clamp.
+viewport sizes. The stack follows the visual viewport as Safari zooms, pans or
+resizes it. The pills and their action menu counter-scale with the viewport so
+controls keep their screen size. The stack clamps inside the top and bottom safe
+areas with 16pt of extra padding. The 10pt gap between stacked product pills
+also stays constant as the page zooms. `ProductHistoryPillRenderTests` covers
+drag installation, side placement, and stack geometry through zoom and pan.
 
 ## The in-page setup confirmation
 

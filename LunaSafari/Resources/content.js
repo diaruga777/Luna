@@ -2331,6 +2331,7 @@
             font: "500 13px/1 -apple-system, system-ui, sans-serif",
             boxSizing: "border-box", display: "inline-flex",
             alignItems: "center", justifyContent: "center", whiteSpace: "nowrap",
+            width: "max-content",
             border: "none", borderRadius: "999px", padding: "8px 14px",
             margin: "0", boxShadow: "0 4px 14px rgba(0,0,0,0.25)",
             // This is informational on a tap, but it must receive a long press
@@ -2423,6 +2424,7 @@
             font: "500 13px/1 -apple-system, system-ui, sans-serif",
             boxSizing: "border-box", display: "inline-flex",
             alignItems: "center", justifyContent: "center", whiteSpace: "nowrap",
+            width: "max-content",
             border: "none", borderRadius: "999px", padding: "8px 14px",
             margin: "0", boxShadow: "0 4px 14px rgba(0,0,0,0.25)",
             // An informational seller result is still a drag handle. A normal
@@ -3311,31 +3313,39 @@
         return { side: value.side, verticalFraction: Math.max(0, Math.min(1, fraction)) };
     }
 
-    // `env(safe-area-inset-*)` is only available to CSS, not JavaScript. A
-    // permanently inert probe turns those values into measurements we can use
-    // when clamping the whole stack. This matters on notched phones where the
-    // browser's layout viewport still reaches under the hardware edges.
-    function lunaPillSafeAreaInsets() {
+    // An inert element at the fixed origin exposes the safe-area insets and
+    // lets us translate client coordinates back to CSS positioning coordinates.
+    function lunaPillViewportProbe() {
         var probe = document.getElementById("luna-pill-safe-area-probe");
         if (!probe) {
             probe = document.createElement("div");
             probe.id = "luna-pill-safe-area-probe";
             probe.setAttribute("aria-hidden", "true");
             applyStyle(probe, {
-                position: "fixed", left: "0", top: "0", width: "0", height: "0",
+                position: "fixed", left: "0", top: "0", width: "0", height: "0", margin: "0",
                 paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)",
                 visibility: "hidden", pointerEvents: "none", zIndex: "-1"
             });
             (document.body || document.documentElement).appendChild(probe);
         }
-        var style = getComputedStyle(probe);
+        return probe;
+    }
+
+    // Fixed elements use layout-viewport coordinates. The visual viewport
+    // tells us which part of that coordinate space is on screen.
+    function lunaPillViewport() {
+        var viewport = window.visualViewport;
+        var hasViewport = viewport && viewport.width > 0 && viewport.height > 0;
         return {
-            top: Math.max(0, parseFloat(style.paddingTop) || 0),
-            bottom: Math.max(0, parseFloat(style.paddingBottom) || 0)
+            top: hasViewport ? viewport.offsetTop : 0,
+            height: hasViewport ? viewport.height : window.innerHeight,
+            left: hasViewport ? viewport.offsetLeft : 0,
+            width: hasViewport ? viewport.width : window.innerWidth,
+            scale: hasViewport ? viewport.scale || 1 : 1
         };
     }
 
-    function lunaPillStackLayout(pills) {
+    function lunaPillStackLayout(pills, scale) {
         // The action pill is level 0. The informational history/seller pill
         // declares level 1 only while it stacks above that action. Sorting by
         // descending level therefore lays the visual group from top to bottom.
@@ -3344,19 +3354,30 @@
             var bLevel = parseInt(b.getAttribute("data-luna-pill-stack-level") || "0", 10) || 0;
             return bLevel - aLevel;
         });
-        var height = 0;
-        for (var i = 0; i < ordered.length; i++) {
-            height += ordered[i].getBoundingClientRect().height;
-            if (i > 0) { height += PILL_STACK_GAP; }
-        }
-        return { pills: ordered, height: height };
+        var gap = PILL_STACK_GAP / scale;
+        var height = gap * (ordered.length - 1);
+        var rects = ordered.map(function (pill) {
+            var rect = pill.getBoundingClientRect();
+            height += rect.height;
+            return rect;
+        });
+        return { pills: ordered, rects: rects, height: height, gap: gap };
     }
 
-    function lunaPillTopForFraction(groupHeight, fraction) {
-        var safeArea = lunaPillSafeAreaInsets();
-        var minTop = safeArea.top + PILL_EDGE_PADDING;
-        var maxTop = Math.max(minTop, window.innerHeight - safeArea.bottom - PILL_EDGE_PADDING - groupHeight);
-        return minTop + (maxTop - minTop) * fraction;
+    function lunaPillVerticalRange(viewport, groupHeight) {
+        var style = getComputedStyle(lunaPillViewportProbe());
+        var safeTop = parseFloat(style.paddingTop) || 0;
+        var safeBottom = parseFloat(style.paddingBottom) || 0;
+        var min = viewport.top + (safeTop + PILL_EDGE_PADDING) / viewport.scale;
+        var max = viewport.top + viewport.height - (safeBottom + PILL_EDGE_PADDING) / viewport.scale - groupHeight;
+        return { min: min, max: Math.max(min, max) };
+    }
+
+    function updateLunaPillDragFraction(event, drag, viewport, origin) {
+        var range = lunaPillVerticalRange(viewport, drag.groupHeight / viewport.scale);
+        var top = event.clientY - origin.top - drag.offsetY / viewport.scale;
+        lunaPillPosition.verticalFraction = range.max === range.min
+            ? 0 : Math.max(0, Math.min(1, (top - range.min) / (range.max - range.min)));
     }
 
     function persistLunaPillPosition() {
@@ -3402,7 +3423,8 @@
             if (event.isPrimary === false || lunaPillDrag) { return; }
             var pills = renderedLunaPills();
             if (!pills.length) { return; }
-            var layout = lunaPillStackLayout(pills);
+            var viewport = lunaPillViewport();
+            var layout = lunaPillStackLayout(pills, viewport.scale);
             for (var i = 0; i < layout.pills.length; i++) { layout.pills[i].style.transition = "none"; }
             var groupTop = layout.pills[0].getBoundingClientRect().top;
             lunaPillDrag = {
@@ -3410,8 +3432,8 @@
                 source: pill,
                 originX: event.clientX,
                 originY: event.clientY,
-                offsetY: event.clientY - groupTop,
-                groupHeight: layout.height,
+                offsetY: (event.clientY - groupTop) * viewport.scale,
+                groupHeight: layout.height * viewport.scale,
                 active: false, hasMoved: false,
                 timer: setTimeout(function () {
                     if (!lunaPillDrag) { return; }
@@ -3436,12 +3458,11 @@
         drag.source.__lunaSuppressNextClick = true;
         event.preventDefault();
         event.stopPropagation();
-        lunaPillPosition.side = event.clientX < window.innerWidth / 2 ? "left" : "right";
-        var safeArea = lunaPillSafeAreaInsets();
-        var minTop = safeArea.top + PILL_EDGE_PADDING;
-        var maxTop = Math.max(minTop, window.innerHeight - safeArea.bottom - PILL_EDGE_PADDING - drag.groupHeight);
-        lunaPillPosition.verticalFraction = maxTop === minTop
-            ? 0 : Math.max(0, Math.min(1, (event.clientY - drag.offsetY - minTop) / (maxTop - minTop)));
+        var viewport = lunaPillViewport();
+        var origin = lunaPillViewportProbe().getBoundingClientRect();
+        var midpoint = origin.left + viewport.left + viewport.width / 2;
+        lunaPillPosition.side = event.clientX < midpoint ? "left" : "right";
+        updateLunaPillDragFraction(event, drag, viewport, origin);
         persistLunaPillPosition();
         updateLunaPillPositioning(true);
     }
@@ -3449,8 +3470,10 @@
     window.addEventListener("pointermove", function (event) {
         if (!lunaPillDrag || event.pointerId !== lunaPillDrag.pointerID) { return; }
         var drag = lunaPillDrag;
+        var viewport = lunaPillViewport();
         if (!drag.active) {
-            if (Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY) > PILL_DRAG_SLOP) {
+            var distance = Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY);
+            if (distance * viewport.scale > PILL_DRAG_SLOP) {
                 clearTimeout(drag.timer);
                 lunaPillDrag = null;
             }
@@ -3459,11 +3482,7 @@
         event.preventDefault();
         event.stopPropagation();
         drag.hasMoved = true;
-        var safeArea = lunaPillSafeAreaInsets();
-        var minTop = safeArea.top + PILL_EDGE_PADDING;
-        var maxTop = Math.max(minTop, window.innerHeight - safeArea.bottom - PILL_EDGE_PADDING - drag.groupHeight);
-        lunaPillPosition.verticalFraction = maxTop === minTop
-            ? 0 : Math.max(0, Math.min(1, (event.clientY - drag.offsetY - minTop) / (maxTop - minTop)));
+        updateLunaPillDragFraction(event, drag, viewport, lunaPillViewportProbe().getBoundingClientRect());
         updateLunaPillPositioning();
     }, { passive: false, capture: true });
     window.addEventListener("pointerup", function (event) { stopLunaPillDrag(event, false); }, { passive: false, capture: true });
@@ -3476,23 +3495,46 @@
         closeLunaMenu(false);
         var pills = renderedLunaPills();
         if (!pills.length) { return; }
-        var layout = lunaPillStackLayout(pills);
-        var top = lunaPillTopForFraction(layout.height, lunaPillPosition.verticalFraction);
+        var viewport = lunaPillViewport();
+        // Counter WebKit's pinch scale before measuring the stack.
+        pills.forEach(function (pill) {
+            pill.style.transformOrigin = "top left";
+            pill.style.transform = "scale(" + (1 / viewport.scale) + ")";
+        });
+        var layout = lunaPillStackLayout(pills, viewport.scale);
+        var range = lunaPillVerticalRange(viewport, layout.height);
+        var top = range.min + (range.max - range.min) * lunaPillPosition.verticalFraction;
+        var padding = PILL_EDGE_PADDING / viewport.scale;
         for (var i = 0; i < layout.pills.length; i++) {
             var pill = layout.pills[i];
             installLunaPillDrag(pill);
             pill.style.transition = animated ? "top 0.18s ease" : "none";
             pill.style.top = top + "px";
             pill.style.bottom = "auto";
-            pill.style.left = lunaPillPosition.side === "left" ? PILL_EDGE_PADDING + "px" : "auto";
-            pill.style.right = lunaPillPosition.side === "right" ? PILL_EDGE_PADDING + "px" : "auto";
-            top += pill.getBoundingClientRect().height + PILL_STACK_GAP;
+            var rect = layout.rects[i];
+            var left = lunaPillPosition.side === "left" ? viewport.left + padding
+                : viewport.left + viewport.width - padding - rect.width;
+            pill.style.left = left + "px";
+            pill.style.right = "auto";
+            top += rect.height + layout.gap;
         }
     }
 
-    // Rotation and Safari's viewport changes keep the selected side and ratio,
-    // then clamp the resulting stack back inside both safe areas.
-    window.addEventListener("resize", updateLunaPillPositioning);
+    // Safari can pan or resize the visual viewport without a layout resize.
+    // Coalesce viewport events so a gesture lays out the stack once per frame.
+    var lunaPillViewportFrame = null;
+    function scheduleLunaPillPositioning() {
+        if (lunaPillViewportFrame !== null) { return; }
+        lunaPillViewportFrame = window.requestAnimationFrame(function () {
+            lunaPillViewportFrame = null;
+            updateLunaPillPositioning();
+        });
+    }
+    window.addEventListener("resize", scheduleLunaPillPositioning);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", scheduleLunaPillPositioning);
+        window.visualViewport.addEventListener("scroll", scheduleLunaPillPositioning);
+    }
     loadLunaPillPosition();
     // Small test hooks exercise the real layout path without requiring an
     // extension host (SafariJSTestHarness has no browser.storage).
@@ -3607,17 +3649,20 @@
         (document.body || document.documentElement).appendChild(menu);
         if (typeof menu.showPopover === "function") { try { menu.showPopover(); } catch (_) {} }
         var anchor = pill.getBoundingClientRect();
-        var box = visiblePageBox();
-        var height = menu.getBoundingClientRect().height;
-        var width = window.visualViewport ? window.visualViewport.width : window.innerWidth;
-        var leftEdge = window.visualViewport ? window.visualViewport.offsetLeft : 0;
-        var left = lunaPillPosition.side === "left" ? anchor.left : anchor.right - 200;
-        menu.style.left = Math.max(leftEdge + 8, Math.min(left, leftEdge + width - 208)) + "px";
-        menu.style.right = "auto";
-        var top = anchor.top - height - 8;
-        if (top < box.top + 8) { top = anchor.bottom + 8; }
-        menu.style.top = Math.max(box.top + 8, Math.min(top, box.top + box.height - height - 8)) + "px";
-        menu.style.bottom = "auto";
+        // On iOS, client rects shift with the visual viewport as Safari pans.
+        var origin = lunaPillViewportProbe().getBoundingClientRect();
+        var viewport = lunaPillViewport();
+        var gap = 8 / viewport.scale;
+        menu.style.transformOrigin = "top left";
+        menu.style.transform = "scale(" + (1 / viewport.scale) + ")";
+        var rect = menu.getBoundingClientRect();
+        var left = (lunaPillPosition.side === "left" ? anchor.left : anchor.right - rect.width) - origin.left;
+        menu.style.left = Math.max(viewport.left + gap,
+            Math.min(left, viewport.left + viewport.width - rect.width - gap)) + "px";
+        var top = anchor.top - origin.top - rect.height - gap;
+        if (top < viewport.top + gap) { top = anchor.bottom - origin.top + gap; }
+        menu.style.top = Math.max(viewport.top + gap,
+            Math.min(top, viewport.top + viewport.height - rect.height - gap)) + "px";
         pill.setAttribute("aria-expanded", "true");
         var outside = function (event) {
             if (!menu.contains(event.target) && !pill.contains(event.target)) { closeLunaMenu(false); }

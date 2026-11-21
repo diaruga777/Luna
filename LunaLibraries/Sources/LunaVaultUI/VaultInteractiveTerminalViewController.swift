@@ -27,9 +27,9 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
     init(client: VaultMacCommandClient) {
         self.client = client
         super.init(nibName: nil, bundle: nil)
-        title = "Mac Terminal"
+        title = "Terminal"
         navigationItem.largeTitleDisplayMode = .never
-        if client.allowsExecution, let bytes = UserDefaults.standard.data(forKey: Self.ticketKey) {
+        if !client.isDemo, let bytes = UserDefaults.standard.data(forKey: Self.ticketKey) {
             ticket = try? JSONDecoder().decode(Ticket.self, from: bytes)
         }
     }
@@ -46,12 +46,11 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
         status.numberOfLines = 0
         status.text = "Connecting…"
         terminal.terminalDelegate = self
-        terminal.isUserInteractionEnabled = client.allowsExecution
         terminal.linkReporting = .none
         terminal.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         terminal.nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
         terminal.nativeBackgroundColor = UIColor(white: 0.08, alpha: 1)
-        terminal.accessibilityLabel = "Mac Terminal"
+        terminal.accessibilityLabel = "Terminal"
         let stack = UIStackView(arrangedSubviews: [status, terminal])
         stack.axis = .vertical
         stack.spacing = 6
@@ -63,7 +62,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
             stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
-        if client.allowsExecution { installTerminalControls() }
+        installTerminalControls()
         NotificationCenter.default.addObserver(self, selector: #selector(background), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
@@ -108,8 +107,9 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
     }
 
     private func save(_ value: Ticket?) {
+        let previous = ticket
         ticket = value
-        guard client.allowsExecution else { return }
+        guard !client.isDemo, (value ?? previous)?.connection.isLocal != true else { return }
         UserDefaults.standard.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.ticketKey)
     }
 
@@ -120,7 +120,14 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                 let connection = try await client.connection()
                 guard let self, !Task.isCancelled else { return }
                 var currentTicket = ticket
-                if start {
+                let switched = currentTicket.map {
+                    $0.connection != connection && ($0.connection.isLocal || connection.isLocal)
+                } ?? false
+                if start || switched {
+                    if switched {
+                        offset = 0
+                        terminal.feed(byteArray: [27, 99][...])
+                    }
                     let new = Ticket(connection: connection, id: UUID())
                     save(new); openedTicket = true
                     currentTicket = new
@@ -141,10 +148,6 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                         terminal.feed(byteArray: Array(block)[...])
                         offset += Int64(block.count)
                         continue
-                    }
-                    if !client.allowsExecution {
-                        setStatus("Demo terminal · Read only")
-                        return
                     }
                     if idlePolls % 8 == 0 {
                         remote = try await client.control(.terminalStatus(id), on: connection).terminal
@@ -179,8 +182,12 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
         background()
         Task {
             do {
-                if let old, try await client.connection() == old.connection {
-                    _ = try await client.control(.terminalClose(old.id), on: old.connection)
+                if let old {
+                    if old.connection.isLocal {
+                        _ = try await client.control(.terminalClose(old.id), on: old.connection)
+                    } else if try await client.connection() == old.connection {
+                        _ = try await client.control(.terminalClose(old.id), on: old.connection)
+                    }
                 }
                 save(nil); openedTicket = !startAnother
                 offset = 0
@@ -190,7 +197,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                     _ = terminal.resignFirstResponder()
                     setStatus("Terminal closed.")
                 }
-            } catch { showVaultCommandError(error, title: "Mac Terminal") }
+            } catch { showVaultCommandError(error, title: "Terminal") }
         }
     }
 
@@ -221,7 +228,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
     }
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
-        guard client.allowsExecution, attached, let ticket else { return }
+        guard attached, let ticket else { return }
         guard pendingInput.count + data.count <= 512 * 1024 else {
             setStatus("That paste is too large.")
             return

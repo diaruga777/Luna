@@ -17,6 +17,7 @@ public actor VaultMacCommandClient {
     public struct Connection: Codable, Equatable, Sendable {
         public let mac: DeviceID
         public let generation: UUID
+        var isLocal: Bool { mac == VaultMacCommandClient.localMac }
     }
 
     private struct Slot: Codable {
@@ -60,18 +61,25 @@ public actor VaultMacCommandClient {
         let item: UUID
     }
 
-    public nonisolated let allowsExecution: Bool
+    private static let localMac = try! DeviceID(bytes: SHA256Digest.hash(Data("Luna Vault local shell".utf8)))
+    private static let localGeneration = UUID(uuidString: "1A9BE066-EDB1-4972-B50F-D4044A8003BB")!
+    public nonisolated let isDemo: Bool
+    private let shell: VaultLocalShell
+    private var localTerminal: (id: UUID, terminal: VaultLocalTerminal)?
+    private var localRuns: [UUID: Task<Void, Never>] = [:]
     private let runtime: VaultConnectedRuntime
     private let root: URL
     private var transfers: Set<Transfer> = []
     private var staging: Set<Transfer> = []
     private static let diskReserve: Int64 = 256 * 1024 * 1024
 
-    public init(runtime: VaultConnectedRuntime, demo: Bool = false) throws {
+    public init(runtime: VaultConnectedRuntime, shell: VaultLocalShell, demo: Bool = false,
+                historyDirectory: URL? = nil) throws {
         self.runtime = runtime
-        allowsExecution = !demo
-        let directory = demo ? runtime.store.rootURL : try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        self.shell = shell
+        isDemo = demo
+        let directory = try historyDirectory ?? (demo ? runtime.store.rootURL : FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
         root = directory.appendingPathComponent("Mac Commands", isDirectory: true)
         try Self.createDirectory(root)
         var protected = root
@@ -91,8 +99,7 @@ public actor VaultMacCommandClient {
     /// files or opening a network connection. Each completed slot is durable.
     public func create(script: String, arguments: [String], names: [String],
                        paths: [String], outputs: [String]) async throws -> UUID {
-        guard allowsExecution else { throw Command.Failure("Commands are disabled in demo mode.") }
-        let mac = try await runtime.commandMac()
+        let mac = try await commandDestination()
         let id = UUID()
         guard paths.isEmpty || paths.count == names.count else {
             throw Command.Failure("Enter one input path per attached file, or leave input paths empty.")
@@ -194,20 +201,30 @@ public actor VaultMacCommandClient {
         throw Command.Failure("Select the input file again in Vault.")
     }
 
-    public func connection() async throws -> Connection {
-        let mac = try await runtime.commandMac()
+    private func commandDestination() async throws -> DeviceID {
+        do { return try await runtime.commandMac() }
+        catch VaultSyncSessionError.notPaired { return Self.localMac }
+    }
+
+    public func connection(for job: UUID? = nil) async throws -> Connection {
+        let mac: DeviceID
+        if let job, (try? load(job).mac) == Self.localMac { mac = Self.localMac }
+        else { mac = try await commandDestination() }
+        if mac == Self.localMac { return .init(mac: mac, generation: Self.localGeneration) }
         let bytes = try await request(.probe, generation: nil, mac: mac)
         let reply = try Self.decode(bytes)
-        guard let generation = reply.generation else { throw Command.Failure("Terminal is unavailable on this Mac.") }
+        guard let generation = reply.generation else { throw Command.Failure("The terminal is unavailable.") }
         return Connection(mac: mac, generation: generation)
     }
 
     public func control(_ operation: VaultMacCommand.Operation, on connection: Connection) async throws -> VaultMacCommand.Reply {
-        try Self.decode(await request(operation, generation: connection.generation, mac: connection.mac))
+        if connection.isLocal { return try await localControl(operation) }
+        return try Self.decode(await request(operation, generation: connection.generation, mac: connection.mac))
     }
 
     public func bytes(_ operation: VaultMacCommand.Operation, on connection: Connection) async throws -> Data {
-        try Command.readBlock(await request(operation, generation: connection.generation, mac: connection.mac))
+        if connection.isLocal { return try await localBytes(operation) }
+        return try Command.readBlock(await request(operation, generation: connection.generation, mac: connection.mac))
     }
 
     private func request(_ operation: Command.Operation, generation: UUID?, mac: DeviceID) async throws -> Data {
@@ -244,6 +261,7 @@ public actor VaultMacCommandClient {
     /// Reserve and submit are idempotent. An acknowledged snapshot is always
     /// persisted before releasing the local inputs.
     public func update(_ id: UUID, on connection: Connection, resume: Bool = true) async throws -> VaultMacCommand.Snapshot {
+        if connection.isLocal { return try await updateLocal(id, resume: resume) }
         if var job = try? load(id) {
             try check(job, on: connection)
             if job.snapshot.state == .uploading, resume, let manifest = job.manifest {
@@ -274,7 +292,7 @@ public actor VaultMacCommandClient {
     }
 
     private func remember(_ reply: Command.Reply, id: UUID, on connection: Connection) throws -> Command.Snapshot {
-        guard let snapshot = reply.job, snapshot.id == id else { throw Command.Failure("The Mac didn’t return the command.") }
+        guard let snapshot = reply.job, snapshot.id == id else { throw Command.Failure("Couldn’t load the command.") }
         var job = (try? load(id)) ?? Job(mac: connection.mac, generation: connection.generation,
             script: "", arguments: [], slots: [], outputs: [], snapshot: snapshot, offered: true)
         try check(job, on: connection)
@@ -292,30 +310,39 @@ public actor VaultMacCommandClient {
 
     private func check(_ job: Job, on connection: Connection) throws {
         guard job.mac == connection.mac, job.generation == nil || job.generation == connection.generation else {
-            throw Command.Failure("This command belongs to an earlier Mac connection.")
+            throw Command.Failure("The command’s connection has changed.")
         }
     }
 
     public func recent(on connection: Connection) async throws -> [VaultMacCommand.Snapshot] {
+        if connection.isLocal { return localRecentSnapshots() }
         let reply = try await control(.recent, on: connection)
         var jobs = Dictionary(uniqueKeysWithValues: (reply.jobs ?? []).map { ($0.id, $0) })
         for local in localJobs() where local.mac == connection.mac &&
             (local.generation == nil || local.generation == connection.generation) && local.snapshot.state == .uploading {
             if jobs[local.snapshot.id] == nil { jobs[local.snapshot.id] = local.snapshot }
         }
-        return jobs.values.sorted { $0.created > $1.created }
+        return (Array(jobs.values) + localRecentSnapshots()).sorted { $0.created > $1.created }
     }
 
     public func localRecent() async -> [VaultMacCommand.Snapshot] {
-        guard let mac = try? await runtime.commandMac() else { return [] }
-        return localJobs().filter { $0.mac == mac }.map(\.snapshot).sorted { $0.created > $1.created }
+        let mac = try? await commandDestination()
+        return localJobs().filter { $0.mac == mac || $0.mac == Self.localMac }
+            .map { recoverLocal($0).snapshot }.sorted { $0.created > $1.created }
     }
 
-    public func localSnapshot(_ id: UUID) -> VaultMacCommand.Snapshot? { (try? load(id))?.snapshot }
+    public func localSnapshot(_ id: UUID) -> VaultMacCommand.Snapshot? {
+        (try? load(id)).map { recoverLocal($0).snapshot }
+    }
 
     public func cancel(_ id: UUID, on connection: Connection) async throws {
+        if connection.isLocal, let run = localRuns[id] {
+            run.cancel()
+            return
+        }
         if var job = try? load(id), !job.offered {
             try check(job, on: connection)
+            guard job.snapshot.state == .uploading else { return }
             job.snapshot.state = .cancelled
             job.slots = []; job.script = ""; job.arguments = []; job.outputs = []
             try save(job)
@@ -331,7 +358,9 @@ public actor VaultMacCommandClient {
             guard !transfers.contains(where: { $0.job == id }), !staging.contains(where: { $0.job == id }) else {
                 throw Command.Failure("Wait for the file transfer to finish.")
             }
-            if job.offered { _ = try await control(.delete(id), on: connection) }
+            if connection.isLocal {
+                guard localRuns[id] == nil else { throw Command.Failure("Wait for the command to finish.") }
+            } else if job.offered { _ = try await control(.delete(id), on: connection) }
         } else { _ = try await control(.delete(id), on: connection) }
         if FileManager.default.fileExists(atPath: jobURL(id).path) { try FileManager.default.removeItem(at: jobURL(id)) }
     }
@@ -342,8 +371,14 @@ public actor VaultMacCommandClient {
         try check(job, on: connection)
         guard (job.snapshot.artifacts + job.snapshot.logs).contains(artifact), artifact.available,
               (0...Command.fileLimit).contains(artifact.size), artifact.digest.count == 32
-        else { throw Command.Failure("This Mac command file is unavailable.") }
+        else { throw Command.Failure("This command file is unavailable.") }
         let target = destination(artifact, in: id)
+        if connection.isLocal {
+            guard FileManager.default.fileExists(atPath: target.path) else {
+                throw Command.Failure("This command file is unavailable.")
+            }
+            return target
+        }
         let directory = target.deletingLastPathComponent()
         try Self.createDirectory(directory)
         let key = Transfer(job: id, item: artifact.id)
@@ -369,7 +404,7 @@ public actor VaultMacCommandClient {
         while offset < artifact.size {
             let block = try await bytes(.artifact(job: id, artifact: artifact.id, offset: offset), on: connection)
             guard block.count == min(Int64(Command.blockSize), artifact.size - offset) else {
-                throw Command.Failure("The Mac returned an incomplete file block.")
+                throw Command.Failure("Couldn’t read the complete file.")
             }
             do { try handle.write(contentsOf: block) }
             catch { try? handle.truncate(atOffset: UInt64(offset)); throw error }
@@ -394,7 +429,7 @@ public actor VaultMacCommandClient {
     public func result(_ id: UUID, timedOut: Bool, problem: String?,
                        fallback: VaultMacCommand.Snapshot? = nil) throws -> Result {
         let snapshot: Command.Snapshot
-        if let local = try? load(id) { snapshot = local.snapshot }
+        if let local = try? load(id) { snapshot = recoverLocal(local).snapshot }
         else if let fallback { snapshot = fallback }
         else { throw Command.Failure("Vault couldn’t find the saved command.") }
         let ready = snapshot.artifacts.map { destination($0, in: id) }
@@ -417,9 +452,9 @@ public actor VaultMacCommandClient {
         var scope: Connection?
         while true {
             do {
-                let connection = try await connection()
+                let connection = try await connection(for: id)
                 guard scope == nil || scope == connection else {
-                    throw Command.Failure("This command belongs to an earlier Mac connection.")
+                    throw Command.Failure("The command’s connection has changed.")
                 }
                 scope = connection
                 repeat {
@@ -514,5 +549,211 @@ public actor VaultMacCommandClient {
     private func localJobs() -> [Job] {
         let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return entries.compactMap { UUID(uuidString: $0.lastPathComponent) }.compactMap { try? load($0) }
+    }
+}
+
+extension VaultMacCommandClient {
+    public func closeLocalShell() async {
+        localTerminal = nil
+        let runs = Array(localRuns.values)
+        for run in runs { run.cancel() }
+        for run in runs { await run.value }
+    }
+
+    private func requireLocalDestination() async throws {
+        guard try await commandDestination() == Self.localMac else {
+            localTerminal?.terminal.close()
+            localTerminal = nil
+            throw Command.Failure("The terminal connection has changed.")
+        }
+    }
+
+    private func localControl(_ operation: Command.Operation) async throws -> Command.Reply {
+        var reply = Command.Reply()
+        switch operation {
+        case .terminalStart(let id, _, _):
+            try await requireLocalDestination()
+            if localTerminal?.id != id {
+                localTerminal = (id, try VaultLocalTerminal(descriptor: shell.openTerminal(runtime.localFiles.root)))
+            }
+            reply.terminal = .init(id: id, ended: localTerminal?.terminal.ended != false)
+        case .terminalAttach(let id, let controller):
+            try await requireLocalDestination()
+            let terminal = localTerminal?.id == id ? localTerminal?.terminal : nil
+            terminal?.attach(controller)
+            reply.terminal = .init(id: id, ended: terminal?.ended != false)
+        case .terminalStatus(let id):
+            try await requireLocalDestination()
+            reply.terminal = .init(id: id, ended: localTerminal?.id != id || localTerminal?.terminal.ended != false)
+        case .terminalClose(let id):
+            if localTerminal?.id == id { localTerminal = nil }
+        case .terminalResize:
+            break
+        case .terminalWrite(let id, let controller, let encoded):
+            try await requireLocalDestination()
+            guard let session = localTerminal, session.id == id,
+                  let data = Data(base64Encoded: encoded), data.count <= Command.inlineLimit else {
+                throw Command.Failure("Couldn’t send terminal input.")
+            }
+            var offset = 0
+            while offset < data.count {
+                try Task.checkCancellation()
+                guard localTerminal?.terminal === session.terminal else {
+                    throw Command.Failure("The terminal ended.")
+                }
+                let count = try session.terminal.write(data, from: controller, offset: offset)
+                offset += count
+                if count == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            }
+        default:
+            throw Command.Failure("This operation is unavailable.")
+        }
+        return reply
+    }
+
+    private func localBytes(_ operation: Command.Operation) async throws -> Data {
+        switch operation {
+        case .terminalRead(let id, let offset):
+            try await requireLocalDestination()
+            guard let session = localTerminal, session.id == id else { return Data() }
+            return try session.terminal.read(offset: offset)
+        case .console(let job, let offset):
+            let file = try FileHandle(forReadingFrom: jobURL(job).appendingPathComponent("Console"))
+            defer { try? file.close() }
+            guard offset >= 0 else { throw Command.Failure("Invalid console offset.") }
+            try file.seek(toOffset: UInt64(offset))
+            return try file.read(upToCount: Command.blockSize) ?? Data()
+        default:
+            throw Command.Failure("This operation is unavailable.")
+        }
+    }
+
+    private func localRecentSnapshots() -> [Command.Snapshot] {
+        localJobs().filter { $0.mac == Self.localMac }.map { recoverLocal($0).snapshot }
+            .sorted { $0.created > $1.created }
+    }
+
+    private func recoverLocal(_ original: Job) -> Job {
+        var job = original
+        let id = job.snapshot.id
+        if job.mac == Self.localMac, job.snapshot.state == .running, localRuns[id] == nil {
+            job.snapshot.state = .interrupted
+            job.snapshot.message = "Vault closed before the command finished."
+            try? save(job)
+            try? FileManager.default.removeItem(at: jobURL(id).appendingPathComponent("Work"))
+        }
+        return job
+    }
+
+    private func updateLocal(_ id: UUID, resume: Bool) async throws -> Command.Snapshot {
+        var job = recoverLocal(try load(id))
+        guard job.mac == Self.localMac else { throw Command.Failure("The command’s connection has changed.") }
+        guard resume, job.snapshot.state == .uploading, localRuns.count < 4, let manifest = job.manifest,
+              job.slots.allSatisfy({ hasInput($0, job: id) }) else { return job.snapshot }
+        guard try await commandDestination() == Self.localMac else {
+            throw Command.Failure("The command’s connection has changed. Start a new command.")
+        }
+
+        // Re-read after awaiting pairing state. A second poll may have claimed
+        // the command, or the user may have cancelled it.
+        job = recoverLocal(try load(id))
+        guard job.snapshot.state == .uploading, localRuns.count < 4 else { return job.snapshot }
+        let workspace = jobURL(id).appendingPathComponent("Work", isDirectory: true)
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: workspace.path) { try fileManager.removeItem(at: workspace) }
+        try Self.createDirectory(workspace)
+        let inputs = workspace.appendingPathComponent("inputs", isDirectory: true)
+        let outputs = workspace.appendingPathComponent("outputs", isDirectory: true)
+        try Self.createDirectory(inputs)
+        try Self.createDirectory(outputs)
+        var bindings = ["LUNA_RESULT_TEXT": "/job/result.txt"]
+        for (index, input) in manifest.inputs.enumerated() {
+            let target = inputs.appendingPathComponent(input.path)
+            try Self.createDirectory(target.deletingLastPathComponent())
+            try fileManager.linkItem(at: jobURL(id).appendingPathComponent("Inputs/\(input.id)"), to: target)
+            bindings["LUNA_INPUT_\(index + 1)"] = "/job/inputs/" + input.path
+        }
+        for (index, output) in manifest.outputs.enumerated() {
+            try Self.createDirectory(outputs.appendingPathComponent(output).deletingLastPathComponent())
+            bindings["LUNA_OUTPUT_\(index + 1)"] = "/job/outputs/" + output
+        }
+        let request = VaultLocalShell.Request(script: manifest.script, arguments: manifest.arguments,
+                                              environment: bindings, workspace: workspace.path)
+        job.snapshot.state = .running
+        job.script = ""; job.arguments = []; job.slots = []; job.outputs = []
+        try save(job)
+        try? fileManager.removeItem(at: jobURL(id).appendingPathComponent("Inputs"))
+        let root = runtime.localFiles.root
+        let run = shell.run
+        localRuns[id] = Task.detached { [weak self] in
+            let result: Swift.Result<VaultLocalShell.Output, Error>
+            do { result = .success(try await run(root, request)) }
+            catch { result = .failure(error) }
+            await self?.finishLocal(id, workspace: workspace, manifest: manifest,
+                                    result: result, cancelled: Task.isCancelled)
+        }
+        return job.snapshot
+    }
+
+    private func finishLocal(_ id: UUID, workspace: URL, manifest: Command.Manifest,
+                             result: Swift.Result<VaultLocalShell.Output, Error>, cancelled: Bool) {
+        defer {
+            localRuns[id] = nil
+            try? FileManager.default.removeItem(at: workspace)
+        }
+        guard var job = try? load(id) else { return }
+        do {
+            let output = try result.get()
+            job.snapshot.exitCode = output.exitCode
+            job.snapshot.message = output.error
+            let console = Data(output.output.utf8)
+            try console.write(to: jobURL(id).appendingPathComponent("Console"), options: .atomic)
+            job.snapshot.consoleSize = Int64(console.count)
+            job.snapshot.console = String(decoding: console.suffix(Command.inlineLimit), as: UTF8.self)
+            job.snapshot.consoleTruncated = output.truncated || console.count > Command.inlineLimit
+            job.snapshot.finalLine = String(output.output.split(separator: "\n").last?.prefix(Command.inlineLimit) ?? "")
+            if let resultFile = try Self.regularLocalOutput("result.txt", at: workspace) {
+                let file = try FileHandle(forReadingFrom: resultFile)
+                defer { try? file.close() }
+                job.snapshot.resultText = String(decoding: try file.read(upToCount: 32 * 1024) ?? Data(), as: UTF8.self)
+            }
+            for path in manifest.outputs {
+                guard let source = try Self.regularLocalOutput("outputs/" + path, at: workspace) else {
+                    job.snapshot.missing.append(path)
+                    continue
+                }
+                let size = Int64(try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+                guard size <= Command.fileLimit else {
+                    job.snapshot.missing.append(path)
+                    continue
+                }
+                let artifact = Command.Artifact(id: UUID(), name: source.lastPathComponent, size: size,
+                                                digest: try Self.digest(source))
+                let target = destination(artifact, in: id)
+                try Self.createDirectory(target.deletingLastPathComponent())
+                try FileManager.default.moveItem(at: source, to: target)
+                job.snapshot.artifacts.append(artifact)
+            }
+            if cancelled { job.snapshot.state = .cancelled }
+            else if output.timedOut { job.snapshot.state = .limited; job.snapshot.message = "The command reached its time limit." }
+            else if output.exitCode != 0 || output.error != nil { job.snapshot.state = .failed }
+            else { job.snapshot.state = job.snapshot.missing.isEmpty ? .succeeded : .missingOutputs }
+        } catch {
+            job.snapshot.state = cancelled ? .cancelled : .failed
+            job.snapshot.message = cancelled ? nil : error.localizedDescription
+        }
+        try? save(job)
+    }
+
+    private static func regularLocalOutput(_ path: String, at root: URL) throws -> URL? {
+        var file = root
+        let parts = try Command.components(path)
+        for (index, part) in parts.enumerated() {
+            file.appendPathComponent(part)
+            guard let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isSymbolicLink != true,
+                  index == parts.count - 1 ? values.isRegularFile == true : values.isDirectory == true else { return nil }
+        }
+        return file
     }
 }

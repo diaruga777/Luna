@@ -151,6 +151,7 @@ public struct VaultIndexPresentation: Equatable, Sendable {
 public protocol VaultPresentationProviding: Sendable {
     func connectionStatus() async -> VaultConnectionStatus
     func macStorage(refresh: Bool) async throws -> LunaMacStorageSnapshot
+    func usesLocalFiles() async throws -> Bool
     func pendingUploadCount() async throws -> Int
     func pendingUploads() async throws -> [VaultPendingUpload]
     func queuedImportCount() async throws -> Int
@@ -186,6 +187,7 @@ public extension VaultPresentationProviding {
     func macDirectory(path: String?, offset: Int64, showHidden: Bool) async throws -> VaultMacBrowseResponse {
         throw VaultMacBrowseError("Connect to an updated Luna Vault companion on your Mac to browse files.")
     }
+    func usesLocalFiles() async throws -> Bool { false }
     func downloadedFiles() async throws -> [VaultPresentedFile] { [] }
     func pendingUploadCount() async throws -> Int { 0 }
     func pendingUploads() async throws -> [VaultPendingUpload] { [] }

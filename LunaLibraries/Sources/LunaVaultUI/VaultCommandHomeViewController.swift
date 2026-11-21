@@ -70,8 +70,8 @@ public final class VaultCommandHomeViewController: UITableViewController {
     }
 
     public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        if section == 0 { return problem ?? (client.allowsExecution ? nil : "Commands are disabled in demo mode.") }
-        return client.allowsExecution && jobs.isEmpty ? "Commands from Vault and Shortcuts appear here." : nil
+        if section == 0 { return problem }
+        return jobs.isEmpty ? "Commands from Vault and Shortcuts appear here." : nil
     }
 
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -82,7 +82,7 @@ public final class VaultCommandHomeViewController: UITableViewController {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         var content = cell.defaultContentConfiguration()
         if indexPath.section == 0 {
-            content.text = indexPath.row == 0 ? "Open Mac Terminal" : "Run Command"
+            content.text = indexPath.row == 0 ? "Open Terminal" : "Run Command"
             content.image = UIImage(systemName: indexPath.row == 0 ? "terminal" : "play.square")
         } else {
             let job = jobs[indexPath.row]
@@ -109,7 +109,7 @@ public final class VaultCommandHomeViewController: UITableViewController {
 }
 
 extension UIViewController {
-    func showVaultCommandError(_ error: Error, title: String = "Mac Command") {
+    func showVaultCommandError(_ error: Error, title: String = "Command") {
         let alert = UIAlertController(title: title, message: error.localizedDescription, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)

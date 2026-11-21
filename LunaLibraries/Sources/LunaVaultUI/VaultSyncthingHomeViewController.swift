@@ -21,6 +21,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
     private let settingsController: (() -> UIViewController)?
     private let search = UISearchController(searchResultsController: nil)
     private var status: VaultConnectionStatus = .notPaired
+    private var localFilesMode = false
     private var pendingUploads: [VaultPendingUpload] = []
     private var queuedImportCount = 0
     private var rootFiles: [VaultPresentedFile] = []
@@ -95,6 +96,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
         let generation = loadGeneration
         loadTask = Task { [weak self, runtime] in
             async let connection = runtime.connectionStatus()
+            async let local = (try? await runtime.usesLocalFiles()) ?? false
             async let pending = vaultAsyncResult { try await runtime.pendingUploads() }
             async let queued = vaultAsyncResult { try await runtime.queuedImportCount() }
             let files = await vaultAsyncResult { try await runtime.children(of: "").sorted {
@@ -102,16 +104,19 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
                 return $0.name.localizedStandardCompare($1.name) == .orderedAscending
             } }
             let state = await connection
+            let showLocalFiles = await local
             let uploadCount = await pending
             let queuedCount = await queued
             guard let self, !Task.isCancelled, generation == loadGeneration else { return }
             let previous = rootFiles
             let previousStatus = status
+            let previousLocal = localFilesMode
             let previousPending = pendingUploads
             let previousQueued = queuedImportCount
             let wasLoaded = loaded
             let hadError = loadError
             status = state
+            localFilesMode = showLocalFiles
             if case .success(let items) = uploadCount { pendingUploads = items }
             if case .success(let count) = queuedCount { queuedImportCount = count }
             loaded = true
@@ -121,7 +126,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
             }
             let sameTransfers = previousPending.map(\.name) == pendingUploads.map(\.name)
                 && zip(previousPending, pendingUploads).allSatisfy { $0.isDeleting == $1.isDeleting && $0.isDirectory == $1.isDirectory }
-            if previous != rootFiles || previousStatus != status || !sameTransfers || previousQueued != queuedImportCount || !wasLoaded || hadError != loadError {
+            if previous != rootFiles || previousStatus != status || previousLocal != localFilesMode || !sameTransfers || previousQueued != queuedImportCount || !wasLoaded || hadError != loadError {
                 updatePresentation()
             }
             // Preserve search results and keyboard during background connection updates.
@@ -129,9 +134,10 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
     }
     private var query: String { (search.searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private var hasQuery: Bool { !query.isEmpty }
-    private var needsSetup: Bool { loaded && status == .notPaired && rootFiles.isEmpty && !loadError }
+    private var needsSetup: Bool { loaded && status == .notPaired && !localFilesMode && rootFiles.isEmpty && !loadError }
     private var visibleFiles: [VaultPresentedFile] { hasQuery ? results : rootFiles }
-    private var filesSection: Int { 2 }
+    private var showsLocations: Bool { !localFilesMode || status != .notPaired }
+    private var filesSection: Int { showsLocations ? 2 : 0 }
 
     @objc private func settingsTapped() {
         guard let controller = settingsController?() else { return }
@@ -184,7 +190,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
             uploadRefreshTask = nil
         }
         navigationItem.searchController = needsSetup || !loaded ? nil : search
-        if loaded && status != .notPaired {
+        if loaded && (status != .notPaired || localFilesMode) {
             if navigationItem.leftBarButtonItem == nil {
                 let actions = [UIAction(title: "Import File", image: UIImage(systemName: "doc")) { [weak self] _ in self?.importHandler?() },
                                UIAction(title: "Import Folder", image: UIImage(systemName: "folder")) { [weak self] _ in self?.importFolderHandler?() },
@@ -228,7 +234,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
         } else if !hasQuery && rootFiles.isEmpty {
             empty.image = UIImage(systemName: loadError ? "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90" : "folder")
             empty.text = loadError ? "Couldn’t Load Files" : "Your Vault Folder Is Empty"
-            empty.secondaryText = loadError ? nil : "You can also add files to the Vault folder on your Mac."
+            empty.secondaryText = loadError || localFilesMode ? nil : "You can also add files to the Vault folder on your Mac."
             if #available(iOS 26.0, *) { empty.button = loadError ? .glass() : .prominentGlass() }
             else { empty.button = .filled() }
             empty.button.title = loadError ? "Try Again" : "Import File"
@@ -243,23 +249,23 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
         emptyStateConfiguration = empty
     }
     public override func numberOfSections(in tableView: UITableView) -> Int {
-        !loaded || needsSetup || hasQuery ? 1 : 3
+        !loaded || needsSetup || hasQuery || !showsLocations ? 1 : 3
     }
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         if !loaded || needsSetup { return 1 }
-        if !hasQuery && section == 0 { return 3 }
-        if !hasQuery && section == 1 { return 1 }
+        if !hasQuery && showsLocations && section == 0 { return 3 }
+        if !hasQuery && showsLocations && section == 1 { return 1 }
         return max(1, visibleFiles.count)
     }
     public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         guard loaded, !needsSetup else { return nil }
         if hasQuery { return visibleFiles.isEmpty ? nil : (visibleFiles.count == 1 ? "1 Result" : "\(visibleFiles.count) Results") }
-        if section == 0 { return "Locations" }
-        if section == 1 { return "Activity" }
+        if showsLocations && section == 0 { return "Locations" }
+        if showsLocations && section == 1 { return "Activity" }
         return section == filesSection ? "Vault Folder" : nil
     }
     public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        if !hasQuery && !needsSetup && loaded && indexPath.section == 1 {
+        if !hasQuery && showsLocations && !needsSetup && loaded && indexPath.section == 1 {
             let cell = tableView.dequeueReusableCell(withIdentifier: "file", for: indexPath)
             var content = cell.defaultContentConfiguration()
             content.text = "Transfers"
@@ -277,11 +283,11 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
                 tableView.bounds.height - tableView.adjustedContentInset.top - tableView.adjustedContentInset.bottom - (needsSetup || hasQuery ? 0 : 260)))
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: "file", for: indexPath)
-        if !hasQuery && indexPath.section == 0 {
+        if !hasQuery && showsLocations && indexPath.section == 0 {
             var content = cell.defaultContentConfiguration()
             content.text = ["Mac Files", "Vault Folder", "On This iPhone"][indexPath.row]
             content.secondaryText = indexPath.row == 0 ? connectionDescription :
-                indexPath.row == 2 ? nil : "Searchable · Synced with your Mac"
+                indexPath.row == 2 || localFilesMode ? nil : "Searchable · Synced with your Mac"
             content.secondaryTextProperties.numberOfLines = 0
             content.image = UIImage(systemName: ["desktopcomputer", "folder", "arrow.down.circle"][indexPath.row])
             content.imageProperties.tintColor = .tintColor
@@ -305,7 +311,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
     public override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         guard loaded, !needsSetup else { return }
-        if !hasQuery && indexPath.section == 0 {
+        if !hasQuery && showsLocations && indexPath.section == 0 {
             if indexPath.row == 0 {
                 navigationController?.pushViewController(VaultMacBrowseViewController(runtime: runtime, openHandler: macOpenHandler), animated: true)
             }
@@ -314,7 +320,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
                 navigationController?.pushViewController(VaultBrowseViewController(runtime: runtime,
                     path: "", downloadsOnly: true, openHandler: openHandler), animated: true)
             }
-        } else if !hasQuery && indexPath.section == 1 {
+        } else if !hasQuery && showsLocations && indexPath.section == 1 {
             navigationController?.pushViewController(VaultTransfersViewController(runtime: runtime), animated: true)
         } else {
             guard visibleFiles.indices.contains(indexPath.row) else { return }
@@ -326,7 +332,7 @@ public final class VaultSyncthingHomeViewController: UITableViewController, UISe
     private func confirmDelete(_ item: VaultPresentedFile) {
         let title = item.isDirectory ? "Delete Folder?" : "Delete File?"
         let alert = UIAlertController(title: title,
-            message: "Delete \(item.name) from your Mac’s Vault folder? This cannot be undone.", preferredStyle: .alert)
+            message: vaultDeletionMessage(item), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Keep", style: .cancel))
         alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self, runtime] _ in
             Task {
@@ -382,7 +388,8 @@ public final class VaultBrowseViewController: UITableViewController {
     deinit { loadTask?.cancel() }
     public override func viewDidLoad() {
         super.viewDidLoad()
-        title = downloadsOnly ? "On This iPhone" : path.isEmpty ? "Vault Folder" : (path as NSString).lastPathComponent
+        title = downloadsOnly ? "On This iPhone" : VaultLocalFiles.name(for: path) == "" ? "Local Files" :
+            path.isEmpty ? "Vault Folder" : (path as NSString).lastPathComponent
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.backButtonDisplayMode = .minimal
         tableView.accessibilityIdentifier = "vault.browse.list"
@@ -424,8 +431,12 @@ public final class VaultBrowseViewController: UITableViewController {
             case .success(let loaded):
                 items = loaded; sortItems()
                 if loaded.isEmpty {
+                    let usesLocalFiles = (try? await runtime.usesLocalFiles()) == true
+                    guard !Task.isCancelled else { return }
+                    let local = VaultLocalFiles.name(for: path) != nil || usesLocalFiles
                     showEmpty(title: downloadsOnly ? "No Local Files Yet" : "This Folder Is Empty",
-                        message: downloadsOnly ? "Open a file while connected to your Mac to keep it for offline use." : "Files added on your Mac will appear here after syncing.", error: false)
+                        message: local ? nil : downloadsOnly ? "Open a file while connected to your Mac to keep it for offline use." :
+                            "Files added on your Mac will appear here after syncing.", error: false)
                 }
                 else { emptyStateConfiguration = nil }
             case .failure:
@@ -435,7 +446,7 @@ public final class VaultBrowseViewController: UITableViewController {
             tableView.reloadData()
         }
     }
-    private func showEmpty(title: String, message: String, error: Bool) {
+    private func showEmpty(title: String, message: String?, error: Bool) {
         var empty = UIContentUnavailableConfiguration.empty()
         empty.image = UIImage(systemName: error ? "wifi.exclamationmark" : "folder")
         empty.text = title; empty.secondaryText = message
@@ -467,8 +478,11 @@ public final class VaultBrowseViewController: UITableViewController {
     public override func tableView(_ tableView: UITableView,
                                    trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath)
         -> UISwipeActionsConfiguration? {
-        guard !downloadsOnly, emptyStateConfiguration == nil, items.indices.contains(indexPath.row) else { return nil }
+        guard emptyStateConfiguration == nil, items.indices.contains(indexPath.row) else { return nil }
         let item = items[indexPath.row]
+        if downloadsOnly {
+            guard let local = VaultLocalFiles.name(for: item.path), !local.isEmpty else { return nil }
+        }
         let action = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, _, done in
             done(false)
             self?.confirmDelete(item)
@@ -478,7 +492,7 @@ public final class VaultBrowseViewController: UITableViewController {
 
     private func confirmDelete(_ item: VaultPresentedFile) {
         let alert = UIAlertController(title: item.isDirectory ? "Delete Folder?" : "Delete File?",
-            message: "Delete \(item.name) from your Mac’s Vault folder? This cannot be undone.", preferredStyle: .alert)
+            message: vaultDeletionMessage(item), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Keep", style: .cancel))
         alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self, runtime] _ in
             Task {
@@ -626,4 +640,10 @@ enum VaultDateChipFormatter {
 private func safeID(_ value: String) -> String {
     Data(value.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
         .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "=", with: "")
+}
+
+
+private func vaultDeletionMessage(_ item: VaultPresentedFile) -> String {
+    if VaultLocalFiles.name(for: item.path) != nil { return "Delete \(item.name)? This cannot be undone." }
+    return "Delete \(item.name) from your Mac’s Vault folder? This cannot be undone."
 }

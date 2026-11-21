@@ -4,7 +4,7 @@ import LunaVaultBEP
 import LunaVaultUI
 
 struct MacCommandJobEntity: AppEntity {
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Mac Command")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Command")
     static let defaultQuery = MacCommandJobQuery()
     let id: UUID
     @Property(title: "Job ID") var jobID: String
@@ -60,12 +60,12 @@ struct MacCommandJobQuery: EntityStringQuery {
 }
 
 struct MacCommandArtifactEntity: AppEntity {
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Mac Command File")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Command File")
     static let defaultQuery = MacCommandArtifactQuery()
     let id: String
     @Property(title: "File Name") var name: String
     @Property(title: "Size (Bytes)") var byteCount: Int
-    @Property(title: "Available on Mac") var available: Bool
+    @Property(title: "Available") var available: Bool
 
     var displayRepresentation: DisplayRepresentation { .init(title: "\(name)") }
 
@@ -93,7 +93,7 @@ struct MacCommandArtifactQuery: EntityQuery {
 }
 
 struct MacCommandResultEntity: AppEntity {
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Mac Command Result")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Command Result")
     static let defaultQuery = MacCommandResultQuery()
     let id: String
     @Property(title: "Job") var job: MacCommandJobEntity
@@ -106,7 +106,7 @@ struct MacCommandResultEntity: AppEntity {
     @Property(title: "Console Output Truncated") var consoleTruncated: Bool
     @Property(title: "Final Line") var finalLine: String
     @Property(title: "Result Text") var resultText: String?
-    @Property(title: "Output Files on Mac") var artifacts: [MacCommandArtifactEntity]
+    @Property(title: "Output Files") var artifacts: [MacCommandArtifactEntity]
     @Property(title: "Files") var files: [IntentFile]
     @Property(title: "Missing Output Paths") var missing: [String]
     @Property(title: "Files Pending") var filesPending: Bool
@@ -114,7 +114,7 @@ struct MacCommandResultEntity: AppEntity {
     @Property(title: "Connection Problem") var connectionProblem: String?
 
     var displayRepresentation: DisplayRepresentation {
-        .init(title: "Mac Command · \(state)")
+        .init(title: "Command · \(state)")
     }
 
     init(id: UUID, result: VaultMacCommandClient.Result) {
@@ -169,8 +169,8 @@ struct MacCommandResultQuery: EntityQuery {
 }
 
 struct RunMacCommandIntent: AppIntent {
-    static let title: LocalizedStringResource = "Run Mac Command"
-    static let description = IntentDescription("Run Bash on your paired Mac. Arguments become $1, $2 and so on. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for attached files and declared outputs. Write an optional text result to $LUNA_RESULT_TEXT.")
+    static let title: LocalizedStringResource = "Run Command"
+    static let description = IntentDescription("Run a Bash script. Arguments become $1, $2 and so on. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for attached files and declared outputs. Write an optional text result to $LUNA_RESULT_TEXT.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Bash Script", inputOptions: .init(keyboardType: .asciiCapable,
@@ -179,10 +179,10 @@ struct RunMacCommandIntent: AppIntent {
     @Parameter(title: "Input Files", inputConnectionBehavior: .connectToPreviousIntentResult) var files: [IntentFile]?
     @Parameter(title: "Input Paths", description: "Optional relative path for each input file. An empty entry keeps that file’s name.") var inputs: [String]?
     @Parameter(title: "Output Paths", description: "Relative paths to files the script will create.") var outputs: [String]?
-    @Parameter(title: "Timeout (Seconds)", description: "Maximum time to wait on the iPhone, including file transfers. Accepted commands keep running on the Mac.", default: 30, inclusiveRange: (1, 120)) var timeout: Int
+    @Parameter(title: "Timeout (Seconds)", description: "Maximum time to wait, including file transfers. A command can finish after this action stops waiting.", default: 30, inclusiveRange: (1, 120)) var timeout: Int
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Run \(\.$script) on Mac") {
+        Summary("Run \(\.$script)") {
             \.$arguments
             \.$files
             \.$inputs
@@ -210,7 +210,7 @@ struct RunMacCommandIntent: AppIntent {
 }
 
 struct GetMacCommandResultIntent: AppIntent {
-    static let title: LocalizedStringResource = "Get Mac Command Result"
+    static let title: LocalizedStringResource = "Get Command Result"
     static let description = IntentDescription("Find an earlier command and collect its available output files. Turn off waiting to get the current state while the command runs.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
@@ -238,7 +238,7 @@ struct GetMacCommandResultIntent: AppIntent {
 }
 
 struct OpenMacCommandIntent: OpenIntent {
-    static let title: LocalizedStringResource = "Open Mac Command"
+    static let title: LocalizedStringResource = "Open Command"
     static let description = IntentDescription("Open the command in Vault to follow its output, resume missing uploads or open its files.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
@@ -253,8 +253,8 @@ struct OpenMacCommandIntent: OpenIntent {
 }
 
 struct GetMacCommandFilesIntent: AppIntent {
-    static let title: LocalizedStringResource = "Get Mac Command Files"
-    static let description = IntentDescription("Pass the files already collected in a Mac command result to the next Shortcut action.")
+    static let title: LocalizedStringResource = "Get Command Files"
+    static let description = IntentDescription("Pass the files already collected in a command result to the next Shortcut action.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Command Result") var result: MacCommandResultEntity
@@ -264,7 +264,7 @@ struct GetMacCommandFilesIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> {
         let client = try VaultConnectedWiring.commandClient()
         guard let key = MacCommandResultEntity.parseID(result.id) else {
-            throw VaultMacCommand.Failure("This Mac command result is unavailable.")
+            throw VaultMacCommand.Failure("This command result is unavailable.")
         }
         let stored = try await client.invocation(key.invocation, job: key.job)
         return .result(value: MacCommandResultEntity.intentFiles(stored.files))

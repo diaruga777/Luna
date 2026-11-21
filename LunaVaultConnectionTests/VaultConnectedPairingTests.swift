@@ -63,37 +63,131 @@ final class VaultConnectedPairingTests: XCTestCase {
         await runtime.stop()
     }
 
-    func testDemoTerminalReturnsTranscriptAndRejectsExecutionAtThePeer() async throws {
+    func testDemoTerminalRenamesTheFileInVault() async throws {
         let peer = try VaultDemoMac(temporaryDirectory: directory)
         let store = try VaultFolderStore(rootURL: peer.phoneRoot)
         try store.savePeer(VaultPeerRecord(deviceID: peer.macID, name: VaultDemoMac.name,
             manualAddresses: [VaultDemoMac.address], folderID: VaultDemoMac.folderID, lastConnectedAt: Date()))
-        let runtime = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
-        let client = try VaultMacCommandClient(runtime: runtime, demo: true)
+        let runtime = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID, demoFiles: true)
+        try await peer.seedLocalFiles(at: runtime.localFiles.root)
+        let client = try VaultMacCommandClient(runtime: runtime, shell: VaultShellBridge.shell, demo: true)
         let connection = try await client.connection()
         let id = UUID(), controller = UUID()
         _ = try await client.control(.terminalStart(id: id, cols: 80, rows: 24), on: connection)
         _ = try await client.control(.terminalAttach(id: id, controller: controller), on: connection)
-        let bytes = try await client.bytes(.terminalRead(id: id, offset: 0), on: connection)
-        XCTAssertTrue(String(decoding: bytes, as: UTF8.self).contains("demo@demo-mac"))
-        let manifest = VaultMacCommand.Manifest(script: "echo should-not-run", arguments: [], inputs: [], outputs: [])
-        for operation: VaultMacCommand.Operation in [
-            .terminalWrite(id: id, controller: controller, encoded: Data("echo should-not-run".utf8).base64EncodedString()),
-            .reserve(UUID(), manifest), .submit(UUID()),
-        ] {
-            do {
-                _ = try await client.control(operation, on: connection)
-                XCTFail("The demo peer accepted a command")
-            } catch let error as VaultMacCommand.Failure {
-                XCTAssertEqual(error.localizedDescription, "Commands are disabled in demo mode.")
-            }
+        let command = Data("mv Welcome.txt 'My Notes.txt'\rcat 'My Notes.txt'\r".utf8)
+        _ = try await client.control(.terminalWrite(id: id, controller: controller, encoded: command.base64EncodedString()),
+                                     on: connection)
+        var output = Data()
+        for _ in 0..<100 {
+            let bytes = try await client.bytes(.terminalRead(id: id, offset: Int64(output.count)), on: connection)
+            output.append(bytes)
+            if String(decoding: output, as: UTF8.self).contains("Lorem ipsum dolor sit amet") { break }
+            try await Task.sleep(for: .milliseconds(20))
         }
-        do {
-            _ = try await client.create(script: manifest.script, arguments: [], names: [], paths: [], outputs: [])
-            XCTFail("The demo client created a local job")
-        } catch is VaultMacCommand.Failure { }
-        let recent = try await client.recent(on: connection)
-        XCTAssertTrue(recent.isEmpty)
+        _ = try await client.control(.terminalClose(id), on: connection)
+        let files = try await runtime.children(of: "")
+        let transcript = String(decoding: output, as: UTF8.self)
+        XCTAssertTrue(transcript.contains("Lorem ipsum dolor sit amet"), transcript)
+        XCTAssertTrue(files.contains { $0.name == "My Notes.txt" })
+        XCTAssertFalse(files.contains { $0.name == "Welcome.txt" })
+    }
+
+    func testUnpairedCommandStagesInputsAndCollectsOutputs() async throws {
+        let peer = try VaultDemoMac(temporaryDirectory: directory)
+        let store = try VaultFolderStore(rootURL: peer.phoneRoot)
+        let runtime = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
+        let client = try VaultMacCommandClient(runtime: runtime, shell: VaultShellBridge.shell, historyDirectory: directory)
+        let id = try await client.create(script: """
+            files=("$LUNA_INPUT_1")
+            tr a-z A-Z < "${files[0]}" > "$LUNA_OUTPUT_1"
+            echo "$1" > "$LUNA_RESULT_TEXT"
+            """, arguments: ["Success"], names: ["notes.txt"], paths: [], outputs: ["report.txt"])
+        try await client.stage(.init(url: nil, data: Data("test".utf8)), slot: 0, in: id)
+        try await client.follow(id, waitForCompletion: true, collect: true)
+        let result = try await client.result(id, timedOut: false, problem: nil)
+        XCTAssertEqual(result.snapshot.state, .succeeded)
+        XCTAssertEqual(result.snapshot.resultText?.trimmingCharacters(in: .newlines), "Success")
+        XCTAssertEqual(try String(contentsOf: XCTUnwrap(result.files.first), encoding: .utf8), "TEST")
+    }
+
+    func testCancellingALocalCommandStopsTheScript() async throws {
+        let peer = try VaultDemoMac(temporaryDirectory: directory)
+        let store = try VaultFolderStore(rootURL: peer.phoneRoot)
+        let runtime = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
+        let client = try VaultMacCommandClient(runtime: runtime, shell: VaultShellBridge.shell, historyDirectory: directory)
+        let id = try await client.create(script: "sleep 10; touch /vault/ran.txt", arguments: [], names: [], paths: [], outputs: [])
+        let connection = try await client.connection(for: id)
+        let started = try await client.update(id, on: connection)
+        XCTAssertEqual(started.state, .running)
+        try await Task.sleep(for: .milliseconds(75))
+        let cancelTime = ContinuousClock.now
+        try await client.cancel(id, on: connection)
+        try await client.follow(id, waitForCompletion: true, collect: false)
+        XCTAssertLessThan(cancelTime.duration(to: .now), .seconds(4))
+        let result = try await client.result(id, timedOut: false, problem: nil)
+        XCTAssertEqual(result.snapshot.state, .cancelled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: runtime.localFiles.root.appendingPathComponent("ran.txt").path))
+    }
+
+    func testPairedCommandAndTerminalUseTheAuthenticatedPeer() async throws {
+        let phone = try DeviceID(bytes: Data(repeating: 1, count: 32))
+        let mac = try DeviceID(bytes: Data(repeating: 2, count: 32))
+        let store = try VaultFolderStore(rootURL: directory.appendingPathComponent("Phone"))
+        try store.savePeer(VaultPeerRecord(deviceID: mac, name: "Mac",
+            manualAddresses: [.tcp(host: "localhost", port: 22000)], folderID: "vault", lastConnectedAt: Date()))
+        let (phoneStream, macStream) = PipeByteStream.pair()
+        let peer = RecordingCommandPeer()
+        let server = BEPConnection(stream: macStream, peerDevice: phone,
+            localHello: BEPHello(deviceName: "Mac", clientName: "Test", clientVersion: "1"), delegate: peer)
+        let runtime = try VaultConnectedRuntime(store: store, dialer: StreamDialer(stream: phoneStream), lookup: nil, localID: phone)
+        let client = try VaultMacCommandClient(runtime: runtime, shell: VaultShellBridge.shell, historyDirectory: directory)
+        let startup = Task {
+            try await server.start()
+            try await server.send(clusterConfig: BEPClusterConfig(folders: [BEPFolder(id: "vault", label: "Vault",
+                devices: [BEPDevice(id: mac, name: "Mac"), BEPDevice(id: phone, name: "Phone")])]))
+            try await server.send(index: BEPIndex(folder: "vault", files: [], isUpdate: false))
+        }
+        defer { startup.cancel(); phoneStream.close(); macStream.close() }
+        let script = "touch /vault/incorrect-local-run.txt"
+        let id = try await client.create(script: script, arguments: [], names: [], paths: [], outputs: [])
+        try await client.follow(id, waitForCompletion: true, collect: true)
+        let result = try await client.result(id, timedOut: false, problem: nil)
+        XCTAssertEqual(result.snapshot.state, .succeeded)
+        let receivedScript = await peer.script
+        XCTAssertEqual(receivedScript, script)
+
+        let connection = try await client.connection()
+        let terminal = UUID()
+        let input = Data("pwd\r".utf8).base64EncodedString()
+        _ = try await client.control(.terminalStart(id: terminal, cols: 80, rows: 24), on: connection)
+        _ = try await client.control(.terminalWrite(id: terminal, controller: UUID(), encoded: input), on: connection)
+        let receivedInput = await peer.input
+        XCTAssertEqual(receivedInput, input)
+        XCTAssertFalse(FileManager.default.fileExists(atPath:
+            runtime.localFiles.root.appendingPathComponent("incorrect-local-run.txt").path))
+        try await startup.value
+        await runtime.stop()
+    }
+
+    func testSavedPairingNeverFallsBackToLocalExecution() async throws {
+        let peer = try VaultDemoMac(temporaryDirectory: directory)
+        let store = try VaultFolderStore(rootURL: peer.phoneRoot)
+        let runtime = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
+        let client = try VaultMacCommandClient(runtime: runtime, shell: VaultShellBridge.shell, historyDirectory: directory)
+        let script = "touch /vault/incorrect-local-run.txt"
+        let localJob = try await client.create(script: script, arguments: [], names: [], paths: [], outputs: [])
+        try store.savePeer(VaultPeerRecord(deviceID: peer.macID, name: VaultDemoMac.name,
+            manualAddresses: [VaultDemoMac.address], folderID: VaultDemoMac.folderID, lastConnectedAt: Date()))
+        let pairedJob = try await client.create(script: script, arguments: [], names: [], paths: [], outputs: [])
+        for id in [localJob, pairedJob] {
+            do {
+                try await client.follow(id, waitForCompletion: true, collect: true)
+                XCTFail("The fixture peer does not offer a command service.")
+            } catch { }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath:
+            runtime.localFiles.root.appendingPathComponent("incorrect-local-run.txt").path))
         await runtime.stop()
     }
 
@@ -1132,6 +1226,36 @@ private actor DelayedDialer: VaultPeerDialing {
         calls += 1
         try await Task.sleep(for: .milliseconds(100))
         return try await transport.dial(address, expecting: device)
+    }
+}
+
+private actor RecordingCommandPeer: BEPConnectionDelegate {
+    let generation = UUID()
+    private(set) var script: String?
+    private(set) var input: String?
+
+    func connection(_ connection: BEPConnection, didReceive clusterConfig: BEPClusterConfig) async {}
+    func connection(_ connection: BEPConnection, didReceive index: BEPIndex) async {}
+    func connection(_ connection: BEPConnection, didCloseWith error: Error?) async {}
+
+    func connection(_ connection: BEPConnection, serve request: BEPRequest) async -> Result<Data, BEPErrorCode> {
+        guard request.folder == VaultMacCommand.folder,
+              let request = try? VaultMacCommand.Request(wire: request) else { return .failure(.noSuchFile) }
+        var reply = VaultMacCommand.Reply()
+        reply.generation = generation
+        switch request.operation {
+        case .probe: break
+        case .reserve(_, let manifest): script = manifest.script
+        case .submit(let id):
+            var job = VaultMacCommand.Snapshot(id: id)
+            job.state = .succeeded
+            reply.job = job
+        case .terminalStart(let id, _, _): reply.terminal = .init(id: id, ended: false)
+        case .terminalWrite(_, _, let encoded): input = encoded
+        default: return .failure(.noSuchFile)
+        }
+        guard let data = try? JSONEncoder().encode(reply) else { return .failure(.invalidFile) }
+        return .success(data)
     }
 }
 

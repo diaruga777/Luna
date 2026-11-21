@@ -238,7 +238,7 @@ struct SetVaultItemPinnedIntent: AppIntent {
 }
 struct LunaVaultShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: RunMacCommandIntent(), phrases: ["Run a Mac command in \(.applicationName)"], shortTitle: "Run Mac Command", systemImageName: "terminal")
+        AppShortcut(intent: RunMacCommandIntent(), phrases: ["Run a command in \(.applicationName)"], shortTitle: "Run Command", systemImageName: "terminal")
         AppShortcut(intent: FindVaultItemsIntent(), phrases: ["Find files in \(.applicationName)"], shortTitle: "Find Vault Items", systemImageName: "magnifyingglass")
         AppShortcut(intent: ImportVaultFileIntent(), phrases: ["Save a file to \(.applicationName)"], shortTitle: "Save File to Vault", systemImageName: "square.and.arrow.down")
     }

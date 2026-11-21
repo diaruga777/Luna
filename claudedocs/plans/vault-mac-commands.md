@@ -1,5 +1,7 @@
 # Run a Mac command from Luna Vault
 
+This design records the original paired command protocol. See the [current Terminal documentation](../vault.md#terminal-and-commands) for the app and Shortcuts entry points.
+
 ## Product scope
 
 Luna Vault has a **Terminal** tab that connects directly to the paired Luna Mac. It offers a live interactive shell with Mac path completion, plus a **Run Command** composer for Bash jobs with inputs, declared outputs and a result that can be reopened. Vault's **Run Mac Command** Shortcuts action submits the same kind of job. Both entry points stream available console output through the paired connection and show the final result when the job ends.

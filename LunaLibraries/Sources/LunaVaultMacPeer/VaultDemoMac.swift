@@ -17,9 +17,9 @@ public actor VaultDemoMac: VaultPeerDialing {
 
         Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
         """.utf8)
+    private static let sampleFiles = [welcomeFile, "Projects/Field Notes.txt", "Projects/Reading List.txt", "Reference/Research.txt"]
     private let vault: URL
     private let index: CompanionIndex
-    private let commands = DemoCommands()
     private var active: (stream: PipeByteStream, delegate: Session)?
 
     public init(temporaryDirectory: URL) throws {
@@ -30,7 +30,7 @@ public actor VaultDemoMac: VaultPeerDialing {
         self.vault = vault
         phoneRoot = root.appendingPathComponent("iPhone", isDirectory: true)
         do {
-            for name in [Self.welcomeFile, "Projects/Field Notes.txt", "Projects/Reading List.txt", "Reference/Research.txt"] {
+            for name in Self.sampleFiles {
                 let file = vault.appendingPathComponent(name)
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Self.lorem.write(to: file)
@@ -41,6 +41,14 @@ public actor VaultDemoMac: VaultPeerDialing {
         } catch {
             try? FileManager.default.removeItem(at: root)
             throw error
+        }
+    }
+
+    public func seedLocalFiles(at root: URL) throws {
+        for name in Self.sampleFiles {
+            let target = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: vault.appendingPathComponent(name), to: target)
         }
     }
 
@@ -55,7 +63,7 @@ public actor VaultDemoMac: VaultPeerDialing {
         active?.stream.close()
         let (phone, mac) = PipeByteStream.pair()
         let files = CompanionBEPDelegate(rootURL: vault, index: index, localDevice: expected, folderID: Self.folderID)
-        let delegate = Session(files: files, commands: commands)
+        let delegate = Session(files: files)
         active = (mac, delegate)
         let connection = BEPConnection(stream: mac, peerDevice: phoneID,
             localHello: BEPHello(deviceName: Self.name, clientName: "Luna Mac", clientVersion: "1"), delegate: delegate)
@@ -76,12 +84,7 @@ public actor VaultDemoMac: VaultPeerDialing {
 
     private final class Session: BEPConnectionDelegate {
         let files: CompanionBEPDelegate
-        let commands: DemoCommands
-
-        init(files: CompanionBEPDelegate, commands: DemoCommands) {
-            self.files = files
-            self.commands = commands
-        }
+        init(files: CompanionBEPDelegate) { self.files = files }
 
         func connection(_ connection: BEPConnection, didReceive clusterConfig: BEPClusterConfig) async {}
         func connection(_ connection: BEPConnection, didReceive index: BEPIndex) async {
@@ -96,8 +99,6 @@ public actor VaultDemoMac: VaultPeerDialing {
                 switch request.folder {
                 case VaultDemoMac.folderID, LunaMacClientStartup.folder:
                     return await files.connection(connection, serve: request)
-                case VaultMacCommand.folder:
-                    return .success(try await commands.respond(to: request))
                 case LunaMacStorageProtocol.folder:
                     let disk = LunaMacStorageVolume(id: "demo", name: "Macintosh HD", totalBytes: 500_000_000_000,
                         freeBytes: 321_000_000_000, categories: [.files: 800_000_000, .appData: 45_000_000])
@@ -143,39 +144,4 @@ public actor VaultDemoMac: VaultPeerDialing {
         }
     }
 
-    /// An allowlist of read-only replies. No operation invokes a process or
-    /// forwards input to another service.
-    private actor DemoCommands {
-        let generation = UUID()
-        let transcript = Data("Last login: Demo session\r\n\r\ndemo@demo-mac ~ % ".utf8)
-        var terminalID: UUID?
-
-        func respond(to wire: BEPRequest) throws -> Data {
-            let request = try VaultMacCommand.Request(wire: wire)
-            var reply = VaultMacCommand.Reply()
-            reply.generation = generation
-            switch request.operation {
-            case .probe:
-                break
-            case .recent:
-                reply.jobs = []
-            case .paths(let prefix, let offset):
-                let paths = (Session.locations + Session.documents).map(\.path).filter { $0.hasPrefix(prefix) }
-                reply.paths = .init(paths: offset == 0 ? paths : [], next: nil)
-            case .terminalStart(let id, _, _):
-                terminalID = id
-                reply.terminal = .init(id: id, ended: false)
-            case .terminalAttach(let id, _), .terminalStatus(let id):
-                reply.terminal = .init(id: id, ended: terminalID != id)
-            case .terminalRead(let id, let offset):
-                if terminalID == id, offset >= 0, offset <= transcript.count {
-                    return VaultMacCommand.block(Data(transcript.dropFirst(Int(offset))))
-                }
-                reply.error = "This demo terminal has ended."
-            default:
-                reply.error = "Commands are disabled in demo mode."
-            }
-            return try JSONEncoder().encode(reply)
-        }
-    }
 }

@@ -7,6 +7,8 @@ import LunaVaultSearch
 /// The home screen and Settings share this single durable peer and session.
 public actor VaultConnectedRuntime: VaultPresentationProviding {
     public nonisolated let store: VaultFolderStore
+    public nonisolated let localFiles: VaultLocalFiles
+    private let demoFiles: Bool
     private var dialer: any VaultPeerDialing
     private var lookup: (any VaultPeerLookup)?
     private var localID: DeviceID
@@ -23,10 +25,12 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
 
     public init(store: VaultFolderStore, dialer: any VaultPeerDialing,
                 lookup: (any VaultPeerLookup)?, localID: DeviceID,
-                client: LunaMacClient = .vault,
+                client: LunaMacClient = .vault, demoFiles: Bool = false,
                 restoreShared: (@Sendable () throws -> VaultSharedConnection?)? = nil,
                 persistShared: (@Sendable (VaultPeerRecord?, DeviceID) throws -> Void)? = nil) throws {
         self.client = client; self.restoreShared = restoreShared; self.persistShared = persistShared
+        self.demoFiles = demoFiles
+        localFiles = try VaultLocalFiles(storeRoot: store.rootURL)
         self.store = store; self.dialer = dialer; self.lookup = lookup; self.localID = localID
         connectionPeerID = try store.peer()?.deviceID
         cache = VaultCacheManager(store: store)
@@ -43,8 +47,10 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
 
     public func commandMac() async throws -> DeviceID {
         try await prepareConnection()
-        guard client == .vault, let mac = try store.peer()?.deviceID else { throw VaultSyncSessionError.notPaired }
-        return mac
+        guard client == .vault, !demoFiles, let peer = try store.peer(), peer.lastConnectedAt != nil else {
+            throw VaultSyncSessionError.notPaired
+        }
+        return peer.deviceID
     }
 
     public func vaultCommand(_ request: VaultMacCommand.Request, mac: DeviceID,
@@ -214,14 +220,22 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
 
     public func stop() async { await session.stop() }
 
+    public func usesLocalFiles() async throws -> Bool {
+        if demoFiles { return true }
+        try await prepareConnection()
+        return try store.peer()?.lastConnectedAt == nil
+    }
+
     public func recentFiles(limit: Int) async throws -> [VaultPresentedFile] {
         try store.liveFiles(limit: max(0, limit)).map(Self.present)
     }
 
     public func downloadedFiles() async throws -> [VaultPresentedFile] {
-        try store.cachedFiles().filter { $0.isCachedCurrent && !$0.deleted && !$0.invalid }
+        if try await usesLocalFiles() { return try localFiles.children(of: "") }
+        let cached = try store.cachedFiles().filter { $0.isCachedCurrent && !$0.deleted && !$0.invalid }
             .filter { FileManager.default.fileExists(atPath: store.cacheFileURL(for: $0.name).path) }
             .map(Self.present)
+        return try localFiles.children(of: "").isEmpty ? cached : [localFiles.location()] + cached
     }
 
     public func macStorage(refresh: Bool = false) async throws -> LunaMacStorageSnapshot {
@@ -265,11 +279,14 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
     }
 
     public func children(of path: String) async throws -> [VaultPresentedFile] {
-        try store.children(of: path).map(Self.present)
+        if let local = VaultLocalFiles.name(for: path) { return try localFiles.children(of: local) }
+        if try await usesLocalFiles() { return try localFiles.children(of: path) }
+        return try store.children(of: path).map(Self.present)
     }
 
     public func search(_ query: String, limit: Int) async throws -> [VaultPresentedFile] {
         guard limit > 0 else { return [] }
+        if try await usesLocalFiles() { return try localFiles.search(query, limit: limit) }
         let names = Set(try searchIndex.search(query, limit: limit).map(\.filename))
         var matches: [VaultPresentedFile] = []
         var offset = 0
@@ -286,7 +303,12 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
         } while true
     }
 
+    public nonisolated func localFileURL(named name: String) throws -> URL? {
+        try VaultLocalFiles.name(for: name).map { try localFiles.url(for: $0) }
+    }
+
     public func fileURL(named name: String, progress: VaultTransferProgressHandler? = nil) async throws -> URL {
+        if let local = VaultLocalFiles.name(for: name) { return try localFiles.url(for: local) }
         if let url = try cache.cachedURL(for: name) { return url }
         if !(await session.isConnected) { try await session.start() }
         // A socket is usable before the Mac's first index has arrived. A tap
@@ -385,6 +407,10 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
     }
 
     public func deleteItem(named name: String) async throws {
+        if let local = VaultLocalFiles.name(for: name), !local.isEmpty {
+            try FileManager.default.removeItem(at: localFiles.url(for: local))
+            return
+        }
         guard try store.peer()?.lastConnectedAt != nil else { throw VaultSyncSessionError.notPaired }
         try await session.deleteItem(named: name)
     }

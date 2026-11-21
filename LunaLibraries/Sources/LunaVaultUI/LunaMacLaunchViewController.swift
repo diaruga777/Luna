@@ -33,7 +33,7 @@ public final class LunaMacLaunchViewController: UIViewController {
         let setup = LunaMacConnectionViewController(runtime: runtime, client: client)
         setup.onTryDemo = onTryDemo
         setup.onContinue = { [weak self] in self?.finish() }
-        if client == .music {
+        if client == .vault || client == .music {
             setup.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Not Now", primaryAction: UIAction { [weak self] _ in self?.finish() })
         }
         show(UINavigationController(rootViewController: setup))
@@ -55,6 +55,11 @@ public final class LunaMacLaunchViewController: UIViewController {
         if let navigation = current as? UINavigationController { navigation.pushViewController(controller, animated: true) }
         else { current?.present(UINavigationController(rootViewController: controller), animated: true) }
     }
+    public func showVaultContent() {
+        loadViewIfNeeded()
+        if client == .vault, beforeDemo == nil, !isShowingContent { finish() }
+    }
+
     private func finish() {
         defaults.set(true, forKey: completionKey)
         showContent()

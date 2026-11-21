@@ -24,7 +24,9 @@ import LunaVaultUI
     private static var incomingQueue: VaultIncomingQueue?
     private static weak var home: VaultSyncthingHomeViewController?
     private static let demoWorkspace = FileManager.default.temporaryDirectory.appendingPathComponent("VaultDemos", isDirectory: true)
-    private static var demo: (runtime: VaultConnectedRuntime, transfers: VaultTransferController)?
+    private static var demo: (runtime: VaultConnectedRuntime, transfers: VaultTransferController, commands: VaultMacCommandClient)?
+    private static weak var demoCommandHome: VaultCommandHomeViewController?
+    private static weak var demoTabs: UITabBarController?
     private static weak var demoHome: VaultSyncthingHomeViewController?
 
     static func install() {
@@ -36,7 +38,7 @@ import LunaVaultUI
             let connectedRuntime = try LunaMacConnection.makeRuntime(client: .vault, store: store)
             let queue = try VaultIncomingQueue.production()
             runtime = connectedRuntime
-            commands = try? VaultMacCommandClient(runtime: connectedRuntime)
+            commands = try? VaultMacCommandClient(runtime: connectedRuntime, shell: VaultShellBridge.shell)
             initializationError = nil
             incomingQueue = queue
             transfers = VaultTransferController(runtime: connectedRuntime, queue: queue,
@@ -52,22 +54,27 @@ import LunaVaultUI
     static func resumeIntentTransfers() { transfers?.start() }
 
     static func commandClient() throws -> VaultMacCommandClient {
+        if let demo { return demo.commands }
         let runtime = try intentRuntime()
-        if commands == nil { commands = try VaultMacCommandClient(runtime: runtime) }
+        if commands == nil { commands = try VaultMacCommandClient(runtime: runtime, shell: VaultShellBridge.shell) }
         guard let commands else { throw VaultMacCommand.Failure("Vault couldn’t open its command history.") }
         return commands
     }
 
     static func openCommand(_ id: UUID) {
         pendingJob = id
+        launch?.showVaultContent()
         routeCommand()
     }
 
     private static func routeCommand() {
-        guard let id = pendingJob, let tabs, let commandHome, launch?.isShowingContent == true else { return }
+        guard let id = pendingJob else { return }
+        let targetTabs = demo == nil ? tabs : demoTabs
+        let targetHome = demo == nil ? commandHome : demoCommandHome
+        guard let targetTabs, let targetHome, demo != nil || launch?.isShowingContent == true else { return }
         pendingJob = nil
-        tabs.selectedIndex = 1
-        commandHome.showJob(id)
+        targetTabs.selectedIndex = 1
+        targetHome.showJob(id)
     }
 
     static func beginCommandWait() {
@@ -116,6 +123,7 @@ import LunaVaultUI
         self.launch = launch
         launch.onTryDemo = { try await startDemo() }
         launch.onContentReady = { routeCommand() }
+        if pendingJob != nil { launch.showVaultContent() }
         applicationWillEnterForeground()
         return launch
     }
@@ -142,6 +150,7 @@ import LunaVaultUI
             navigation.tabBarItem = terminal.tabBarItem
             content.viewControllers?.append(navigation)
             if onExitDemo == nil { commandHome = terminal }
+            else { demoCommandHome = terminal; demoTabs = content }
         }
         if onExitDemo == nil {
             presenter = files
@@ -163,21 +172,19 @@ import LunaVaultUI
         let store = try VaultFolderStore(rootURL: peer.phoneRoot)
         try store.savePeer(VaultPeerRecord(deviceID: peer.macID, name: VaultDemoMac.name,
             manualAddresses: [VaultDemoMac.address], folderID: VaultDemoMac.folderID, lastConnectedAt: Date()))
-        let preview = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
+        let preview = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID, demoFiles: true)
         let queue = try VaultIncomingQueue(rootURL: store.rootURL.appendingPathComponent("Incoming", isDirectory: true))
-        let commands = try VaultMacCommandClient(runtime: preview, demo: true)
+        let commands = try VaultMacCommandClient(runtime: preview, shell: VaultShellBridge.shell, demo: true)
         let transfers = VaultTransferController(runtime: preview, queue: queue, bundleID: nil)
         await preview.reconnect()
         guard await preview.connectionStatus() == .connected else {
             throw VaultMacBrowseError("Couldn’t open the demo Mac. Try again.")
         }
-        // Seed one downloaded file and its normal content-search index.
-        _ = try await preview.fileURL(named: VaultDemoMac.welcomeFile)
-        try await preview.rebuildIndex()
+        try await peer.seedLocalFiles(at: preview.localFiles.root)
         try Task.checkCancellation()
         let content = makeContent(runtime: preview, transfers: transfers, queue: queue, commands: commands,
                                   onExitDemo: { endDemo() })
-        demo = (preview, transfers)
+        demo = (preview, transfers, commands)
         launch.showDemo(content)
         foregroundTask?.cancel(); foregroundTask = nil
         applicationWillEnterForeground()
@@ -188,9 +195,14 @@ import LunaVaultUI
         self.demo = nil
         demo.transfers.cancel()
         demoHome = nil
+        demoCommandHome = nil
+        demoTabs = nil
         launch?.closeDemo()
         foregroundTask?.cancel(); foregroundTask = nil
-        Task { await demo.runtime.stop() }
+        Task {
+            await demo.commands.closeLocalShell()
+            await demo.runtime.stop()
+        }
         applicationWillEnterForeground()
     }
 
@@ -298,20 +310,30 @@ import LunaVaultUI
         let root = queue.rootURL.appendingPathComponent(".photo-export-" + UUID().uuidString, isDirectory: true)
         let completion: VaultPhotoSelectionCoordinator.Completion = { [weak self] result in
             guard let self else { return }
-            defer { self.transfers.endIntake(); try? FileManager.default.removeItem(at: root) }
-            switch result {
-            case .success(let files):
-                do {
-                    for file in files {
-                        try queue.enqueueFile(at: file.stagedURL, relativeName: file.relativeName,
-                                              isDirectory: file.isDirectory)
-                    }
-                    self.transfers.start()
-                    self.presenter?.refresh()
-                } catch { self.show(error, title: "Photos Not Queued") }
-            case .failure(let error):
-                if case VaultPhotoSelectionError.cancelled = error { break }
-                self.show(error, title: "Photos Not Queued")
+            Task {
+                defer { self.transfers.endIntake(); try? FileManager.default.removeItem(at: root) }
+                switch result {
+                case .success(let files):
+                    do {
+                        let local = try await self.runtime.usesLocalFiles()
+                        let localFiles = self.runtime.localFiles
+                        try await Task.detached(priority: .userInitiated) { [queue = self.queue] in
+                            for file in files {
+                                if local {
+                                    try localFiles.importItem(at: file.stagedURL, named: file.relativeName)
+                                } else {
+                                    try queue.enqueueFile(at: file.stagedURL, relativeName: file.relativeName,
+                                                          isDirectory: file.isDirectory)
+                                }
+                            }
+                        }.value
+                        self.transfers.start()
+                        self.presenter?.refresh()
+                    } catch { self.show(error, title: "Photos Not Imported") }
+                case .failure(let error):
+                    if case VaultPhotoSelectionError.cancelled = error { break }
+                    self.show(error, title: "Photos Not Imported")
+                }
             }
         }
         if album { photos.presentAlbumPicker(from: presenter, destinationRootURL: root, completion: completion) }
@@ -328,11 +350,16 @@ import LunaVaultUI
         showProgress(title: "Queuing", filename: urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) items")
         work = Task {
             do {
-                let preparation = Task.detached(priority: .userInitiated) { [queue] in
+                let local = try await runtime.usesLocalFiles()
+                let preparation = Task.detached(priority: .userInitiated) { [queue, localFiles = runtime.localFiles] in
                     for url in urls {
                         try Task.checkCancellation()
                         let access = url.startAccessingSecurityScopedResource()
                         defer { if access { url.stopAccessingSecurityScopedResource() } }
+                        if local {
+                            try localFiles.importItem(at: url, named: url.lastPathComponent.precomposedStringWithCanonicalMapping)
+                            continue
+                        }
                         let rootValues = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                         guard rootValues.isSymbolicLink != true else { throw CocoaError(.fileReadUnsupportedScheme) }
                         let isFolder = rootValues.isDirectory == true
@@ -359,7 +386,7 @@ import LunaVaultUI
                 } onCancel: { preparation.cancel() }
                 await hideProgress()
                 presenter?.refresh()
-                UIAccessibility.post(notification: .announcement, argument: "Queued for sync to your Mac")
+                UIAccessibility.post(notification: .announcement, argument: local ? "Imported" : "Queued for sync to your Mac")
             } catch {
                 await hideProgress()
                 presenter?.refresh()
@@ -372,6 +399,15 @@ import LunaVaultUI
     }
     func open(_ name: String, macFile: Bool = false) {
         guard work == nil else { return }
+        if !macFile {
+            do {
+                if let local = try runtime.localFileURL(named: name) {
+                    let preview = VaultFilePreviewViewController(url: local) {}
+                    visiblePresenter?.present(preview, animated: true)
+                    return
+                }
+            } catch { show(error, title: "Couldn’t Open File"); return }
+        }
         isReceiving = true
         receiveExpired = false
         previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled

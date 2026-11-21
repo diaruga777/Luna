@@ -80,80 +80,58 @@ protocol. Install the separate Tailscale app on both devices to use fallback.
 Open Vault on the same Wi-Fi after updating to learn the Mac’s current routes.
 See [the pairing repair](vault-pairing-repair.md) for test commands.
 
-## Terminal and Mac commands
+## Terminal and commands
 
-Open **Terminal** in Vault to use a live Mac shell, run a Bash script, or reopen
-a recent command from Vault or Shortcuts. The Mac must be awake, reachable, and
-running Luna Mac. A shell uses the same login and filesystem permissions as
-the Mac user who launched the companion. Existing pairings pick up Terminal
-on update. New pairing prompts describe the combined file and command access.
-Forgetting the connection on the Mac disconnects all holders of the shared
-identity, terminates their active jobs and terminals, and changes the persistent
-pairing generation. A new generation cannot fetch the previous generation's
-jobs or files.
+Open the **Terminal** tab to start an interactive shell, run a Bash script,
+or reopen a command from Vault or Shortcuts. Tap **Open Terminal** to type
+commands. Tap **Run Command** to add arguments, attach files, and keep the
+result in your command history.
 
-- **Open Mac Terminal** starts the Mac user's interactive login shell at home.
-  Use the keyboard's terminal keys, Tab completion and scrollback. The shell
-  survives backgrounding and network changes. One connection at a time can type.
-  **Take Control** reattaches input. A terminal ends on explicit close, Mac quit,
-  revocation, 8 hours total, 2 hours without attaching or using it, or 8 MiB of
-  output. The Mac retains a bounded stream for replay and keeps up to two
-  previous ended sessions in memory. After restarting Luna Mac, reopen or start
-  another shell. Terminal sessions never enter file or automation history.
-- **Run Command** and **Run Mac Command** take the same job inputs. Pass text as
-  ordered arguments and use quoted positional parameters such as `"$1"`. For file
-  attachments, optionally choose a relative input path per slot. The default
-  is the file's basename in its numbered directory. Use `"$LUNA_INPUT_1"` for
-  the first staged file and `"$LUNA_OUTPUT_1"` for the first declared relative
-  output. Use **Insert Mac Path** to look up Mac paths and insert a Bash-quoted
-  copy. For a Mac file already in place, use its path directly.
-- The Mac launches Bash with closed stdin in its private job directory. It uses
-  `/bin/bash` without profiles and checks common Homebrew and user bin directories.
-  Set `LUNA_COMMAND_PATH` in Luna Mac's launch environment or the
-  `LunaVaultCommandPath` macOS preference to override PATH. Tool login and macOS
-  Files and Folders grants belong to the Mac process. Check stderr and exit
-  status if a command cannot find a tool or open a protected directory.
-- A job can continue on the Mac once all inputs have been verified and the job
-  is accepted. The job ID and manifest make submission retry-safe. Luna Mac marks
-  unfinished launch claims interrupted after a restart and keeps their available
-  console data. Vault can continue preparing an unaccepted local job or ask the
-  user to reselect its missing iPhone inputs.
-- Results include exit status, readable **Console Output**, **Final Line**, and
-  the optional UTF-8 text written to `"$LUNA_RESULT_TEXT"`. For a running command,
-  the final line is the latest completed nonblank line. Console output is capped
-  inline at 48 KiB, with a truncation flag. Result text can be up to 32 KiB.
-  The Mac retains raw stdout and stderr and a stream-labeled binary transcript.
-  `Transcript.bin` has a `LUNA-TRANSCRIPT-1` header followed by frames containing
-  one stream byte (0 stdout or 1 stderr), a big-endian 32-bit size and raw bytes.
-- Declared regular files come first, followed by unique regular files found in
-  the final line. The line accepts paths with spaces, quoted tokens and local
-  `file://` URLs. Network URLs stay in text. Relative paths resolve from the job's
-  starting directory. Tap a file to download and preview it. The **Logs** section
-  can also export readable console text, the transcript and raw streams.
-- **Get Mac Command Result** checks the same job, waits if requested, and collects
-  verified files. **Open Mac Command** opens the job from either a cold launch or
-  an active scene. **Get Mac Command Files** passes the collected files to a
-  subsequent action, including Music's **Add Audio to Podcasts**. Run and Get
-  Result both collect output files automatically. The **Wait Timed Out** property
-  belongs to that invocation. Work in progress and files still on the Mac can
-  be collected later. The phone wait defaults to 30 seconds and supports 1–120
-  seconds, including transfer time. iOS can suspend or end the Shortcut earlier.
+In demo mode or without a pairing, Vault includes a Bash-compatible shell
+with common file and text commands. The interactive shell starts in
+`/vault`. The same folder is available to scripts in `"$LUNA_VAULT"`.
+Files made or renamed there appear in Vault. Use the Files tab to import
+documents into that folder. Files saved there are also accessible under
+**On This iPhone** when the Vault folder is synced. Demo files are separate
+from your own files.
 
-The Mac stages and collects verified 256 KiB blocks and keeps job files in
-private Application Support outside the Vault folder. Vault keeps staged and
-verified files in its private, backup-excluded Application Support. Command
-data bypasses Vault sync, search and shared activity history. The Mac retains
-results for seven days. Vault retains its copy for up to seven days between
-launches. Delete a finished command to remove its files from both sides.
+```bash
+ls
+mv "Welcome.txt" "My Notes.txt"
+cat "My Notes.txt"
+```
 
-The Mac runs up to four concurrent uploads or commands and two live terminals.
-A command has one hour to run and 32 MiB of raw console capture. It accepts
-up to 24 input slots and 24 declared output slots with up to 16 GiB of input
-and 16 GiB of retained output per job. Managed staging and collection leave
-512 MiB free on the Mac and 256 MiB on the phone. Bash itself runs with the
-Mac user's usual filesystem access. Cancel sends a signal to the owned process
-group. Other devices using the shared certificate have the same Mac authority
-even though command controls appear in Vault.
+Use **Insert Example** in the script editor for commands such as `pwd` and
+`ls -la`. Pass ordered arguments and quote positional parameters such as
+`"$1"`. Use `"$LUNA_INPUT_1"` for the first attachment and
+`"$LUNA_OUTPUT_1"` for the first declared output. Write a short text result
+to `"$LUNA_RESULT_TEXT"`. Output paths are relative, and can include folders.
+
+In Shortcuts, **Run Command** returns the exit status, console, and any
+output files. **Get Command Result** can collect files after a run finishes.
+**Open Command** opens the job in Vault. **Get Command Files** passes the
+collected files to a later action. The wait defaults to 30 seconds and can
+be set from 1 to 120 seconds. Commands can keep running after the action
+returns.
+
+### Command implementation
+
+A verified pairing selects the existing authenticated command service,
+including when the paired device is offline. Opening a terminal or creating a
+job is bound to its destination. Retry, reconnection, and output collection
+keep the original job identity. The local shell uses a sandboxed interpreter
+with a writable documents mount and an isolated workspace for each job.
+Local scripts have a 30-second execution budget. Declared output files and
+console data are preserved in history.
+
+The paired command protocol stages and verifies 256 KiB blocks, scopes jobs
+and terminal tickets to the pairing generation, and retains results for up to
+seven days. The companion allows four concurrent jobs and two interactive
+terminals. A job has up to one hour of execution, up to 24 attachment and
+output slots each, and up to 16 GiB of managed input and output each. Existing
+macOS permissions apply to the companion. Pairing revocation terminates
+active work and rotates the generation. See the [protocol design](plans/vault-mac-commands.md)
+for transport and storage details.
 
 ## Module boundaries
 

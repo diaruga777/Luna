@@ -27,7 +27,7 @@ final class VaultCommandJobViewController: UIViewController, UIDocumentPickerDel
     init(client: VaultMacCommandClient, id: UUID) {
         self.client = client; self.id = id
         super.init(nibName: nil, bundle: nil)
-        title = "Mac Command"
+        title = "Command"
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -108,7 +108,7 @@ final class VaultCommandJobViewController: UIViewController, UIDocumentPickerDel
             }
             while !Task.isCancelled {
                 do {
-                    let connected = try await client.connection()
+                    let connected = try await client.connection(for: id)
                     connection = connected
                     while !Task.isCancelled {
                         let snapshot = try await client.update(id, on: connected)
@@ -287,7 +287,7 @@ final class VaultCommandJobViewController: UIViewController, UIDocumentPickerDel
     private func delete() {
         Task {
             do {
-                let connected = try await client.connection()
+                let connected = try await client.connection(for: id)
                 poll?.cancel()
                 try await client.delete(id, on: connected)
                 navigationController?.popViewController(animated: true)
@@ -298,7 +298,7 @@ final class VaultCommandJobViewController: UIViewController, UIDocumentPickerDel
     private func cancel() {
         Task {
             do {
-                let connected = try await client.connection()
+                let connected = try await client.connection(for: id)
                 try await client.cancel(id, on: connected)
                 start()
             } catch { showVaultCommandError(error) }
@@ -316,7 +316,7 @@ final class VaultCommandJobViewController: UIViewController, UIDocumentPickerDel
         transfer = Task {
             defer { transfer = nil }
             do {
-                let connected = try await client.connection()
+                let connected = try await client.connection(for: id)
                 let url = try await client.file(artifact, job: id, on: connected) { completed, total in
                     await detail.update(.init(completedBytes: completed, totalBytes: total))
                 }

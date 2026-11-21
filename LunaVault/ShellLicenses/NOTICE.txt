@@ -1,0 +1,7 @@
+gbash v0.0.41
+Copyright 2026 Eric Hauser
+https://github.com/ewhauser/gbash
+
+The shell parser and interpreter are derived from mvdan/sh.
+Copyright (c) 2016, Daniel Martí.
+https://github.com/mvdan/sh

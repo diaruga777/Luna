@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5033112B389C4715AB4C2BA1 /* ShellLicenses in Resources */ = {isa = PBXBuildFile; fileRef = 5033112B389C4715AB4C2BA2 /* ShellLicenses */; };
 		EFA010000000000000000001 /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = EFA010000000000000000002 /* LunaVaultTailscale */; };
 		00937C0F654B935EC99EC7F2 /* LunaWriterLibraryUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000018 /* LunaWriterLibraryUI */; };
 		00F83CC26403EC44DE773845 /* SharedIconAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000000 /* SharedIconAssets.xcassets */; };
@@ -392,6 +393,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5033112B389C4715AB4C2BA2 /* ShellLicenses */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ShellLicenses; sourceTree = "<group>"; };
 		03209A3839713E5B2151D087 /* LunaVaultShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaVaultShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		062D53662477EEF9A388EF94 /* Localizable.strings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = LunaLibraries/Sources/LunaModels/Resources/en.lproj/Localizable.strings; sourceTree = SOURCE_ROOT; };
 		067AEE0F18825E9E659E7C34 /* LunaWriterTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaWriterTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1111,6 +1113,7 @@
 				133CAEF0DAC38FA08C8812D9 /* VaultConnectedWiring.swift */,
 				F10C825E0000000000000005 /* VaultPhotoSelection.swift */,
 				F10C825E0000000000000007 /* VaultTransferController.swift */,
+				5033112B389C4715AB4C2BA2 /* ShellLicenses */,
 			);
 			path = LunaVault;
 			sourceTree = "<group>";
@@ -1878,6 +1881,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5033112B389C4715AB4C2BA1 /* ShellLicenses in Resources */,
 				5A80AAAB158C791FD6810795 /* Assets.xcassets in Resources */,
 				1C57142196686F86702DD62A /* Localizable.strings in Resources */,
 			);

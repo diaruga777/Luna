@@ -25,10 +25,8 @@ cd "$WORK_DIR/libtailscale"
 git checkout --quiet "$LIBTAILSCALE_COMMIT"
 
 # Luna's BEP layer is intentionally compiled into the same c-archive as
-# libtailscale. Keeping the files beside the pinned clone for the duration of
-# the build lets the Go package stay stdlib-only and avoids adding Syncthing as
-# a Go module dependency. Test files and the standalone go.mod are ignored by
-# `go build`; only production Go sources are copied.
+# libtailscale. The iOS slices also embed Vault's shell in that archive so
+# the app only links one Go runtime. Keep the shell pin in the standalone module.
 LUNABEP_SOURCES="$REPO_ROOT/LunaVaultTailscale/GoSources/lunabep"
 cp "$LUNABEP_SOURCES"/*.go .
 
@@ -36,6 +34,9 @@ echo "Building macOS arm64 archive…"
 MACOSX_DEPLOYMENT_TARGET=15.0 CGO_ENABLED=1 \
   CGO_CFLAGS="-mmacos-version-min=15.0" CGO_LDFLAGS="-mmacos-version-min=15.0" \
   go build -ldflags "-w" -buildmode=c-archive -o libtailscale_macos.a
+
+SHELL_VERSION="$(cd "$LUNABEP_SOURCES" && go list -m -f '{{.Version}}' github.com/ewhauser/gbash)"
+go get "github.com/ewhauser/gbash@$SHELL_VERSION"
 
 echo "Building iOS device archive…"
 CGO_ENABLED=1 GOOS=ios GOARCH=arm64 CC="$PWD/swift/script/clangwrap-ios.sh" \
@@ -53,6 +54,9 @@ for slice in ios sim macos; do
   mkdir -p "include-$slice"
   cp tailscale.h "include-$slice/"
   cat "$LUNABEP_SOURCES/lunabep.h" >> "include-$slice/tailscale.h"
+  if [[ "$slice" != macos ]]; then
+    cat "$LUNABEP_SOURCES/lunashell.h" >> "include-$slice/tailscale.h"
+  fi
   printf 'module LibTailscale {\n    header "tailscale.h"\n    export *\n}\n' \
     > "include-$slice/module.modulemap"
 done

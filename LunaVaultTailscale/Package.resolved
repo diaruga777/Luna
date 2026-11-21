@@ -1,6 +1,15 @@
 {
-  "originHash" : "3e7419ed2b8b8b18d6c85f9ffeaa8f26b43867c931e5198b112af8cd0dcd1ec9",
+  "originHash" : "50dbbd18d416fe21f53df771711dab3b558accac3b3a5ff3291473ec67c6d1f4",
   "pins" : [
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
+      }
+    },
     {
       "identity" : "swiftsoup",
       "kind" : "remoteSourceControl",
@@ -8,6 +17,15 @@
       "state" : {
         "revision" : "18b80329749eca5ea29fc50211dca5c7eff5bfec",
         "version" : "2.13.9"
+      }
+    },
+    {
+      "identity" : "swiftterm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/migueldeicaza/SwiftTerm.git",
+      "state" : {
+        "revision" : "7691f85b222a67a66b58499e1b2647443cf0dda7",
+        "version" : "1.18.0"
       }
     }
   ],

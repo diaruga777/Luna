@@ -9,6 +9,13 @@ import LunaVaultUI
 
 @MainActor enum VaultConnectedWiring {
     private static var runtime: VaultConnectedRuntime?
+    private static var commands: VaultMacCommandClient?
+    private static var commandWaits = 0
+    private static var commandIdleTask: Task<Void, Never>?
+    private static var pendingJob: UUID?
+    private static weak var commandHome: VaultCommandHomeViewController?
+    private static weak var tabs: UITabBarController?
+    private static weak var launch: LunaMacLaunchViewController?
     private static var initializationError: Error?
     private static var foregroundTask: Task<Void, Never>?
     private static var presenter: VaultConnectedFilePresenter?
@@ -22,6 +29,7 @@ import LunaVaultUI
             let connectedRuntime = try LunaMacConnection.makeRuntime(client: .vault, store: store)
             let queue = try VaultIncomingQueue.production()
             runtime = connectedRuntime
+            commands = try? VaultMacCommandClient(runtime: connectedRuntime)
             initializationError = nil
             incomingQueue = queue
             transfers = VaultTransferController(runtime: connectedRuntime, queue: queue,
@@ -35,6 +43,49 @@ import LunaVaultUI
         return runtime
     }
     static func resumeIntentTransfers() { transfers?.start() }
+
+    static func commandClient() throws -> VaultMacCommandClient {
+        let runtime = try intentRuntime()
+        if commands == nil { commands = try VaultMacCommandClient(runtime: runtime) }
+        guard let commands else { throw VaultMacCommand.Failure("Vault couldn’t open its command history.") }
+        return commands
+    }
+
+    static func openCommand(_ id: UUID) {
+        pendingJob = id
+        routeCommand()
+    }
+
+    private static func routeCommand() {
+        guard let id = pendingJob, let tabs, let commandHome, launch?.isShowingContent == true else { return }
+        pendingJob = nil
+        tabs.selectedIndex = 1
+        commandHome.showJob(id)
+    }
+
+    static func beginCommandWait() {
+        commandIdleTask?.cancel()
+        commandIdleTask = nil
+        commandWaits += 1
+    }
+
+    static func endCommandWait() {
+        commandWaits -= 1
+        guard commandWaits == 0, UIApplication.shared.applicationState == .background else { return }
+        // Shortcuts can invoke more actions in this process immediately after
+        // a result. Give the next action a chance to reuse the paired socket.
+        commandIdleTask = Task {
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            commandIdleTask = nil
+            if UIApplication.shared.applicationState == .background { stopWhenIdle() }
+        }
+    }
+
+    static func stopWhenIdle() {
+        if commandWaits == 0, commandIdleTask == nil, transfers?.isRunning != true, presenter?.isReceiving != true, let runtime {
+            Task { await runtime.stop() }
+        }
+    }
 
     static func makeRootViewController() -> UIViewController {
         guard let runtime, let transfers, let incomingQueue else {
@@ -62,7 +113,23 @@ import LunaVaultUI
         transfers.didChange = { [weak root] in root?.refresh() }
         transfers.start()
         applicationWillEnterForeground()
-        return LunaMacLaunchViewController(runtime: runtime, client: .vault, content: UINavigationController(rootViewController: root))
+        let filesNavigation = UINavigationController(rootViewController: root)
+        filesNavigation.tabBarItem = UITabBarItem(title: "Files", image: UIImage(systemName: "folder"), tag: 0)
+        let content = UITabBarController()
+        content.viewControllers = [filesNavigation]
+        if let client = try? commandClient() {
+            let terminal = VaultCommandHomeViewController(client: client)
+            let navigation = UINavigationController(rootViewController: terminal)
+            navigation.navigationBar.prefersLargeTitles = true
+            navigation.tabBarItem = terminal.tabBarItem
+            content.viewControllers?.append(navigation)
+            commandHome = terminal
+        }
+        tabs = content
+        let launch = LunaMacLaunchViewController(runtime: runtime, client: .vault, content: content)
+        self.launch = launch
+        launch.onShowContent = { routeCommand() }
+        return launch
     }
 
     static func pairingController(code: String) -> UIViewController? {
@@ -79,6 +146,9 @@ import LunaVaultUI
     }
 
     static func applicationWillEnterForeground() {
+        commandIdleTask?.cancel()
+        commandIdleTask = nil
+        routeCommand()
         transfers?.resumeFromUserOpen()
         guard foregroundTask == nil, let runtime else { return }
         foregroundTask = Task {
@@ -92,7 +162,7 @@ import LunaVaultUI
     }
     static func applicationDidEnterBackground() {
         foregroundTask?.cancel(); foregroundTask = nil
-        if transfers?.isRunning != true, presenter?.isReceiving != true, let runtime { Task { await runtime.stop() } }
+        stopWhenIdle()
     }
     static func handleSyncBackgroundTask(_ task: BGTask) {
         guard let transfers else { task.setTaskCompleted(success: false); return }
@@ -339,9 +409,7 @@ import LunaVaultUI
             UIApplication.shared.endBackgroundTask(backgroundTask)
             backgroundTask = .invalid
         }
-        if UIApplication.shared.applicationState == .background, !transfers.isRunning {
-            Task { [runtime] in await runtime.stop() }
-        }
+        if UIApplication.shared.applicationState == .background { VaultConnectedWiring.stopWhenIdle() }
     }
     private func hideProgress() async {
         progressTask?.cancel(); progressTask = nil

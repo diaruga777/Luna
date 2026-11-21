@@ -33,10 +33,19 @@ verification runs.
 | --- | --- | --- |
 | Reader | Every saved item (articles, documents, products, social and media); existing readable-article entity | Find by text, original saved date, kind or stable ID; save URL; get text or text chunks; schedule trigger notifications; get downloaded video; get each tracked store’s last saved price; export device/Gemini TTS as M4A; batch read/unread, archive/unarchive, delete; existing capture and playback actions |
 | Music | Songs, albums, artists, playlists (Apple Music and Vault); podcast shows/audio lists, episodes, stations | Find music; create/add to playlists; queue songs; existing playback controls; create audio lists; import audio; find episodes; get queue; enqueue/play-next/remove, listened/unplayed, download/remove download; follow/unfollow feed; create/update/delete station; export locally available podcast audio |
-| Vault | Mirrored files and folders, including empty folders | Find by name/path/date/extension/file family; import/export file; create folder; delete; keep downloaded/unpin |
+| Vault | Mirrored files and folders, including empty folders, plus Mac command jobs, invocation results and output references | Find, import, export, create, delete and pin files or folders. Run Mac Command, Get Mac Command Result, Open Mac Command, and Get Mac Command Files. |
 | Keyboard | Text/media shortcuts, dictionary words, supported preferences (including defaults) | Find/create/update/delete shortcuts; import/export images; find/add/remove dictionary words; get/set supported preferences |
 | Writer | Sheets, notes and folders/projects | Find by stable ID/text/date; create/open sheets; get text; capture, find, update/delete notes; find/create folders; creation returns entities |
 | All five | Data changes and a transient change-page value | Get changes with cursor and dismiss mutation notifications |
+
+Vault command actions authenticate the device and use the existing Luna Mac
+pairing. Run and Get Result return the job reference, state, exit details,
+**Wait Timed Out**, **Console Output**, **Final Line**, optional **Result Text**,
+Mac file references and any files collected on iPhone. **Get Mac Command Files**
+is the typed file-list action for passing those files to another app or action.
+Open Mac Command resumes an upload or follows a running job in Vault. Commands
+and their contents are private to command history.
+
 
 Entities expose properties for Shortcuts magic variables. Actions resolve IDs
 against current storage instead of trusting stale snapshots. Queries do not

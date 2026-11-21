@@ -130,6 +130,7 @@ let package = Package(
         .library(name: "LunaWriterLibraryUI", targets: ["LunaWriterLibraryUI"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.18.0"),
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.7.0"),
     ],
     targets: [
@@ -431,6 +432,7 @@ let package = Package(
             "LunaVaultSearch",
         ]),
         .target(name: "LunaVaultUI", dependencies: [
+            .product(name: "SwiftTerm", package: "SwiftTerm", condition: .when(platforms: [.iOS])),
             "LunaDesignSystem", "LunaAppConfig", "LunaStorage", "LunaVaultModels", "LunaVaultCrypto",
             "LunaVaultStorage", "LunaVaultIndexExtraction",
             "LunaVaultEmbeddings", "LunaVaultSearch", "LunaVaultBackend",

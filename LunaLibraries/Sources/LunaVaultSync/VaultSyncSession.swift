@@ -77,6 +77,8 @@ public actor VaultSyncSession: BEPConnectionDelegate {
     private let callbacks: VaultSyncSessionCallbacks
     private let clock: @Sendable () -> Date
 
+    public typealias CommandInputProvider = @Sendable (VaultMacCommand.InputRange, DeviceID) async throws -> Data
+    private var commandInput: CommandInputProvider?
     private var announcedClients = Set<LunaMacClient>()
     private static let log = Logger(subsystem: "LunaVault", category: "MacConnection")
     private var startTask: Task<Void, Error>?
@@ -227,6 +229,22 @@ public actor VaultSyncSession: BEPConnectionDelegate {
     }
 
 
+
+    public func vaultCommand(_ request: VaultMacCommand.Request, mac: DeviceID,
+                             input: @escaping CommandInputProvider) async throws -> Data {
+        try Task.checkCancellation()
+        guard try store.peer()?.deviceID == mac else { throw VaultMacCommand.Failure("The paired Mac has changed.") }
+        if !isConnected { try await start() }
+        try await waitForInitialIndex()
+        try Task.checkCancellation()
+        guard try store.peer()?.deviceID == mac, let connection else { throw VaultSyncSessionError.noConnection }
+        commandInput = input
+        let response = try await connection.vaultCommand(request)
+        guard self.connection === connection, try store.peer()?.deviceID == mac else {
+            throw VaultSyncSessionError.noConnection
+        }
+        return response
+    }
 
     public func macStorage(refresh: Bool = false) async throws -> LunaMacStorageSnapshot {
         if !isConnected { try await start() }
@@ -522,6 +540,15 @@ public actor VaultSyncSession: BEPConnectionDelegate {
     }
 
     public func connection(_ connection: BEPConnection, serve request: BEPRequest) async -> Result<Data, BEPErrorCode> {
+        if request.folder == VaultMacCommand.inputFolder {
+            guard self.connection === connection, let mac = try? store.peer()?.deviceID, let commandInput,
+                  let range = try? VaultMacCommand.InputRange(wire: request) else { return .failure(.noSuchFile) }
+            do {
+                let data = try await commandInput(range, mac)
+                guard self.connection === connection, try store.peer()?.deviceID == mac else { return .failure(.noSuchFile) }
+                return .success(VaultMacCommand.block(data))
+            } catch { return .failure(.invalidFile) }
+        }
         guard self.connection === connection, let peer = try? store.peer(),
               request.folder == peer.folderID,
               let record = try? store.file(named: request.name),

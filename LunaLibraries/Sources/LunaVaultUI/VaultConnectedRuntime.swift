@@ -41,6 +41,18 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
 
 
 
+    public func commandMac() async throws -> DeviceID {
+        try await prepareConnection()
+        guard client == .vault, let mac = try store.peer()?.deviceID else { throw VaultSyncSessionError.notPaired }
+        return mac
+    }
+
+    public func vaultCommand(_ request: VaultMacCommand.Request, mac: DeviceID,
+                             input: @escaping VaultSyncSession.CommandInputProvider) async throws -> Data {
+        guard try await commandMac() == mac else { throw VaultMacCommand.Failure("The paired Mac has changed.") }
+        return try await session.vaultCommand(request, mac: mac, input: input)
+    }
+
     /// Re-read synchronizable credentials on launch and foreground. A directory
     /// keyed by certificate avoids changing an identity cached by the Go bridge.
     public func prepareConnection() async throws {

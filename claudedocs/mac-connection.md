@@ -8,7 +8,11 @@ physical devices using that identity are allowed (up to eight sockets). A differ
 identity cannot replace it by opening the pairing window. **Forget Luna connection**
 on the Mac revokes live sessions and clears the configured app list before another
 identity can pair. Existing Mac identity, trusted-device preference, and folder paths
-are preserved on upgrade.
+are preserved on upgrade. The same approval authorizes Vault commands and terminals,
+which run as the logged-in Mac user. Luna Mac persists the command pairing generation
+alongside the approved identity. Forgetting the connection closes its running commands
+and terminals and makes its retained command results inaccessible to the next pairing.
+See [Terminal and Mac commands](vault.md#terminal-and-mac-commands).
 
 The Swift transport references the C entry points in LibTailscale directly so
 the Release linker retains the code used to create an identity and start pairing.

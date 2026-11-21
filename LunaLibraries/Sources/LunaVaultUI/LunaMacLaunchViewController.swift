@@ -25,7 +25,7 @@ public final class LunaMacLaunchViewController: UIViewController {
     public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public override func viewDidLoad() {
         super.viewDidLoad()
-        if defaults.bool(forKey: completionKey) { showContent(); return }
+        if defaults.bool(forKey: completionKey) { showContent(); onShowContent?(); return }
         let setup = LunaMacConnectionViewController(runtime: runtime, client: client)
         setup.onContinue = { [weak self] in self?.finish() }
         if client == .music {

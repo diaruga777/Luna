@@ -15,6 +15,88 @@ final class VaultConnectedPairingTests: XCTestCase {
     }
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: directory) }
 
+    func testDemoMacUsesTheConnectedRuntimeForBrowseSyncAndSearch() async throws {
+        let peer = try VaultDemoMac(temporaryDirectory: directory)
+        let store = try VaultFolderStore(rootURL: peer.phoneRoot)
+        try store.savePeer(VaultPeerRecord(deviceID: peer.macID, name: VaultDemoMac.name,
+            manualAddresses: [VaultDemoMac.address], folderID: VaultDemoMac.folderID, lastConnectedAt: Date()))
+        let runtime = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
+        await runtime.reconnect()
+        let status = await runtime.connectionStatus()
+        XCTAssertEqual(status, .connected)
+
+        let projects = try await runtime.children(of: "Projects")
+        XCTAssertEqual(Set(projects.map(\.name)), ["Field Notes.txt", "Reading List.txt"])
+        let downloaded = try await runtime.fileURL(named: "Welcome.txt")
+        XCTAssertTrue(try String(contentsOf: downloaded, encoding: .utf8).hasPrefix("Lorem ipsum"))
+        try await runtime.rebuildIndex()
+        let results = try await runtime.search("Lorem ipsum", limit: 20)
+        XCTAssertEqual(results.map(\.name), ["Welcome.txt"])
+
+        let locations = try await runtime.macDirectory(path: nil, offset: 0, showHidden: false)
+        let documents = try XCTUnwrap(locations.entries.first { $0.name == "Documents" })
+        let contents = try await runtime.macDirectory(path: documents.path, offset: 0, showHidden: false)
+        let sample = try XCTUnwrap(contents.entries.first)
+        let preview = try await runtime.macFileURL(path: sample.path)
+        defer { try? FileManager.default.removeItem(at: preview.deletingLastPathComponent()) }
+        XCTAssertEqual(try Data(contentsOf: preview), try Data(contentsOf: downloaded))
+        do {
+            _ = try await runtime.macDirectory(path: NSHomeDirectory(), offset: 0, showHidden: true)
+            XCTFail("The browser must only expose the demo Mac's virtual paths")
+        } catch is VaultMacBrowseError { }
+        let disks = try await runtime.macStorage()
+        XCTAssertEqual(disks.volumes.first?.id, "demo")
+
+        try await runtime.importFile(at: downloaded, named: "Imported.txt")
+        try await runtime.waitForUpload(names: ["Imported.txt"], timeout: 5)
+        try await runtime.deleteItem(named: "Imported.txt")
+        for _ in 0..<100 {
+            if try store.pendingLocalChanges().isEmpty { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(try store.pendingLocalChanges().isEmpty)
+        await runtime.stop()
+        await runtime.reconnect()
+        let files = try await runtime.children(of: "")
+        XCTAssertTrue(files.contains { $0.name == "Welcome.txt" })
+        XCTAssertFalse(files.contains { $0.name == "Imported.txt" })
+        await runtime.stop()
+    }
+
+    func testDemoTerminalReturnsTranscriptAndRejectsExecutionAtThePeer() async throws {
+        let peer = try VaultDemoMac(temporaryDirectory: directory)
+        let store = try VaultFolderStore(rootURL: peer.phoneRoot)
+        try store.savePeer(VaultPeerRecord(deviceID: peer.macID, name: VaultDemoMac.name,
+            manualAddresses: [VaultDemoMac.address], folderID: VaultDemoMac.folderID, lastConnectedAt: Date()))
+        let runtime = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
+        let client = try VaultMacCommandClient(runtime: runtime, demo: true)
+        let connection = try await client.connection()
+        let id = UUID(), controller = UUID()
+        _ = try await client.control(.terminalStart(id: id, cols: 80, rows: 24), on: connection)
+        _ = try await client.control(.terminalAttach(id: id, controller: controller), on: connection)
+        let bytes = try await client.bytes(.terminalRead(id: id, offset: 0), on: connection)
+        XCTAssertTrue(String(decoding: bytes, as: UTF8.self).contains("demo@demo-mac"))
+        let manifest = VaultMacCommand.Manifest(script: "echo should-not-run", arguments: [], inputs: [], outputs: [])
+        for operation: VaultMacCommand.Operation in [
+            .terminalWrite(id: id, controller: controller, encoded: Data("echo should-not-run".utf8).base64EncodedString()),
+            .reserve(UUID(), manifest), .submit(UUID()),
+        ] {
+            do {
+                _ = try await client.control(operation, on: connection)
+                XCTFail("The demo peer accepted a command")
+            } catch let error as VaultMacCommand.Failure {
+                XCTAssertEqual(error.localizedDescription, "Commands are disabled in demo mode.")
+            }
+        }
+        do {
+            _ = try await client.create(script: manifest.script, arguments: [], names: [], paths: [], outputs: [])
+            XCTFail("The demo client created a local job")
+        } catch is VaultMacCommand.Failure { }
+        let recent = try await client.recent(on: connection)
+        XCTAssertTrue(recent.isEmpty)
+        await runtime.stop()
+    }
+
     func testFolderPromptHasBoundedErrorAndRecoversAfterPermissionIsGranted() async throws {
         let release = DispatchSemaphore(value: 0)
         let entered = expectation(description: "Read started")

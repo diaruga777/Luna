@@ -3,6 +3,7 @@ import BackgroundTasks
 import UIKit
 import UniformTypeIdentifiers
 import LunaVaultBEP
+import LunaVaultMacPeer
 import LunaVaultStore
 import LunaVaultTailscale
 import LunaVaultUI
@@ -22,8 +23,14 @@ import LunaVaultUI
     private static var transfers: VaultTransferController?
     private static var incomingQueue: VaultIncomingQueue?
     private static weak var home: VaultSyncthingHomeViewController?
+    private static let demoWorkspace = FileManager.default.temporaryDirectory.appendingPathComponent("VaultDemos", isDirectory: true)
+    private static var demo: (runtime: VaultConnectedRuntime, transfers: VaultTransferController)?
+    private static weak var demoHome: VaultSyncthingHomeViewController?
 
     static func install() {
+        // A previous process may have exited without closing its demo. Clean
+        // up only before opening any runtime, when no demo database is in use.
+        if runtime == nil { try? FileManager.default.removeItem(at: demoWorkspace) }
         do {
             let store = try VaultFolderStore.production()
             let connectedRuntime = try LunaMacConnection.makeRuntime(client: .vault, store: store)
@@ -103,45 +110,107 @@ import LunaVaultUI
             controller.contentUnavailableConfiguration = unavailable
             return controller
         }
-        let files = VaultConnectedFilePresenter(runtime: runtime, queue: incomingQueue, transfers: transfers)
+        let content = makeContent(runtime: runtime, transfers: transfers, queue: incomingQueue,
+                                  commands: try? commandClient())
+        let launch = LunaMacLaunchViewController(runtime: runtime, client: .vault, content: content)
+        self.launch = launch
+        launch.onTryDemo = { try await startDemo() }
+        launch.onContentReady = { routeCommand() }
+        applicationWillEnterForeground()
+        return launch
+    }
+
+    private static func makeContent(runtime: VaultConnectedRuntime, transfers: VaultTransferController,
+                                    queue: VaultIncomingQueue, commands: VaultMacCommandClient?,
+                                    onExitDemo: (() -> Void)? = nil) -> UIViewController {
+        let files = VaultConnectedFilePresenter(runtime: runtime, queue: queue, transfers: transfers)
         let root = VaultSyncthingHomeViewController(runtime: runtime,
             importHandler: { files.importFile() }, importFolderHandler: { files.importFolder() },
             importPhotosHandler: { files.importPhotos() }, importPhotoAlbumHandler: { files.importPhotoAlbum() },
             openHandler: { files.open($0) }, macOpenHandler: { files.open($0, macFile: true) },
-            settingsController: { settingsController(runtime: runtime) })
-        files.presenter = root; presenter = files; home = root
+            settingsController: { settingsController(runtime: runtime, onExitDemo: onExitDemo) })
+        files.presenter = root
         transfers.didChange = { [weak root] in root?.refresh() }
-        transfers.start()
-        applicationWillEnterForeground()
         let filesNavigation = UINavigationController(rootViewController: root)
         filesNavigation.tabBarItem = UITabBarItem(title: "Files", image: UIImage(systemName: "folder"), tag: 0)
         let content = UITabBarController()
         content.viewControllers = [filesNavigation]
-        if let client = try? commandClient() {
-            let terminal = VaultCommandHomeViewController(client: client)
+        if let commands {
+            let terminal = VaultCommandHomeViewController(client: commands)
             let navigation = UINavigationController(rootViewController: terminal)
             navigation.navigationBar.prefersLargeTitles = true
             navigation.tabBarItem = terminal.tabBarItem
             content.viewControllers?.append(navigation)
-            commandHome = terminal
+            if onExitDemo == nil { commandHome = terminal }
         }
-        tabs = content
-        let launch = LunaMacLaunchViewController(runtime: runtime, client: .vault, content: content)
-        self.launch = launch
-        launch.onContentReady = { routeCommand() }
-        return launch
+        if onExitDemo == nil {
+            presenter = files
+            home = root
+            tabs = content
+        } else {
+            root.navigationItem.prompt = "Demo Mode"
+            demoHome = root
+        }
+        return content
+    }
+
+    private static func startDemo() async throws {
+        guard demo == nil, let launch, let runtime else { return }
+        guard try await !runtime.pairingSnapshot().isPaired else {
+            throw VaultMacBrowseError("This iPhone is already connected to a Mac.")
+        }
+        let peer = try VaultDemoMac(temporaryDirectory: demoWorkspace)
+        let store = try VaultFolderStore(rootURL: peer.phoneRoot)
+        try store.savePeer(VaultPeerRecord(deviceID: peer.macID, name: VaultDemoMac.name,
+            manualAddresses: [VaultDemoMac.address], folderID: VaultDemoMac.folderID, lastConnectedAt: Date()))
+        let preview = try VaultConnectedRuntime(store: store, dialer: peer, lookup: nil, localID: peer.phoneID)
+        let queue = try VaultIncomingQueue(rootURL: store.rootURL.appendingPathComponent("Incoming", isDirectory: true))
+        let commands = try VaultMacCommandClient(runtime: preview, demo: true)
+        let transfers = VaultTransferController(runtime: preview, queue: queue, bundleID: nil)
+        await preview.reconnect()
+        guard await preview.connectionStatus() == .connected else {
+            throw VaultMacBrowseError("Couldn’t open the demo Mac. Try again.")
+        }
+        // Seed one downloaded file and its normal content-search index.
+        _ = try await preview.fileURL(named: VaultDemoMac.welcomeFile)
+        try await preview.rebuildIndex()
+        try Task.checkCancellation()
+        let content = makeContent(runtime: preview, transfers: transfers, queue: queue, commands: commands,
+                                  onExitDemo: { endDemo() })
+        demo = (preview, transfers)
+        launch.showDemo(content)
+        foregroundTask?.cancel(); foregroundTask = nil
+        applicationWillEnterForeground()
+    }
+
+    private static func endDemo() {
+        guard let demo else { return }
+        self.demo = nil
+        demo.transfers.cancel()
+        demoHome = nil
+        launch?.closeDemo()
+        foregroundTask?.cancel(); foregroundTask = nil
+        Task { await demo.runtime.stop() }
+        applicationWillEnterForeground()
     }
 
     static func pairingController(code: String) -> UIViewController? {
-        runtime.map { settingsController(runtime: $0, prefilledCode: code) }
+        endDemo()
+        return runtime.map { settingsController(runtime: $0, prefilledCode: code) }
     }
 
-    private static func settingsController(runtime: VaultConnectedRuntime, prefilledCode: String? = nil) -> UIViewController {
-        let controller = LunaMacConnectionViewController(services: runtime, prefilledCode: prefilledCode) { code in
+    private static func settingsController(runtime: VaultConnectedRuntime, prefilledCode: String? = nil,
+                                           onExitDemo: (() -> Void)? = nil) -> UIViewController {
+        let controller = LunaMacConnectionViewController(services: runtime, prefilledCode: prefilledCode,
+            defaults: onExitDemo == nil ? .standard : nil) { code in
             try await runtime.pair(code: code)
-            await MainActor.run { transfers?.start() }
+            transfers?.start()
         }
-        controller.additionalSettings = [("Automations", { AutomationSettingsViewController(app: .vault) })]
+        controller.onExitDemo = onExitDemo
+        if onExitDemo == nil {
+            if prefilledCode == nil { controller.onTryDemo = { try await startDemo() } }
+            controller.additionalSettings = [("Automations", { AutomationSettingsViewController(app: .vault) })]
+        }
         return controller
     }
 
@@ -149,13 +218,16 @@ import LunaVaultUI
         commandIdleTask?.cancel()
         commandIdleTask = nil
         routeCommand()
-        transfers?.resumeFromUserOpen()
-        guard foregroundTask == nil, let runtime else { return }
-        foregroundTask = Task {
+        let activeTransfers = demo?.transfers ?? transfers
+        let activeHome = demo == nil ? home : demoHome
+        activeTransfers?.resumeFromUserOpen()
+        guard foregroundTask == nil, let activeRuntime = demo?.runtime ?? runtime else { return }
+        foregroundTask = Task { [weak activeHome] in
             while !Task.isCancelled {
-                await runtime.reconnect()
-                transfers?.start()
-                home?.refresh()
+                await activeRuntime.reconnect()
+                guard !Task.isCancelled else { return }
+                activeTransfers?.start()
+                activeHome?.refresh()
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
             }
         }

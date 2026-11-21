@@ -22,6 +22,7 @@
 		2F90749AB04F7B8F94D7DA22 /* overlong-audio.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 2F90749AB04F7B8F94D7DA23 /* overlong-audio.m4a */; };
 		0E364F037900DFE8EE05D301 /* MusicForegroundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EC366961D0DDCA274FF600 /* MusicForegroundTests.swift */; };
 		1035975DE5BA12AD4041AB68 /* LunaVaultMacPeer in Frameworks */ = {isa = PBXBuildFile; productRef = 2AE6B0FB3D19E5D48DF97533 /* LunaVaultMacPeer */; };
+		A4B7263FCB2E4EBA9D4CC127 /* LunaVaultMacPeer in Frameworks */ = {isa = PBXBuildFile; productRef = 2AE6B0FB3D19E5D48DF97533 /* LunaVaultMacPeer */; };
 		1090D4F7EBA5D174EF0AB0E9 /* LaunchPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB76A6ED9BF11562981FC803 /* LaunchPerformanceTests.swift */; };
 		13EB79D6051BD6FB8560A610 /* KeyboardHomeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA948151DC749DBE99D8C2A7 /* KeyboardHomeController.swift */; };
 		156A2B7BD72FFDB508B39A51 /* KeyboardAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA88C65970E66C5F9D4673A6 /* KeyboardAppIntents.swift */; };
@@ -689,6 +690,7 @@
 				4C1000000000000000000005 /* LunaVaultSearch in Frameworks */,
 				4C1000000000000000000006 /* LunaVaultSetup in Frameworks */,
 				720B0DE39C61A32D913D22E9 /* LunaVaultUI in Frameworks */,
+				A4B7263FCB2E4EBA9D4CC127 /* LunaVaultMacPeer in Frameworks */,
 				7A70000000000000000000B1 /* LunaVaultTailscale in Frameworks */,
 				AA4116AD79ECDB2B4B00C81B /* LunaPremium in Frameworks */,
 			);
@@ -1213,6 +1215,7 @@
 				AF2F0183AA25D456A5323A04 /* LunaVaultUI */,
 				7A70000000000000000000C1 /* LunaVaultTailscale */,
 				F431F9EB0BFDFF31BEC75A51 /* LunaPremium */,
+				2AE6B0FB3D19E5D48DF97533 /* LunaVaultMacPeer */,
 			);
 			productName = LunaVault;
 			productReference = FF703AF04B63ED294953F60F /* LunaVault.app */;

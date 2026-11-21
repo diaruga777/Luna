@@ -60,16 +60,19 @@ public actor VaultMacCommandClient {
         let item: UUID
     }
 
+    public nonisolated let allowsExecution: Bool
     private let runtime: VaultConnectedRuntime
     private let root: URL
     private var transfers: Set<Transfer> = []
     private var staging: Set<Transfer> = []
     private static let diskReserve: Int64 = 256 * 1024 * 1024
 
-    public init(runtime: VaultConnectedRuntime) throws {
+    public init(runtime: VaultConnectedRuntime, demo: Bool = false) throws {
         self.runtime = runtime
-        root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: true).appendingPathComponent("Mac Commands", isDirectory: true)
+        allowsExecution = !demo
+        let directory = demo ? runtime.store.rootURL : try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        root = directory.appendingPathComponent("Mac Commands", isDirectory: true)
         try Self.createDirectory(root)
         var protected = root
         var values = URLResourceValues(); values.isExcludedFromBackup = true
@@ -88,6 +91,7 @@ public actor VaultMacCommandClient {
     /// files or opening a network connection. Each completed slot is durable.
     public func create(script: String, arguments: [String], names: [String],
                        paths: [String], outputs: [String]) async throws -> UUID {
+        guard allowsExecution else { throw Command.Failure("Commands are disabled in demo mode.") }
         let mac = try await runtime.commandMac()
         let id = UUID()
         guard paths.isEmpty || paths.count == names.count else {

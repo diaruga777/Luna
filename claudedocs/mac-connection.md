@@ -38,6 +38,21 @@ seconds without resetting a pairing-code field while typing. App foreground work
 also restores credentials and reconnects; Code and Music service requests check
 credentials before using an existing socket.
 
+### Vault review demo
+
+On the unpaired Luna Mac screen, tap **Try Demo**. Vault opens its regular Files
+and Terminal tabs connected to **Demo Mac**, with sample Lorem ipsum files. The
+demo uses the normal Vault runtime, BEP file sync, file previews, and search.
+Its transport connects to an in-process peer over an in-memory stream. Mac Files
+uses virtual paths, disk usage is sample data, and the terminal renders a
+read-only transcript. Both the command composer and the peer reject execution.
+
+The demo uses a temporary workspace for the Mac and iPhone stores, downloads,
+incoming files, and command history. It has no network listener or shared
+credentials. **Exit Demo** in Vault settings returns to the connection screen.
+Each session starts with fresh samples. Vault clears old demo workspaces on
+the next launch, when their databases are closed.
+
 ## Credentials and iCloud
 
 `LunaMacKeychain` stores a single versioned, synchronizable generic-password item

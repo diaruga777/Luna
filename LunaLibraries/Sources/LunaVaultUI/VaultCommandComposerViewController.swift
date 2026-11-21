@@ -50,7 +50,7 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
     }
 
     func textViewDidChange(_ textView: UITextView) {
-        navigationItem.rightBarButtonItem?.isEnabled = staging == nil && !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        navigationItem.rightBarButtonItem?.isEnabled = client.allowsExecution && staging == nil && !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { 4 }
@@ -61,6 +61,7 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch section {
+        case 0: return client.allowsExecution ? nil : "Commands are disabled in demo mode."
         case 1: return arguments.isEmpty ? nil : "Use \"$1\", \"$2\" and so on in your script."
         case 2: return attachments.isEmpty ? nil : "Use \"$LUNA_INPUT_1\" for the first file."
         case 3: return outputs.isEmpty ? nil : "Use \"$LUNA_OUTPUT_1\" for the first output."
@@ -199,6 +200,7 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
     }
 
     private func run() {
+        guard client.allowsExecution else { return }
         guard staging == nil else { return }
         view.endEditing(true)
         tableView.isUserInteractionEnabled = false

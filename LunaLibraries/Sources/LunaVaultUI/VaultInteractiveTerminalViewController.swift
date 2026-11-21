@@ -29,7 +29,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
         super.init(nibName: nil, bundle: nil)
         title = "Mac Terminal"
         navigationItem.largeTitleDisplayMode = .never
-        if let bytes = UserDefaults.standard.data(forKey: Self.ticketKey) {
+        if client.allowsExecution, let bytes = UserDefaults.standard.data(forKey: Self.ticketKey) {
             ticket = try? JSONDecoder().decode(Ticket.self, from: bytes)
         }
     }
@@ -46,6 +46,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
         status.numberOfLines = 0
         status.text = "Connecting…"
         terminal.terminalDelegate = self
+        terminal.isUserInteractionEnabled = client.allowsExecution
         terminal.linkReporting = .none
         terminal.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         terminal.nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
@@ -62,6 +63,12 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
             stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
+        if client.allowsExecution { installTerminalControls() }
+        NotificationCenter.default.addObserver(self, selector: #selector(background), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    private func installTerminalControls() {
         navigationItem.rightBarButtonItems = [
             UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
                 UIAction(title: "Take Control", image: UIImage(systemName: "keyboard")) { [weak self] _ in self?.connect(start: false) },
@@ -74,8 +81,6 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                 else { _ = terminal.becomeFirstResponder() }
             }),
         ]
-        NotificationCenter.default.addObserver(self, selector: #selector(background), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -104,6 +109,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
 
     private func save(_ value: Ticket?) {
         ticket = value
+        guard client.allowsExecution else { return }
         UserDefaults.standard.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.ticketKey)
     }
 
@@ -135,6 +141,10 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                         terminal.feed(byteArray: Array(block)[...])
                         offset += Int64(block.count)
                         continue
+                    }
+                    if !client.allowsExecution {
+                        setStatus("Demo terminal · Read only")
+                        return
                     }
                     if idlePolls % 8 == 0 {
                         remote = try await client.control(.terminalStatus(id), on: connection).terminal
@@ -211,7 +221,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
     }
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
-        guard attached, let ticket else { return }
+        guard client.allowsExecution, attached, let ticket else { return }
         guard pendingInput.count + data.count <= 512 * 1024 else {
             setStatus("That paste is too large.")
             return

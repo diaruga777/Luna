@@ -10,7 +10,7 @@ import LunaVaultUI
 @MainActor final class VaultTransferController {
     private let runtime: VaultConnectedRuntime
     private let queue: VaultIncomingQueue
-    private let identifierPrefix: String
+    private let identifierPrefix: String?
     private var worker: Task<Void, Never>?
     private var continued: [BGContinuedProcessingTask] = []
     private var processing: [BGTask] = []
@@ -26,13 +26,15 @@ import LunaVaultUI
     private var backgroundLease: UIBackgroundTaskIdentifier = .invalid
     var didChange: (() -> Void)?
 
-    init(runtime: VaultConnectedRuntime, queue: VaultIncomingQueue, bundleID: String) {
+    init(runtime: VaultConnectedRuntime, queue: VaultIncomingQueue, bundleID: String?) {
         self.runtime = runtime
         self.queue = queue
         identifierPrefix = bundleID
     }
 
     var isRunning: Bool { worker != nil }
+
+    func cancel() { worker?.cancel() }
 
     func beginIntake() {
         intakeCount += 1
@@ -113,7 +115,7 @@ import LunaVaultUI
     }
 
     private func submitContinuedRequest() {
-        guard continued.isEmpty && !continuedSubmitted else { return }
+        guard let identifierPrefix, continued.isEmpty && !continuedSubmitted else { return }
         guard (try? runtime.store.peer()?.lastConnectedAt) != nil else { return }
         let identifier = identifierPrefix + ".transfer." + UUID().uuidString
         guard BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil, launchHandler: { task in
@@ -135,7 +137,7 @@ import LunaVaultUI
     }
 
     private func beginBackgroundLease() {
-        guard backgroundLease == .invalid, UIApplication.shared.applicationState != .background else { return }
+        guard identifierPrefix != nil, backgroundLease == .invalid, UIApplication.shared.applicationState != .background else { return }
         backgroundLease = UIApplication.shared.beginBackgroundTask(withName: "Vault transfer") { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -157,7 +159,7 @@ import LunaVaultUI
     }
 
     private func scheduleProcessingIfNeeded() {
-        guard hasWork, (try? runtime.store.peer()?.lastConnectedAt) != nil else { return }
+        guard let identifierPrefix, hasWork, (try? runtime.store.peer()?.lastConnectedAt) != nil else { return }
         let request = BGProcessingTaskRequest(identifier: identifierPrefix + ".sync")
         request.requiresNetworkConnectivity = true
         try? BGTaskScheduler.shared.submit(request)
@@ -168,7 +170,8 @@ import LunaVaultUI
         defer {
             worker = nil
             endBackgroundLease()
-            let handledShareTask = continued.contains { $0.identifier == identifierPrefix + ".share.transfer" }
+            let shareTaskID = identifierPrefix.map { $0 + ".share.transfer" }
+            let handledShareTask = continued.contains { $0.identifier == shareTaskID }
             for task in continued { task.setTaskCompleted(success: succeeded) }
             for task in processing { task.setTaskCompleted(success: succeeded) }
             continued.removeAll(); processing.removeAll()
@@ -177,8 +180,8 @@ import LunaVaultUI
                 self.continuedIdentifier = nil
                 continuedSubmitted = false
             }
-            if !hasWork && !handledShareTask {
-                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifierPrefix + ".share.transfer")
+            if let shareTaskID, !hasWork && !handledShareTask {
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: shareTaskID)
             }
             if !succeeded { scheduleProcessingIfNeeded() }
             didChange?()

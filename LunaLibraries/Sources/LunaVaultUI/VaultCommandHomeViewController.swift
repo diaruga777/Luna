@@ -70,8 +70,8 @@ public final class VaultCommandHomeViewController: UITableViewController {
     }
 
     public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        if section == 0 { return problem }
-        return jobs.isEmpty ? "Commands from Vault and Shortcuts appear here." : nil
+        if section == 0 { return problem ?? (client.allowsExecution ? nil : "Commands are disabled in demo mode.") }
+        return client.allowsExecution && jobs.isEmpty ? "Commands from Vault and Shortcuts appear here." : nil
     }
 
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

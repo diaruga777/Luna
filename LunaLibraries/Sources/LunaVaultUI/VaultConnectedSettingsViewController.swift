@@ -5,6 +5,8 @@ import LunaVaultBEP
 /// Connection setup and maintenance are distinct states, backed by the same verified runtime.
 public final class LunaMacConnectionViewController: UITableViewController, UITextFieldDelegate {
     public var onContinue: (() -> Void)?
+    public var onTryDemo: (() async throws -> Void)?
+    public var onExitDemo: (() -> Void)?
     /// App-owned settings injected without making shared connection UI depend on Code.
     public var additionalSettings: [(String, () -> UIViewController)] = []
     private var additionalSection: Int { hasVaultOptions ? 6 : 3 }
@@ -16,7 +18,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
     private let connectButton = UIButton(type: .system)
     private var snapshot: VaultPairingSnapshot?
     private var connection: VaultConnectionStatus = .notPaired
-    private let defaults: UserDefaults
+    private let defaults: UserDefaults?
     private let storageKey = "LunaMac.storageSnapshot"
     private struct StoredStorage: Codable { var peer: String; var snapshot: LunaMacStorageSnapshot }
     private var storage: LunaMacStorageSnapshot?
@@ -35,12 +37,13 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
     private var loading = true
     private var needsNetworkSettings = false
     private var wantsPairing = false
+    private var isDemo: Bool { onExitDemo != nil }
     private var isPaired: Bool { snapshot?.isPaired == true && !wantsPairing }
 
     public convenience init(runtime: VaultConnectedRuntime, prefilledCode: String? = nil, client: LunaMacClient = .vault) {
         self.init(services: runtime, prefilledCode: prefilledCode, client: client, pairingHandler: { try await runtime.pair(code: $0) })
     }
-    public init(services: any VaultPresentationProviding, prefilledCode: String? = nil, client: LunaMacClient = .vault, defaults: UserDefaults = .standard,
+    public init(services: any VaultPresentationProviding, prefilledCode: String? = nil, client: LunaMacClient = .vault, defaults: UserDefaults? = .standard,
                 pairingHandler: @escaping (String) async throws -> Void) {
         self.client = client; self.defaults = defaults
         self.runtime = services
@@ -118,7 +121,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
                 storageTask?.cancel(); storageTask = nil; storageLoading = false
                 storage = nil; storageMessage = nil; storageAttemptAt = .distantPast
                 storagePeerID = snapshot?.remoteDeviceID
-                if let peer = storagePeerID, let data = defaults.data(forKey: storageKey),
+                if let peer = storagePeerID, let data = defaults?.data(forKey: storageKey),
                    let stored = try? JSONDecoder().decode(StoredStorage.self, from: data), stored.peer == peer,
                    (try? stored.snapshot.validate()) != nil {
                     storage = stored.snapshot
@@ -155,7 +158,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
             case .success(let value):
                 self.storage = value
                 if let peerID, let data = try? JSONEncoder().encode(StoredStorage(peer: peerID, snapshot: value)) {
-                    self.defaults.set(data, forKey: self.storageKey)
+                    self.defaults?.set(data, forKey: self.storageKey)
                 }
             case .failure(let error): self.storageMessage = error.localizedDescription
             }
@@ -164,7 +167,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         render()
     }
     private func render() {
-        title = "Luna Mac"
+        title = isDemo ? "Demo Mac" : "Luna Mac"
         var progress = UIContentUnavailableConfiguration.loading()
         progress.text = "Loading…"
         contentUnavailableConfiguration = loading ? progress : nil
@@ -232,12 +235,20 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         guard !isPaired, let cell = tableView.cellForRow(at: IndexPath(row: 1, section: 0)) else { return }
         configurePairCell(cell)
     }
-    public override func numberOfSections(in tableView: UITableView) -> Int { loading ? 0 : (isPaired ? (additionalSection + (additionalSettings.isEmpty ? 0 : 1)) : (needsNetworkSettings ? 2 : 1)) }
+    public override func numberOfSections(in tableView: UITableView) -> Int {
+        guard !loading else { return 0 }
+        if !isPaired { return (needsNetworkSettings || onTryDemo != nil) ? 2 : 1 }
+        return additionalSection + (additionalSettings.isEmpty ? 0 : 1)
+    }
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        if !isPaired { return section == 0 ? 2 : 1 }
+        if !isPaired {
+            if section == 0 { return 2 }
+            return (needsNetworkSettings ? 1 : 0) + (onTryDemo != nil ? 1 : 0)
+        }
         if section == additionalSection { return additionalSettings.count }
         let section = settingsSection(section)
         if section == 5 { return max(1, storage?.volumes.count ?? 0) + 1 }
+        if section == 4 && isDemo { return 0 }
         return section == 0 ? 3 : (section == 1 || section == 3 ? 2 : 1)
     }
     public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -246,10 +257,16 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         return ["Connection", "On This iPhone", "Search", "Photos Export", "", "Mac Disk Usage"][settingsSection(section)]
     }
     public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        if !isPaired { return section == 0 ? (message ?? "Turn on iCloud Passwords & Keychain to use an existing connection.") : "Enable Local Network access for this app, then try again." }
+        if !isPaired {
+            if section == 0 { return message ?? "Turn on iCloud Passwords & Keychain to use an existing connection." }
+            if needsNetworkSettings { return "Enable Local Network access for this app, then try again." }
+            return "Explore Vault with sample files."
+        }
         if section == additionalSection { return nil }
         switch settingsSection(section) {
-        case 0: return message ?? (connection == .offline ? "Open Luna Mac and check your network." : "Use iCloud Passwords & Keychain to connect your other devices.")
+        case 0:
+            if isDemo { return message ?? "Demo files and changes are discarded when you exit." }
+            return message ?? (connection == .offline ? "Open Luna Mac and check your network." : "Use iCloud Passwords & Keychain to connect your other devices.")
         case 5:
             guard let storage else { return nil }
             let updated = "Updated \(storage.measuredAt.formatted(date: .abbreviated, time: .shortened)). Storage sizes are estimates."
@@ -261,10 +278,11 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         }
     }
     public override func tableView(_ tableView: UITableView, willDisplayFooterView view: UIView, forSection section: Int) {
-        guard section == 0, let footer = view as? UITableViewHeaderFooterView else { return }
-        footer.textLabel?.textColor = messageIsError ? .systemRed : .secondaryLabel
-        footer.accessibilityIdentifier = "vault.mac.status"
-        if message != nil { footer.accessibilityTraits.insert(.updatesFrequently) }
+        guard let footer = view as? UITableViewHeaderFooterView else { return }
+        footer.textLabel?.textColor = section == 0 && messageIsError ? .systemRed : .secondaryLabel
+        footer.accessibilityIdentifier = section == 0 ? "vault.mac.status" : nil
+        if section == 0, message != nil { footer.accessibilityTraits.insert(.updatesFrequently) }
+        else { footer.accessibilityTraits.remove(.updatesFrequently) }
     }
     public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
@@ -274,7 +292,14 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         content.imageProperties.tintColor = .tintColor
         if !isPaired {
             if indexPath.section == 1 {
-                content.text = "Open iPhone Settings"; content.image = UIImage(systemName: "gearshape")
+                if needsNetworkSettings && indexPath.row == 0 {
+                    content.text = "Open iPhone Settings"; content.image = UIImage(systemName: "gearshape")
+                } else {
+                    content.text = "Try Demo"
+                    content.image = UIImage(systemName: "desktopcomputer")
+                    cell.accessibilityIdentifier = "vault.mac.try-demo"
+                    cell.accessoryType = .disclosureIndicator
+                }
             } else if indexPath.row == 0 {
                 cell.contentView.addSubview(code); code.translatesAutoresizingMaskIntoConstraints = false
                 NSLayoutConstraint.activate([
@@ -300,7 +325,10 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
                 content.image = UIImage(systemName: "desktopcomputer")
                 cell.selectionStyle = .none
             case (0, 1): content.text = "Reconnect"; content.image = UIImage(systemName: "arrow.clockwise")
-            case (0, 2): content.text = "Update Connection"; content.image = UIImage(systemName: "link"); cell.accessoryType = .disclosureIndicator
+            case (0, 2):
+                content.text = isDemo ? "Exit Demo" : "Update Connection"
+                content.image = UIImage(systemName: isDemo ? "rectangle.portrait.and.arrow.right" : "link")
+                cell.accessoryType = .disclosureIndicator
             case (1, 0):
                 content.text = "Local Files"
                 content.secondaryText = cache.map { "\($0.fileCount) files · \(ByteCountFormatter.string(fromByteCount: $0.usedBytes, countStyle: .file))" }
@@ -399,8 +427,17 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         tableView.deselectRow(at: indexPath, animated: true)
         guard operation == nil else { return }
         if !isPaired {
-            if indexPath.section == 1, let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            else if indexPath.row == 1 { pair() }
+            if indexPath.section == 0 {
+                if indexPath.row == 1 { pair() }
+            } else if needsNetworkSettings && indexPath.row == 0 {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } else if let onTryDemo {
+                dismissKeyboard()
+                run(message: "Opening demo…") {
+                    try await onTryDemo()
+                    return nil
+                }
+            }
             return
         }
         if indexPath.section == additionalSection {
@@ -413,6 +450,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
             return await runtime.connectionStatus() == .connected ? "Your Mac is connected." : "Your Mac is still offline. Keep Luna Mac open. If you’re away from home, connect both devices to Tailscale."
         }
         case (0, 2):
+            if let onExitDemo { onExitDemo(); return }
             navigationController?.pushViewController(LunaMacConnectionViewController(
                 services: runtime, prefilledCode: "", client: client, pairingHandler: pairingHandler), animated: true)
         case (1, 1):
@@ -476,7 +514,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
             return "Your Mac is connected."
         }
     }
-    private func run(message: String, returnToFiles: Bool = false, work: @escaping () async throws -> String) {
+    private func run(message: String, returnToFiles: Bool = false, work: @escaping () async throws -> String?) {
         guard operation == nil else { return }
         self.message = message; messageIsError = false; needsNetworkSettings = false
         operation = Task { [weak self] in
@@ -484,8 +522,10 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
                 let result = try await work()
                 guard let self else { return }
                 self.message = result
-                if returnToFiles { wantsPairing = false }
-                code.text = nil
+                if returnToFiles {
+                    wantsPairing = false
+                    code.text = nil
+                }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
                 guard let self else { return }

@@ -10,6 +10,8 @@ public final class LunaMacLaunchViewController: UIViewController {
     private var content: UIViewController?
     private let defaults: UserDefaults
     private var current: UIViewController?
+    private var beforeDemo: UIViewController?
+    public var onTryDemo: (() async throws -> Void)?
     public var onShowContent: (() -> Void)?
     /// Called after content is installed, including when setup was already complete.
     public var onContentReady: (() -> Void)?
@@ -29,12 +31,25 @@ public final class LunaMacLaunchViewController: UIViewController {
         super.viewDidLoad()
         if defaults.bool(forKey: completionKey) { showContent(); return }
         let setup = LunaMacConnectionViewController(runtime: runtime, client: client)
+        setup.onTryDemo = onTryDemo
         setup.onContinue = { [weak self] in self?.finish() }
         if client == .music {
             setup.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Not Now", primaryAction: UIAction { [weak self] _ in self?.finish() })
         }
         show(UINavigationController(rootViewController: setup))
     }
+    public func showDemo(_ controller: UIViewController) {
+        guard beforeDemo == nil, let current else { return }
+        beforeDemo = current
+        show(controller)
+    }
+
+    public func closeDemo() {
+        guard let beforeDemo else { return }
+        self.beforeDemo = nil
+        show(beforeDemo)
+    }
+
     public func showConnection(_ controller: UIViewController) {
         loadViewIfNeeded()
         if let navigation = current as? UINavigationController { navigation.pushViewController(controller, animated: true) }

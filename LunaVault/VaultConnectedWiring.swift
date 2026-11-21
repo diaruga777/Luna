@@ -128,7 +128,7 @@ import LunaVaultUI
         tabs = content
         let launch = LunaMacLaunchViewController(runtime: runtime, client: .vault, content: content)
         self.launch = launch
-        launch.onShowContent = { routeCommand() }
+        launch.onContentReady = { routeCommand() }
         return launch
     }
 

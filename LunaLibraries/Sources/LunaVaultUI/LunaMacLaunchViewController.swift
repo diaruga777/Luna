@@ -11,6 +11,8 @@ public final class LunaMacLaunchViewController: UIViewController {
     private let defaults: UserDefaults
     private var current: UIViewController?
     public var onShowContent: (() -> Void)?
+    /// Called after content is installed, including when setup was already complete.
+    public var onContentReady: (() -> Void)?
     public var isShowingContent: Bool { content != nil && current === content }
     private var completionKey: String { "LunaMac.Setup." + client.rawValue }
     public convenience init(runtime: VaultConnectedRuntime, client: LunaMacClient, content: UIViewController,
@@ -25,7 +27,7 @@ public final class LunaMacLaunchViewController: UIViewController {
     public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public override func viewDidLoad() {
         super.viewDidLoad()
-        if defaults.bool(forKey: completionKey) { showContent(); onShowContent?(); return }
+        if defaults.bool(forKey: completionKey) { showContent(); return }
         let setup = LunaMacConnectionViewController(runtime: runtime, client: client)
         setup.onContinue = { [weak self] in self?.finish() }
         if client == .music {
@@ -47,6 +49,7 @@ public final class LunaMacLaunchViewController: UIViewController {
         let controller = content ?? makeContent()
         content = controller
         show(controller)
+        onContentReady?()
     }
     private func show(_ controller: UIViewController) {
         current?.willMove(toParent: nil); current?.view.removeFromSuperview(); current?.removeFromParent()

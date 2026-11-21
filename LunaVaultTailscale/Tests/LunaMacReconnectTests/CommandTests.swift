@@ -1,0 +1,351 @@
+import Foundation
+import LunaVaultBEP
+import LunaVaultTailscale
+@testable import LunaVaultMacPeer
+import XCTest
+
+final class CommandTests: XCTestCase {
+    private typealias Command = VaultMacCommand
+
+    func testApprovedJobResumesBlocksAndLaunchesOnceAcrossReconnect() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.listener.close() }
+        let bytes = Data((0..<(Command.blockSize * 2 + 13)).map { UInt8($0 % 251) })
+        let inputID = UUID(), emptyID = UUID()
+        let inFlight = CommandTestInputs(files: [inputID: bytes, emptyID: Data()], dropAt: Int64(Command.blockSize))
+        let name = "folder/café ' input.wav"
+        let destination = "audio/Mac ' output.wav"
+        let counter = fixture.root.appendingPathComponent("launches")
+        let job = UUID()
+        let manifest = Command.Manifest(script: """
+            printf 'launch\n' >> "$2"
+            test "$1" = "text ' with spaces" || exit 55
+            test ! -s "$LUNA_INPUT_2" || exit 56
+            cp "$LUNA_INPUT_1" "$LUNA_OUTPUT_1"
+            : > ./untitled
+            printf 'line one\nline two' > "$LUNA_RESULT_TEXT"
+            printf 'standard output\n'
+            printf '%s\n' "$2"
+            printf 'standard error\n' >&2
+            sleep 1
+            printf 'Files: "%s" ./untitled https://example.invalid/video\n\n' "$LUNA_OUTPUT_1"
+            """, arguments: ["text ' with spaces", counter.path], inputs: [
+                .init(id: inputID, path: name, size: Int64(bytes.count), digest: SHA256Digest.hash(bytes)),
+                .init(id: emptyID, path: "empty", size: 0, digest: SHA256Digest.hash(Data()))
+            ], outputs: [destination])
+        let first = try await fixture.connect(inFlight, approved: false)
+        defer { first.phone.stream.close() }
+        do {
+            _ = try await fixture.control(.probe, on: first)
+            XCTFail("An unapproved connection received a command response")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("Update and reopen")) }
+        first.delegate.startServing(first.mac)
+        let probe = try await fixture.control(.probe, on: first)
+        XCTAssertEqual(probe.generation, fixture.generation)
+        let reserve = try await fixture.control(.reserve(job, manifest), on: first)
+        XCTAssertEqual(reserve.job?.state, .uploading)
+        let altered = Command.Manifest(script: "exit", arguments: [], inputs: [], outputs: [])
+        let conflict = try await fixture.control(.reserve(job, altered), on: first)
+        XCTAssertNotNil(conflict.error)
+        let stale = try await fixture.control(.submit(job), on: first, generation: UUID())
+        XCTAssertEqual(stale.error, "The Mac connection has changed.")
+        _ = try await fixture.control(.submit(job), on: first)
+        try await eventually {
+            let offsets = await inFlight.offsets()
+            return offsets.contains(Int64(Command.blockSize))
+        }
+        await first.phone.close(reason: "Fixture disconnect during upload")
+        let resumedInput = CommandTestInputs(files: [inputID: bytes, emptyID: Data()])
+        let second = try await fixture.connect(resumedInput)
+        defer { second.phone.stream.close() }
+        async let left = fixture.control(.submit(job), on: second)
+        async let right = fixture.control(.submit(job), on: second)
+        _ = try await (left, right)
+        try await eventually {
+            let state = try await fixture.control(.status(job), on: second).job?.state
+            return state == .running || state?.isFinished == true
+        }
+        await second.phone.close(reason: "Fixture disconnect after launch")
+        let third = try await fixture.connect(resumedInput)
+        defer { third.phone.stream.close() }
+        _ = try await fixture.control(.submit(job), on: third)
+        let done = try await finished(job, fixture: fixture, on: third)
+        XCTAssertEqual(done.state, .succeeded)
+        XCTAssertEqual(done.exitCode, 0)
+        XCTAssertEqual(done.resultText, "line one\nline two")
+        XCTAssertTrue(done.console.contains("standard output"))
+        XCTAssertTrue(done.console.contains("standard error"))
+        XCTAssertTrue(done.finalLine.hasPrefix("Files: "))
+        XCTAssertEqual(done.artifacts.map(\.name), ["Mac ' output.wav", "untitled"])
+        XCTAssertEqual(done.artifacts.map(\.size), [Int64(bytes.count), 0])
+        XCTAssertEqual(Set(done.logs.map(\.name)), Set(["Console.txt", "Transcript.bin", "stdout", "stderr"]))
+        let offsets = await resumedInput.offsets()
+        XCTAssertEqual(offsets, [Int64(Command.blockSize), Int64(Command.blockSize * 2)])
+        XCTAssertEqual(try String(contentsOf: counter, encoding: .utf8), "launch\n")
+        let artifact = try XCTUnwrap(done.artifacts.first)
+        let downloaded = try await fixture.read(artifact, job: job, on: third)
+        XCTAssertEqual(downloaded, bytes)
+        XCTAssertEqual(SHA256Digest.hash(downloaded), artifact.digest)
+        let duplicate = try await fixture.control(.reserve(job, manifest), on: third)
+        XCTAssertEqual(duplicate.job?.state, .succeeded)
+        _ = try await fixture.control(.delete(job), on: third)
+        let deleted = try await fixture.control(.reserve(job, manifest), on: third)
+        XCTAssertNotNil(deleted.error)
+    }
+
+    func testStatusDistinguishesExitAndMissingAndIgnoresSymlinks() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.listener.close() }
+        let connected = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { connected.phone.stream.close() }
+        let outside = fixture.root.appendingPathComponent("existing.txt")
+        try Data("unchecked".utf8).write(to: outside)
+        let link = Command.Manifest(script: """
+            ln -s "$1" "$LUNA_OUTPUT_1"
+            mkfifo "$LUNA_OUTPUT_2"
+            printf '\\033[31mDownloading\rDone\\033[0m\n'
+            printf '  \n'
+            """, arguments: [outside.path], inputs: [], outputs: ["link", "fifo"])
+        let id = try await submit(link, fixture: fixture, on: connected)
+        let done = try await finished(id, fixture: fixture, on: connected)
+        XCTAssertEqual(done.state, .missingOutputs)
+        XCTAssertEqual(done.missing, ["link", "fifo"])
+        XCTAssertEqual(done.artifacts, [])
+        XCTAssertEqual(done.finalLine, "Done")
+        XCTAssertFalse(done.console.contains("Downloading"))
+
+        let failure = Command.Manifest(script: """
+            : > "$LUNA_RESULT_TEXT"
+            printf 'last message'
+            exit 21
+            """, arguments: [], inputs: [], outputs: ["missing"])
+        let failed = try await submit(failure, fixture: fixture, on: connected)
+        let outcome = try await finished(failed, fixture: fixture, on: connected)
+        XCTAssertEqual(outcome.state, .failed)
+        XCTAssertEqual(outcome.exitCode, 21)
+        XCTAssertEqual(outcome.finalLine, "last message")
+        XCTAssertEqual(outcome.resultText, "")
+    }
+
+    func testTerminalResizeReplayOwnershipAndInterrupt() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.listener.close() }
+        let initial = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { initial.phone.stream.close() }
+        let id = UUID(), owner = UUID(), nextOwner = UUID()
+        let started = try await fixture.control(.terminalStart(id: id, cols: 80, rows: 24), on: initial)
+        XCTAssertEqual(started.terminal?.ended, false)
+        _ = try await fixture.control(.terminalAttach(id: id, controller: owner), on: initial)
+        let resized = try await fixture.control(.terminalResize(id: id, controller: owner, cols: 97, rows: 36), on: initial)
+        XCTAssertNil(resized.error)
+        _ = try await fixture.control(.terminalWrite(id: id, controller: owner, encoded:
+            Data("stty size; tput smcup; printf '%s%s\\n' luna- terminal-ready; tput rmcup\n".utf8).base64EncodedString()), on: initial)
+        try await eventually {
+            let bytes = try await fixture.bytes(.terminalRead(id: id, offset: 0), on: initial)
+            let output = String(decoding: bytes, as: UTF8.self)
+            return output.contains("36 97") && output.contains("luna-terminal-ready") && output.contains("\u{1b}[?1049h")
+        }
+        let reattached = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { reattached.phone.stream.close() }
+        _ = try await fixture.control(.terminalAttach(id: id, controller: nextOwner), on: reattached)
+        let oldWrite = try await fixture.control(.terminalWrite(id: id, controller: owner, encoded: "Cg=="), on: initial)
+        XCTAssertNotNil(oldWrite.error)
+        let replay = try await fixture.bytes(.terminalRead(id: id, offset: 0), on: reattached)
+        XCTAssertTrue(String(decoding: replay, as: UTF8.self).contains("luna-terminal-ready"))
+        _ = try await fixture.control(.terminalWrite(id: id, controller: nextOwner, encoded: Data("sleep 30\n".utf8).base64EncodedString()), on: reattached)
+        try await Task.sleep(for: .milliseconds(150))
+        _ = try await fixture.control(.terminalWrite(id: id, controller: nextOwner, encoded: "Aw=="), on: reattached)
+        _ = try await fixture.control(.terminalWrite(id: id, controller: nextOwner, encoded:
+            Data("printf '%s%s\\n' luna- interrupted\n".utf8).base64EncodedString()), on: reattached)
+        try await eventually {
+            let bytes = try await fixture.bytes(.terminalRead(id: id, offset: Int64(replay.count)), on: reattached)
+            return String(decoding: bytes, as: UTF8.self).contains("luna-interrupted")
+        }
+        await fixture.service.revoke(generation: fixture.generation)
+        let ended = try await fixture.control(.terminalStatus(id), on: reattached)
+        XCTAssertEqual(ended.terminal?.ended, true)
+    }
+
+    func testCancelledProcessGroupAndInterruptedLaunchClaim() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.listener.close() }
+        let connected = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { connected.phone.stream.close() }
+        let manifest = Command.Manifest(script: #"""
+            (trap '' TERM; exec sleep 30) &
+            printf '%s\n' "$!"
+            wait
+            """#, arguments: [], inputs: [], outputs: [])
+        let id = try await submit(manifest, fixture: fixture, on: connected)
+        try await eventually { try await fixture.control(.status(id), on: connected).job?.finalLine.isEmpty == false }
+        let running = try await fixture.control(.status(id), on: connected)
+        let child = try XCTUnwrap(running.job.flatMap { Int32($0.finalLine) })
+        XCTAssertEqual(kill(child, 0), 0)
+        _ = try await fixture.control(.cancel(id), on: connected)
+        let cancelled = try await finished(id, fixture: fixture, on: connected)
+        XCTAssertEqual(cancelled.state, .cancelled)
+        try await eventually { kill(child, 0) != 0 && errno == ESRCH }
+
+        // Simulate a process that already claimed the job when the companion
+        // died. Recovery reads the on-disk claim and never invokes Bash again.
+        let file = fixture.root.appendingPathComponent("jobs/\(fixture.generation)/\(id)/job.json")
+        var record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var snapshot = try XCTUnwrap(record["snapshot"] as? [String: Any])
+        snapshot["state"] = "running"
+        record["snapshot"] = snapshot
+        try JSONSerialization.data(withJSONObject: record).write(to: file, options: .atomic)
+        let retry = try await fixture.control(.submit(id), on: connected)
+        XCTAssertEqual(retry.job?.state, .interrupted)
+        XCTAssertEqual(retry.job?.finalLine, String(child))
+    }
+
+    func testConsoleCapUTF8AndFinalLinePathParsing() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = try CompanionCommandFiles(root)
+        let console = try CompanionCommandConsole(files: files)
+        let large = String(repeating: "é", count: Command.inlineLimit * 2)
+        XCTAssertTrue(console.append(stream: 0, data: Data((large + "\n").utf8)))
+        XCTAssertTrue(console.append(stream: 0, data: Data([0xf0, 0x9f])))
+        XCTAssertTrue(console.append(stream: 1, data: Data("warning\n".utf8)))
+        XCTAssertTrue(console.append(stream: 0, data: Data([0x92, 0xa1])))
+        console.finish()
+        var snapshot = Command.Snapshot(id: UUID())
+        console.snapshot(&snapshot)
+        XCTAssertTrue(snapshot.consoleTruncated)
+        XCTAssertTrue(snapshot.console.hasSuffix("warning\n💡"))
+        XCTAssertFalse(snapshot.console.contains("�"))
+        XCTAssertEqual(snapshot.consoleSize, Int64(large.utf8.count + "\nwarning\n💡".utf8.count))
+        XCTAssertEqual(snapshot.finalLine, "💡")
+        XCTAssertEqual(CompanionCommandArtifacts.candidates(in: """
+            result "/tmp/Space ' and quote.txt" ./local file://localhost/tmp/a
+            """).dropFirst(), ["/tmp/Space ' and quote.txt", "./local", "file://localhost/tmp/a"])
+        XCTAssertNil(CompanionCommandArtifacts.fileURL("https://example.invalid/output", cwd: root))
+        XCTAssertNil(CompanionCommandArtifacts.fileURL("file://another-host/tmp/output", cwd: root))
+        XCTAssertThrowsError(try Command.validatePaths(["output", "output/child"]))
+        XCTAssertThrowsError(try Command.validatePaths(["one/café", "one/cafe\u{301}"]))
+        XCTAssertThrowsError(try Command.validatePaths(["One/file", "one/other"]))
+        XCTAssertThrowsError(try Command.validatePaths(["../outside"]))
+    }
+
+    private func submit(_ manifest: Command.Manifest, fixture: Fixture, on peer: Fixture.Peer) async throws -> UUID {
+        let id = UUID()
+        let reserve = try await fixture.control(.reserve(id, manifest), on: peer)
+        XCTAssertNil(reserve.error)
+        let submitted = try await fixture.control(.submit(id), on: peer)
+        XCTAssertNil(submitted.error)
+        return id
+    }
+
+    private func finished(_ id: UUID, fixture: Fixture, on peer: Fixture.Peer) async throws -> Command.Snapshot {
+        try await eventually { try await fixture.control(.status(id), on: peer).job?.state.isFinished == true }
+        let result = try await fixture.control(.status(id), on: peer)
+        return try XCTUnwrap(result.job)
+    }
+
+    private func eventually(_ verify: () async throws -> Bool) async throws {
+        let limit = ContinuousClock.now.advanced(by: .seconds(10))
+        repeat {
+            if try await verify() { return }
+            try await Task.sleep(for: .milliseconds(60))
+        } while .now < limit
+        throw Command.Failure("Timed out waiting for fixture")
+    }
+
+    private final class Fixture: @unchecked Sendable {
+        struct Peer {
+            let mac: BEPConnection
+            let phone: BEPConnection
+            let delegate: CompanionBEPDelegate
+            let inputs: CommandTestInputs
+        }
+        let root: URL
+        let listener: LunaVaultGoListener
+        let mac: LunaVaultGoTransport
+        let phone: LunaVaultGoTransport
+        let service: CompanionCommandService
+        let generation = UUID()
+        let route: VaultPeerAddress
+
+        init() async throws {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            mac = LunaVaultGoTransport(configuration: .init(stateDirectory: root.appendingPathComponent("mac")))
+            phone = LunaVaultGoTransport(configuration: .init(stateDirectory: root.appendingPathComponent("phone")))
+            service = CompanionCommandService(root: root.appendingPathComponent("jobs"))
+            listener = try await mac.listen(bindAddress: "127.0.0.1:0")
+            let addresses = await listener.announcedAddresses
+            route = try XCTUnwrap(addresses.compactMap(VaultPeerAddress.init(syncthingURL:)).first)
+        }
+
+        deinit { listener.close(); try? FileManager.default.removeItem(at: root) }
+
+        func connect(_ inputs: CommandTestInputs, approved: Bool = true) async throws -> Peer {
+            let macID = try mac.identity()
+            let dialed = try await phone.dial(route, expecting: macID)
+            let accepted = try await listener.accept()
+            XCTAssertEqual(accepted.device, try phone.identity())
+            let index = try CompanionIndex(databaseURL: root.appendingPathComponent("test.sqlite"))
+            let delegate = CompanionBEPDelegate(rootURL: root, index: index, localDevice: macID,
+                folderID: "vault", commandRequest: { [service, generation] request, connection, serving in
+                    await service.respond(to: request, on: connection, generation: generation,
+                        authorized: serving, paired: { true })
+                })
+            let hello = BEPHello(deviceName: "Test", clientName: "Test", clientVersion: "1")
+            let local = BEPConnection(stream: accepted.stream, peerDevice: accepted.device, localHello: hello, delegate: delegate)
+            let remote = BEPConnection(stream: dialed, peerDevice: macID, localHello: hello, delegate: inputs)
+            async let starting = local.start()
+            _ = try await remote.start()
+            _ = try await starting
+            try await local.send(clusterConfig: .init(folders: []))
+            try await remote.send(clusterConfig: .init(folders: []))
+            if approved { delegate.startServing(local) }
+            return Peer(mac: local, phone: remote, delegate: delegate, inputs: inputs)
+        }
+
+        func control(_ operation: Command.Operation, on peer: Peer, generation: UUID? = nil) async throws -> Command.Reply {
+            let data = try await peer.phone.vaultCommand(.init(generation: generation ?? self.generation, operation: operation))
+            return try JSONDecoder().decode(Command.Reply.self, from: data)
+        }
+
+        func bytes(_ operation: Command.Operation, on peer: Peer) async throws -> Data {
+            try Command.readBlock(await peer.phone.vaultCommand(.init(generation: generation, operation: operation)))
+        }
+
+        func read(_ artifact: Command.Artifact, job: UUID, on peer: Peer) async throws -> Data {
+            var data = Data()
+            while data.count < artifact.size {
+                let block = try await bytes(.artifact(job: job, artifact: artifact.id, offset: Int64(data.count)), on: peer)
+                guard !block.isEmpty else { throw Command.Failure("An artifact was cut short") }
+                data.append(block)
+            }
+            return data
+        }
+    }
+}
+
+private actor CommandTestInputs: BEPConnectionDelegate {
+    let files: [UUID: Data]
+    let dropAt: Int64?
+    private var requested: [Int64] = []
+
+    init(files: [UUID: Data], dropAt: Int64? = nil) {
+        self.files = files; self.dropAt = dropAt
+    }
+
+    func offsets() -> [Int64] { requested }
+    func connection(_ connection: BEPConnection, didReceive clusterConfig: BEPClusterConfig) async {}
+    func connection(_ connection: BEPConnection, didReceive index: BEPIndex) async {}
+    func connection(_ connection: BEPConnection, didCloseWith error: Error?) async {}
+    func connection(_ connection: BEPConnection, serve request: BEPRequest) async -> Result<Data, BEPErrorCode> {
+        guard let range = try? VaultMacCommand.InputRange(wire: request), let file = files[range.input],
+              range.offset <= file.count - range.size else { return .failure(.invalidFile) }
+        requested.append(range.offset)
+        if dropAt == range.offset {
+            connection.stream.close()
+            return .failure(.generic)
+        }
+        return .success(VaultMacCommand.block(file.dropFirst(Int(range.offset)).prefix(range.size)))
+    }
+}

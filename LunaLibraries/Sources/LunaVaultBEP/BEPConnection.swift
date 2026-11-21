@@ -179,8 +179,29 @@ public actor BEPConnection {
         return response.data
     }
 
-    /// Versioned Luna services share the paired, mutually authenticated stream.
+    public func vaultCommand(_ operation: VaultMacCommand.Request) async throws -> Data {
+        let request = BEPRequest(id: allocateRequestID(), folder: VaultMacCommand.folder,
+            name: try operation.encodedName(), offset: 0, size: 0, hash: Data())
+        do {
+            let response = try await sendRequest(request, requestTimeout: 30)
+            guard response.data.count <= 512 * 1024 else { throw VaultMacCommand.Failure("The command response is too large.") }
+            return response.data
+        } catch BEPRequestError.peerCode(.noSuchFile) {
+            if case .probe = operation.operation {
+                throw VaultMacCommand.Failure("Update and reopen Luna Mac to use Terminal.")
+            }
+            throw VaultMacCommand.Failure("The Mac rejected this command connection. Reconnect and try again.")
+        }
+    }
 
+    public func vaultCommandInput(_ range: VaultMacCommand.InputRange) async throws -> Data {
+        let request = BEPRequest(id: allocateRequestID(), folder: VaultMacCommand.inputFolder,
+            name: range.name, offset: range.offset, size: Int32(range.size), hash: Data())
+        let response = try await sendRequest(request, requestTimeout: 20)
+        let data = try VaultMacCommand.readBlock(response.data)
+        guard data.count == range.size else { throw BEPRequestError.hashMismatch }
+        return data
+    }
 
     private func sendRequest(_ request: BEPRequest, requestTimeout: TimeInterval? = nil) async throws -> BEPResponse {
         let response: BEPResponse = try await withTaskCancellationHandler {

@@ -394,10 +394,13 @@ let package = Package(
             linkerSettings: [.linkedLibrary("sqlite3")]),
         // The Mac companion's peer logic: folder scanner, `companion.sqlite`
         // index, BEP server sessions, pairing window, discovery announce loop.
-        // Depends on LunaVaultBEP alone so it runs against fake transports in
-        // LunaVaultTests; FSEvents is behind `#if os(macOS)`. The executable in
-        // the LunaVaultTailscale package wires the real listeners.
-        .target(name: "LunaVaultMacPeer", dependencies: ["LunaVaultBEP", "LunaMusicFiles"]),
+        // The executable in LunaVaultTailscale wires real listeners. Tests can
+        // provide a BEP stream without pulling native Mac code into iOS.
+        .target(name: "LunaVaultCommandProcess"),
+        .target(name: "LunaVaultMacPeer", dependencies: [
+            "LunaVaultBEP", "LunaMusicFiles",
+            .target(name: "LunaVaultCommandProcess", condition: .when(platforms: [.macOS])),
+        ]),
         .target(name: "LunaVaultCrypto", dependencies: [
             "LunaVaultModels", "LunaAppConfig",
         ]),

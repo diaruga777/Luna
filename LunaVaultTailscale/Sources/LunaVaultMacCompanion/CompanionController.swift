@@ -17,6 +17,9 @@ final class CompanionController: @unchecked Sendable {
     private var listener: LunaVaultGoListener?
     private var active = CompanionSessions()
     private let account: CompanionAccountGate
+    private let commands: CompanionCommandService
+    private var commandGeneration: UUID
+    private static let commandPairingKey = "LunaVaultCompanion.commandPairing"
     private var configuredClients: Set<LunaMacClient>
     private var selectedGeneration = 0
 
@@ -32,21 +35,42 @@ final class CompanionController: @unchecked Sendable {
             ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Luna Vault")
         let trusted = UserDefaults.standard.string(forKey: "LunaVaultCompanion.trustedDevice").flatMap { try? DeviceID(string: $0) }
         account = CompanionAccountGate(trustedDevice: trusted)
+        commands = CompanionCommandService(root: stateURL.appendingPathComponent("Command Jobs", isDirectory: true))
+        let saved = UserDefaults.standard.dictionary(forKey: Self.commandPairingKey)
+        let generation = saved?["device"] as? String == trusted?.description
+            ? (saved?["generation"] as? String).flatMap(UUID.init(uuidString:)) : nil
+        commandGeneration = generation ?? UUID()
+        // Version 1 extends existing approved identities without another prompt.
         configuredClients = trusted == nil ? [] : Set((UserDefaults.standard.stringArray(forKey: "LunaMac.configuredClients") ?? []).compactMap(LunaMacClient.init(rawValue:)))
         transport = LunaVaultGoTransport(configuration: .init(stateDirectory: stateURL.appendingPathComponent("Identity")))
+        if let trusted { persistCommandPairing(trusted) }
     }
+    private func persistCommandPairing(_ device: DeviceID) {
+        UserDefaults.standard.set(["device": device.description, "generation": commandGeneration.uuidString,
+            "version": 1], forKey: Self.commandPairingKey)
+    }
+    private func authorizesCommands(from device: DeviceID, generation: UUID) -> Bool {
+        lock.withLock { commandGeneration == generation && account.trustedDevice == device }
+    }
+    func shutdown() async { await commands.shutdown() }
     func openPairingWindow() { lock.withLock { pairingUntil = Date().addingTimeInterval(300) } }
     func forgetConnection() {
-        let old = lock.withLock { () -> [(BEPConnection, CompanionBEPDelegate)] in
+        let (old, revoked) = lock.withLock { () -> ([(BEPConnection, CompanionBEPDelegate)], UUID) in
+            let revoked = commandGeneration
+            commandGeneration = UUID()
             account.reset(); configuredClients.removeAll(); selectedGeneration += 1
             pairingUntil = Date().addingTimeInterval(300)
             UserDefaults.standard.removeObject(forKey: "LunaVaultCompanion.trustedDevice")
+            UserDefaults.standard.removeObject(forKey: Self.commandPairingKey)
             UserDefaults.standard.removeObject(forKey: "LunaMac.configuredClients")
             let old = Array(active.values); active.removeAll(); status = "Ready to Connect"
-            return old
+            return (old, revoked)
         }
         for connection in old { connection.1.revoke(); connection.0.stream.close() }
-        Task { for connection in old { await connection.0.close(reason: "Connection forgotten on Mac") } }
+        Task {
+            await commands.revoke(generation: revoked)
+            for connection in old { await connection.0.close(reason: "Connection forgotten on Mac") }
+        }
     }
     private func clientStarted(_ client: LunaMacClient, device: DeviceID, generation: Int) {
         lock.withLock {
@@ -135,12 +159,20 @@ final class CompanionController: @unchecked Sendable {
         guard allowed else { accepted.stream.close(); return }
         var openedConnection: BEPConnection?
         do {
-            let (folder, generation) = lock.withLock { (folderURL, selectedGeneration) }
+            let (folder, generation, commandEpoch) = lock.withLock { (folderURL, selectedGeneration, commandGeneration) }
             // Reuse the durable snapshot for the handshake; refresh it after services are ready.
             let index = try CompanionIndex(databaseURL: stateURL.appendingPathComponent("companion.sqlite"))
-            let delegate = CompanionBEPDelegate(rootURL: folder, index: index, localDevice: localID, folderID: "vault", stateURL: stateURL, clientStarted: { [weak self] client in
-                self?.clientStarted(client, device: accepted.device, generation: generation)
-            })
+            let device = accepted.device
+            let paired: @Sendable () -> Bool = { [weak self] in
+                self?.authorizesCommands(from: device, generation: commandEpoch) == true
+            }
+            let delegate = CompanionBEPDelegate(rootURL: folder, index: index, localDevice: localID,
+                folderID: "vault", stateURL: stateURL, commandRequest: { [commands] request, connection, serving in
+                    await commands.respond(to: request, on: connection, generation: commandEpoch,
+                        authorized: { serving() && paired() }, paired: paired)
+                }, clientStarted: { [weak self] client in
+                    self?.clientStarted(client, device: device, generation: generation)
+                })
             let advertised: [String]
             if account.trustedDevice == accepted.device {
                 let (activeListener, directAddress) = lock.withLock { (listener, irohAddress) }
@@ -159,7 +191,7 @@ final class CompanionController: @unchecked Sendable {
                     NSApp.activate(ignoringOtherApps: true)
                     let alert = NSAlert()
                     alert.messageText = "Connect your Luna apps to this Mac?"
-                    alert.informativeText = "Allow \(hello.deviceName) to browse files this Mac permits Luna to access. Vault will sync \(folder.path).\n\nThis access is shared with devices using the same iCloud Passwords & Keychain. To connect a different account, forget this connection first.\n\nDevice ID: \(accepted.device.description)"
+                    alert.informativeText = "Allow \(hello.deviceName) to browse files and run commands with your Mac user’s access. Vault will sync \(folder.path).\n\nThis access is shared with devices using the same iCloud Passwords & Keychain. To connect a different account, forget this connection first.\n\nDevice ID: \(accepted.device.description)"
                     alert.addButton(withTitle: "Accept"); alert.addButton(withTitle: "Reject")
                     return alert.runModal() == .alertFirstButtonReturn
                 }
@@ -168,6 +200,7 @@ final class CompanionController: @unchecked Sendable {
                     guard generation == selectedGeneration, account.approve(accepted.device, generation: accountGeneration) else { return false }
                     pairingUntil = .distantPast
                     UserDefaults.standard.set(accepted.device.description, forKey: "LunaVaultCompanion.trustedDevice")
+                    persistCommandPairing(accepted.device)
                     return true
                 }
                 guard saved else { await connection.close(reason: "Another Luna account is already connected"); return }

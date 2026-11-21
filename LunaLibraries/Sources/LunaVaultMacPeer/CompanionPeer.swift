@@ -229,15 +229,19 @@ public final class CompanionBEPDelegate: BEPConnectionDelegate, @unchecked Senda
     private var revoked = false
     private let storage: CompanionStorageService
     private let music: CompanionMusicLibrary
+    public typealias CommandRequest = @Sendable (BEPRequest, BEPConnection, @escaping @Sendable () -> Bool) async -> Result<Data, BEPErrorCode>
+    private let commandRequest: CommandRequest?
     private let clientStarted: (@Sendable (LunaMacClient) -> Void)?
     private var pending: [BEPIndex] = []
     private var transferTask: Task<Void, Never>?
 
     public init(rootURL: URL, index: CompanionIndex, localDevice: DeviceID, folderID: String,
                 stateURL: URL? = nil,
+                commandRequest: CommandRequest? = nil,
                 clientStarted: (@Sendable (LunaMacClient) -> Void)? = nil) {
         self.storage = CompanionStorageService(rootURL: rootURL, stateURL: stateURL)
         self.clientStarted = clientStarted
+        self.commandRequest = commandRequest
         self.music = CompanionMusicLibrary(vaultRoot: rootURL, cacheURL: rootURL.appendingPathComponent(".luna-music-index.json"))
         self.rootURL = rootURL.standardizedFileURL
         self.index = index
@@ -481,6 +485,12 @@ public final class CompanionBEPDelegate: BEPConnectionDelegate, @unchecked Senda
 
     public func connection(_ connection: BEPConnection, serve request: BEPRequest) async -> Result<Data, BEPErrorCode> {
         guard transferLock.withLock({ authorized }) else { return .failure(.noSuchFile) }
+        if request.folder == VaultMacCommand.folder, let commandRequest {
+            return await commandRequest(request, connection) { [weak self] in
+                guard let self else { return false }
+                return self.transferLock.withLock { self.authorized && !self.revoked }
+            }
+        }
         if request.folder == LunaMacStorageProtocol.folder {
             guard (request.name.isEmpty || request.name == "refresh"), request.offset == 0, request.size == 0,
                   request.hash.isEmpty, !request.fromTemporary else { return .failure(.invalidFile) }

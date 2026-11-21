@@ -87,6 +87,14 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
         controller.start()
         Task { await CompanionYouTubeAudio.shared.refreshCapability() }
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let controller else { return .terminateNow }
+        Task {
+            await controller.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showWindow(); return true
     }
@@ -110,7 +118,7 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
     @objc private func forgetConnection() {
         let alert = NSAlert()
         alert.messageText = "Forget the Luna connection?"
-        alert.informativeText = "All Luna apps and devices will disconnect. Files stay on your Mac."
+        alert.informativeText = "All Luna apps and devices will disconnect. Running commands and terminals will close. Files stay on your Mac."
         alert.addButton(withTitle: "Cancel"); alert.addButton(withTitle: "Forget Connection")
         alert.beginSheetModal(for: window) { [weak self] response in
             if response == .alertSecondButtonReturn { self?.controller.forgetConnection() }

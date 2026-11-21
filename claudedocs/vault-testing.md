@@ -10,21 +10,15 @@ URL protocol that fails every request before a socket opens, and a logger spy
 that redacts supplied secrets. Production Vault targets must never depend on
 this product.
 
-The v1 storage matrix is deliberately limited to `device`, `icloud`, and
-`mac`. `scripts/run_vault_tests.sh` defaults to deterministic device tests;
-iCloud and Mac live tests require an explicit `--live-provider icloud` or
-`--live-provider mac`. Mac live tests use the EMBEDDED tsnet node (the
-`LunaVaultTailscale` package) for reachability and require a tailnet login on
-both devices; they still exercise Vault's app-level pairing/authenticated
-encrypted protocol. The deterministic suite never starts a node or contacts
-the Tailscale control plane (`VaultTailscaleTransportTests` runs the frame
-channel over a socketpair and asserts that an unauthenticated dial fails
-closed). No test may contact a cloud provider or a Luna service implicitly.
+The v1 storage paths are on-device working storage and the paired Mac.
+`scripts/run_vault_tests.sh` defaults to deterministic tests. Live Mac tests
+require an explicit `--live-provider mac`. Deterministic tests use loopback or
+injected transports and do not contact external services implicitly.
 
-Until live iCloud/Mac suites land, both live flags fail with `NOT IMPLEMENTED`
-and exit 3. They never run the deterministic suite and report that as a live
-success. The plain `--provider icloud|mac` form also refuses to proceed until
-the caller supplies explicit live consent.
+Until live Mac suites land, the live flag fails with `NOT IMPLEMENTED` and
+exits 3. It never runs the deterministic suite and reports that as a live
+success. The plain `--provider mac` form also refuses to proceed until the
+caller supplies explicit live consent.
 
 ## Where the suites live
 
@@ -79,18 +73,11 @@ equivalent injected connection-factory trap before they are added.
 
 Required later gates include offline restart/reindex, ciphertext-only backend
 requests, index model
-versioning, symbolic-link deduplication, iCloud eviction, Mac reconnect and
+versioning, symbolic-link deduplication, Mac reconnect and
 conflict handling, and power-aware background work.
 
-Stage 4A adds deterministic backend coverage in `VaultBackendTests`: local
-Data-Protection-backed reads and ranges, iCloud unavailable-without-fallback,
-opaque UUID paths/ciphertext, confirmed-versus-pending eviction, and exact
-durable upload idempotency. `VaultICloudBackend` is tested through an injected
-`InMemoryVaultUbiquitousCoordinator`; no iCloud account or ubiquity entitlement
-is required for the deterministic suite. A live iCloud run must explicitly
-exercise a provisioned entitlement and record both download and eviction
-resource values; a successful API call alone is not evidence that local bytes
-were evicted.
+The deterministic suite covers the active on-device and paired-Mac storage
+paths. Tests for retired storage adapters are not release acceptance criteria.
 
 ## Connected transfer regressions
 

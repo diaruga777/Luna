@@ -1,7 +1,7 @@
 # Luna Vault on Syncthing — plan
 
-Status: IN PROGRESS 2026-09-15 (branch `vault-syncthing`). Supersedes the custom Mac protocol, the
-client-side encryption tier, and the device/iCloud storage locations.
+Status: historical plan (2026-09-15). Superseded the custom Mac protocol,
+client-side encryption tier, and earlier storage-location design.
 
 Luna Vault becomes a partial Syncthing peer. The Mac holds the files in a
 plain folder. The iPhone keeps every file's name and metadata, a bounded
@@ -14,7 +14,7 @@ Decisions locked with the owner on 2026-09-15:
 1. TLS and connection establishment run in Go inside the vendored
    `LibTailscale.xcframework` build. Swift owns BEP and everything above it.
 2. The Mac companion stays, rewritten as a small BEP peer.
-3. Device and iCloud locations and the root-key crypto tier are deleted. The
+3. Earlier storage locations and the root-key crypto tier are deleted. The
    Mac stores plaintext. iOS relies on Data Protection.
 4. iOS writes are add and delete only. No rename, move, or edit in v1.
 5. iOS sends an honest index: only the files it created and still holds.
@@ -308,11 +308,11 @@ the oracle for the companion's server side.
 
 ## 2. What is deleted
 
-`LunaVaultCrypto`, `LunaVaultBackend` (Mac protocol, iCloud, device
+`LunaVaultCrypto`, `LunaVaultBackend` (Mac protocol, cloud and device
 backend, tailnet control protocol moves to `LunaVaultNet`), old
 `LunaVaultMac`, old `LunaVaultSync`, `VaultImportCoordinator`'s encryption
-and remote-import paths, `VaultSetupCoordinator`'s root-key flow, iCloud
-entitlements and Info.plist keys, `VaultTailscaleFrameChannel`,
+and remote-import paths, `VaultSetupCoordinator`'s root-key flow, cloud
+storage entitlements and Info.plist keys, `VaultTailscaleFrameChannel`,
 `VaultTailnetListener`'s frame server, and the tests for all of these.
 `claudedocs/vault-crypto.md`, `vault-storage-backends.md`, `vault-mac.md`,
 `vault-stage5.md` are replaced by `claudedocs/vault.md`, `vault-bep.md`,

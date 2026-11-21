@@ -166,8 +166,8 @@ even though command controls appear in Vault.
 - `LunaVaultTailscale`: Go transport archive and Swift transport shim.
 - `LunaVaultUI`: iPhone browse, search, pairing, cache, and index surfaces.
 
-The older root-key crypto, iCloud/device backends, and custom Mac frame
-protocol are not part of this design.
+The earlier root-key crypto and custom Mac frame protocol are not part of this
+design.
 
 ## Read-only Mac browser
 

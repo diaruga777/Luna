@@ -1,8 +1,8 @@
 # Vault UI and flow audit — September 2026
 
 The active iPhone surface is `VaultSyncthingHomeViewController`, composed by
-`VaultConnectedWiring`. Legacy `VaultRootViewController` and its device/iCloud
-setup screens are not the active app and were not redesigned in this pass.
+`VaultConnectedWiring`. The legacy `VaultRootViewController` setup screen is
+not part of the active app.
 
 ## Browser
 
@@ -173,7 +173,7 @@ Permissions, a missing disk/folder, and an outdated companion produce explicit
 errors with retry. First-run setup and the Mac’s pairing explanation describe
 the read-only Mac scope and the writable Vault folder.
 
-iPad window cleanup (2026-10-24): Browse, Mac Files and Transfers use UIKit’s readable row margins as windows resize. Pairing reply sharing anchors to its output controls. The LunaVault Simulator build passes; the legacy device/iCloud setup UI is unchanged.
+iPad window cleanup (2026-10-24): Browse, Mac Files and Transfers use UIKit’s readable row margins as windows resize. Pairing reply sharing anchors to its output controls. The LunaVault Simulator build passes.
 
 ## Video playback
 

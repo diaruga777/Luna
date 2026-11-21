@@ -17,7 +17,7 @@ copy has been evicted, it transitions the job to retrying with a `download-neede
 asks a backend for plaintext or ciphertext.
 
 Remote content uses `VaultAuthenticatedCiphertextFile`: a bounded binary frame file with an
-authenticated header and streaming generation digest. iCloud and paired-Mac transports copy
+authenticated header and streaming generation digest. The paired-Mac transport copies
 frames/ranges through file descriptors; upload/download workers never build a whole-object
 `Data`. Every frame is authenticated before a download is installed. A remote import seals the
 protected staged plaintext with the production backend identity and current root key before the

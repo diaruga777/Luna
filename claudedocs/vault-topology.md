@@ -15,20 +15,13 @@ Vault v1 is Mac-backed: the user-owned Mac is the canonical folder and the
 iPhone keeps its mirrored index, bounded cache, thumbnails, and search data
 locally. The generic backend transport is intentionally present as a boundary,
 but there are no AWS, S3-compatible, Backblaze, Google, Azure, or Cloudflare
-adapters in v1. The iOS UI exposes only on-device working data and the paired
-Mac; records written by the retired iCloud policy migrate to on-device storage
-on the next launch.
+adapters in v1. The iOS UI exposes on-device working data and the paired Mac.
 
-The Mac path EMBEDS Tailscale: the Vault host and the Mac companion each run
-an in-process tsnet node from the `LunaVaultTailscale` package (vendored
-TailscaleKit over a committed libtailscale xcframework), authorized once per
-device through the SDK's interactive web-auth flow. Neither device needs the
-Tailscale app. Same-LAN discovery remains a fallback that bypasses the
-embedded node. Tailscale is transport/discovery only: Vault still pairs the
-device and authenticates an app-level encrypted protocol. Only the Vault host
-and the test bundle link the package — the other four apps, every extension,
-and LunaLibraries stay free of the binary. There is still no Luna
-relay/server. See `claudedocs/vault-mac.md`.
+The Mac connection uses the user's separately installed Tailscale client
+(MagicDNS or Tailscale IP) or same-LAN discovery. Tailscale provides transport
+and discovery only; Vault still pairs the device and authenticates its own
+encrypted protocol. Vault does not embed a Tailscale SDK or use a Luna relay.
+See `claudedocs/vault-mac.md`.
 
 The Vault target intentionally has an isolated source group and a minimal
 search-first UIKit root. It does not inherit the article, media, price,

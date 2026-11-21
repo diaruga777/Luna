@@ -16,15 +16,14 @@ EXTRA=()
 usage() {
   cat <<'USAGE'
 Usage: scripts/run_vault_tests.sh [--unit|--emulator|--simulator UDID|--device UDID]
-       [--performance] [--provider device|icloud|mac]
-       [--live-provider device|icloud|mac] [-- ...]
+       [--performance] [--provider device|mac]
+       [--live-provider mac] [-- ...]
 
 --emulator picks a booted iOS 26.2 iPhone simulator. Name one with
 --simulator UDID when several are booted, which is what a shared Mac needs.
 
-The iCloud and Mac provider modes require --live-provider explicitly. Device
-and deterministic tests never access an external service and never start the
-embedded Tailscale node; live Mac tests need a tailnet login on both devices.
+Mac provider mode requires --live-provider explicitly. Device and
+deterministic tests never access an external service.
 USAGE
 }
 
@@ -44,14 +43,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$PROVIDER" in
-  device|icloud|mac) ;;
-  *) echo "unsupported v1 provider '$PROVIDER'; use device, icloud, or mac" >&2; exit 2 ;;
+  device|mac) ;;
+  *) echo "unsupported v1 provider '$PROVIDER'; use device or mac" >&2; exit 2 ;;
 esac
 if [[ "$PROVIDER" != "device" && "$LIVE" -ne 1 ]]; then
   echo "provider '$PROVIDER' requires explicit --live-provider consent" >&2
   exit 2
 fi
-if [[ "$PROVIDER" == "icloud" || "$PROVIDER" == "mac" ]]; then
+if [[ "$PROVIDER" == "mac" ]]; then
   echo "NOT IMPLEMENTED: live '$PROVIDER' Vault tests do not exist yet" >&2
   echo "No deterministic substitute was run." >&2
   exit 3

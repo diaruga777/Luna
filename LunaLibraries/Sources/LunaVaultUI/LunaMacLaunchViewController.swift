@@ -50,10 +50,25 @@ public final class LunaMacLaunchViewController: UIViewController {
         show(beforeDemo)
     }
 
-    public func showConnection(_ controller: UIViewController) {
+    public func showConnection(_ controller: LunaMacConnectionViewController) {
         loadViewIfNeeded()
-        if let navigation = current as? UINavigationController { navigation.pushViewController(controller, animated: true) }
-        else { current?.present(UINavigationController(rootViewController: controller), animated: true) }
+        if let navigation = current as? UINavigationController, !isShowingContent {
+            controller.onContinue = { [weak self] in self?.finish() }
+            navigation.pushViewController(controller, animated: true)
+        } else {
+            let navigation = UINavigationController(rootViewController: controller)
+            controller.onContinue = { [weak self, weak navigation] in
+                navigation?.dismiss(animated: true) {
+                    guard let tabs = self?.content as? UITabBarController else { return }
+                    tabs.selectedIndex = 0
+                    (tabs.selectedViewController as? UINavigationController)?.popToRootViewController(animated: false)
+                    self?.onContentReady?()
+                }
+            }
+            controller.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel,
+                primaryAction: UIAction { [weak navigation] _ in navigation?.dismiss(animated: true) })
+            current?.present(navigation, animated: true)
+        }
     }
     public func showVaultContent() {
         loadViewIfNeeded()
@@ -61,6 +76,7 @@ public final class LunaMacLaunchViewController: UIViewController {
     }
 
     private func finish() {
+        guard !isShowingContent else { return }
         defaults.set(true, forKey: completionKey)
         showContent()
         onShowContent?()

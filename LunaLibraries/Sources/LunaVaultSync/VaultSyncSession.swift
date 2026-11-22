@@ -29,7 +29,7 @@ public enum VaultSyncSessionError: Error, Equatable, Sendable, LocalizedError {
         case .notPaired: return "Pair your Mac first."
         case .folderNotAccepted, .folderNotOffered: return "The Mac has not shared this folder with your iPhone. Accept the request in Luna Mac on the Mac."
         case .noConnection: return "The Mac closed the connection. Keep Luna Mac open on the Mac and accept the pairing request."
-        case .allAddressesFailed: return "Your iPhone could not reach the Mac. Connect both devices to the same Wi-Fi, allow Local Network access for this app in iPhone Settings, and copy a fresh code. For a Tailscale address, connect Tailscale on both devices."
+        case .allAddressesFailed: return "Couldn’t reach your Mac. Keep Luna Mac open and check the connection on both devices."
         case .initialIndexTimedOut: return "The Mac did not send its file list. Accept the pairing request on the Mac, then try again."
         case .uploadPending: return "This import is saved on your iPhone but has not reached your Mac. Keep both apps open and reconnect; Vault will retry the pending transfer."
         case .uploadInterrupted(let reason): return "This import is saved on your iPhone but has not reached your Mac. Transfer stopped: \(reason). Reconnect to retry."

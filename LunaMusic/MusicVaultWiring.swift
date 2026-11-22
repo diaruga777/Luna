@@ -20,8 +20,8 @@ import LunaVaultTailscale
                 try await connection.musicRequest(data)
             }
             MusicSettings.connectionController = {
-                let settings = LunaMacConnectionViewController(services: connection, client: .music) { code in
-                    try await connection.pair(code: code)
+                let settings = LunaMacConnectionViewController(services: connection, client: .music) { code, network in
+                    try await connection.pair(code: code, network: network)
                     await VaultMusicController.shared.refresh()
                 }
                 settings.title = "Luna Mac"

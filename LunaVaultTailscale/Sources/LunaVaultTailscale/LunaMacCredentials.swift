@@ -11,6 +11,8 @@ public struct LunaMacCredentials: Codable, Sendable {
         public var deviceID: DeviceID
         public var name: String
         public var network: VaultNetworkMode
+        // Keep the original network field readable by older Luna clients.
+        public var preferredNetwork: VaultNetworkMode?
         public var addresses: [String]
         // Older clients can decode the original address list and ignore this field.
         public var irohAddresses: [String]?
@@ -19,7 +21,12 @@ public struct LunaMacCredentials: Codable, Sendable {
         public var verifiedAt: Date
         public init(peer: VaultPeerRecord) throws {
             guard let verified = peer.lastConnectedAt else { throw LunaMacCredentialError.unverified }
-            deviceID = peer.deviceID; name = peer.name; network = peer.networkMode
+            deviceID = peer.deviceID; name = peer.name
+            switch peer.networkMode {
+            case .irohOnly: network = .syncthingPublic; preferredNetwork = .irohOnly
+            case .tailscaleOnly: network = .tailscale; preferredNetwork = .tailscaleOnly
+            default: network = peer.networkMode
+            }
             addresses = peer.manualAddresses.compactMap { address in
                 // Preserve Keychain compatibility with Luna builds that predate Iroh.
                 switch address {
@@ -38,7 +45,7 @@ public struct LunaMacCredentials: Codable, Sendable {
             }
             let remote = (irohAddresses ?? []).compactMap(VaultPeerAddress.init(syncthingURL:))
                 .filter(\.isIroh)
-            return VaultPeerRecord(deviceID: deviceID, name: name, networkMode: network,
+            return VaultPeerRecord(deviceID: deviceID, name: name, networkMode: preferredNetwork ?? network,
                 manualAddresses: parsed + remote, folderID: folderID, folderLabel: folderLabel,
                 lastConnectedAt: verifiedAt)
         }

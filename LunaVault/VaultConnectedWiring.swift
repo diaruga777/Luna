@@ -122,7 +122,7 @@ import LunaVaultUI
         let launch = LunaMacLaunchViewController(runtime: runtime, client: .vault, content: content)
         self.launch = launch
         launch.onTryDemo = { try await startDemo() }
-        launch.onContentReady = { routeCommand() }
+        launch.onContentReady = { transfers.start(); home?.refresh(); routeCommand() }
         if pendingJob != nil { launch.showVaultContent() }
         applicationWillEnterForeground()
         return launch
@@ -206,16 +206,16 @@ import LunaVaultUI
         applicationWillEnterForeground()
     }
 
-    static func pairingController(code: String) -> UIViewController? {
+    static func pairingController(code: String) -> LunaMacConnectionViewController? {
         endDemo()
         return runtime.map { settingsController(runtime: $0, prefilledCode: code) }
     }
 
     private static func settingsController(runtime: VaultConnectedRuntime, prefilledCode: String? = nil,
-                                           onExitDemo: (() -> Void)? = nil) -> UIViewController {
+                                           onExitDemo: (() -> Void)? = nil) -> LunaMacConnectionViewController {
         let controller = LunaMacConnectionViewController(services: runtime, prefilledCode: prefilledCode,
-            defaults: onExitDemo == nil ? .standard : nil) { code in
-            try await runtime.pair(code: code)
+            defaults: onExitDemo == nil ? .standard : nil) { code, network in
+            try await runtime.pair(code: code, network: network)
             transfers?.start()
         }
         controller.onExitDemo = onExitDemo

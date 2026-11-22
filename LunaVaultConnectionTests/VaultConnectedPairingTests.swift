@@ -626,8 +626,35 @@ final class VaultConnectedPairingTests: XCTestCase {
         let runtime = try VaultConnectedRuntime(store: store, dialer: RejectingDialer(), lookup: nil,
             localID: DeviceID(bytes: Data(repeating: 1, count: 32)))
         do { try await runtime.pair(code: "invalid-code"); XCTFail("Invalid code must fail") }
-        catch { XCTAssertTrue(error.localizedDescription.contains("Copy a fresh code")) }
+        catch { XCTAssertTrue(error.localizedDescription.contains("Copy a new pairing code")) }
         XCTAssertNil(try store.peer())
+    }
+
+    func testExplicitRoutesSurviveCredentialRestoreAndExcludeOtherAdvertisedRoutes() async throws {
+        let mac = try DeviceID(bytes: Data(repeating: 8, count: 32))
+        let lan = VaultPeerAddress.tcp(host: "192.168.1.5", port: 49200)
+        let tail = VaultPeerAddress.tailscale(host: "100.90.20.1", port: 49200)
+        let iroh = VaultPeerAddress.iroh(endpoint: String(repeating: "a", count: 64))
+        let resolver = VaultAddressResolver(lookup: nil, isOnCellular: { false })
+        for (mode, route) in [(VaultNetworkMode.irohOnly, iroh), (.tailscaleOnly, tail)] {
+            let peer = VaultPeerRecord(deviceID: mac, name: "Mac", networkMode: mode,
+                manualAddresses: [lan, tail, iroh], lastConnectedAt: Date())
+            let stored = try JSONEncoder().encode(LunaMacCredentials.Pairing(peer: peer))
+            let restored = try JSONDecoder().decode(LunaMacCredentials.Pairing.self, from: stored).peer()
+            XCTAssertEqual(restored.networkMode, mode)
+            let routes = try await resolver.addresses(for: restored)
+            XCTAssertEqual(routes, [route])
+
+            let runtime = try VaultConnectedRuntime(store: VaultFolderStore(rootURL: directory),
+                dialer: RejectingDialer(), lookup: nil, localID: DeviceID(bytes: Data(repeating: 1, count: 32)))
+            do {
+                try await runtime.pair(code: VaultPairingCode(deviceID: mac, addresses: [lan]).text, network: mode)
+                XCTFail("The code is missing the selected route")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains(mode.title))
+            }
+            XCTAssertNil(try runtime.store.peer())
+        }
     }
 
     func testCodeRoundTripCarriesDirectRouteAndRejectsBadPorts() throws {
@@ -1573,7 +1600,7 @@ final class UnifiedMacConnectionTests: XCTestCase {
         XCTAssertTrue(gate.approve(second, generation: gate.generation))
     }
 
-    @MainActor func testEveryAppFirstLaunchShowsRestoredConnectionAndOnlyVaultShowsVaultSettings() async throws {
+    @MainActor func testRestoredPairingOpensVaultFilesAndOffersContinueInMusic() async throws {
         let credentials = MemoryMacCredentials()
         let source = root.appendingPathComponent("Identity")
         let transport = LunaVaultGoTransport(configuration: .init(stateDirectory: source))
@@ -1592,11 +1619,15 @@ final class UnifiedMacConnectionTests: XCTestCase {
             let navigation = try XCTUnwrap(launch.children.first as? UINavigationController)
             let connection = try XCTUnwrap(navigation.topViewController as? LunaMacConnectionViewController)
             connection.loadViewIfNeeded(); connection.beginAppearanceTransition(true, animated: false); connection.endAppearanceTransition()
-            for _ in 0..<100 where connection.tableView.numberOfSections == 0 { try await Task.sleep(for: .milliseconds(10)) }
-            XCTAssertEqual(connection.tableView.numberOfSections, client == .vault ? 6 : 3)
-            XCTAssertEqual(connection.title, "Luna Mac")
-            XCTAssertTrue(allLabels(connection.tableView.tableHeaderView).contains("Already connected"))
-            connection.onContinue?()
+            if client == .vault {
+                for _ in 0..<100 where !launch.isShowingContent { try await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertTrue(defaults.bool(forKey: "LunaMac.Setup.vault"))
+            } else {
+                for _ in 0..<100 where connection.tableView.numberOfSections == 0 { try await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertEqual(connection.tableView.numberOfSections, 3)
+                XCTAssertTrue(allLabels(connection.tableView.tableHeaderView).contains("Already connected"))
+                connection.onContinue?()
+            }
             XCTAssertTrue(launch.children.first === content)
             await runtime.stop()
         }

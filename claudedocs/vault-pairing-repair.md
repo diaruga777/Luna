@@ -9,9 +9,9 @@ removed or migrated implicitly.
 
 ## Pairing
 
-The companion's Copy pairing code button produces one `luna-vault://pair`
-value containing its certificate device ID and direct LAN/Tailscale interface
-addresses. Vault listens on its own port 49200, falling back to an available
+The companion displays and copies one `luna-vault://pair`
+value containing its certificate device ID, LAN/Tailscale addresses, and
+its Iroh endpoint when available. Vault listens on its own port 49200, falling back to an available
 system-assigned port if occupied; it does not compete with Syncthing on 22000.
 Wildcard bind addresses are excluded. The phone verifies the exact
 certificate ID; addresses are routing hints, not authentication. A separately
@@ -19,8 +19,8 @@ installed Tailscale client can route those TCP addresses. The active app does
 not start an embedded tsnet node.
 
 The companion allows new pairing attempts for five minutes after launch or
-Copy pairing code. An unknown phone receives no folder or file access until
-the Mac user clicks Accept. The accepted device ID persists across restarts.
+showing or copying the pairing code. An unknown phone receives no folder or file access until
+the Mac user clicks Allow. The accepted device ID persists across restarts.
 Only one phone is authorized at a time. The SwiftPM GUI explicitly constructs
 and retains its `NSApplicationDelegate`; a nibless `NSApplicationMain` alone
 can leave a process running without starting the companion listener. Both directions exchange BEP Hellos,
@@ -43,8 +43,7 @@ Network.framework check. This participates in iOS Local Network consent,
 waits for the user to allow access, and reports `localNetworkDenied` distinctly
 instead of reducing it to BSD's “no route to host”. Settings presents a link
 to iPhone Settings for permission failures. Permission denial preserves the previous pairing and still allows an
-available remote route to be tried. Unreachable routes receive a Wi-Fi and
-Tailscale diagnostic. The pinned TLS handshake remains mandatory
+available remote route to be tried. Unreachable routes show a connection error. The pinned TLS handshake remains mandatory
 after this reachability check.
 
 ## Direct Iroh and Tailscale

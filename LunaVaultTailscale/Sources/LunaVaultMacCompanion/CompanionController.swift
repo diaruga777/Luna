@@ -11,7 +11,7 @@ final class CompanionController: @unchecked Sendable {
     private let transport: LunaVaultGoTransport
     private var folderURL: URL
     private var status = "Starting…"
-    private var code: String?
+    private var listenerIdentity: DeviceID?
     private var pairingUntil = Date.distantPast
     private var irohAddress: VaultPeerAddress?
     private var listener: LunaVaultGoListener?
@@ -26,7 +26,16 @@ final class CompanionController: @unchecked Sendable {
     var isPaired: Bool { account.trustedDevice != nil }
     var clients: [LunaMacClient] { lock.withLock { LunaMacClient.allCases.filter { configuredClients.contains($0) } } }
     var sharedFolderPath: String { lock.withLock { folderURL.path } }
-    var pairingCode: String? { lock.withLock { code } }
+    var pairingWindowOpen: Bool { lock.withLock { Date() < pairingUntil } }
+
+    func pairingCode() async -> String? {
+        let (listener, identity, remote) = lock.withLock { (self.listener, listenerIdentity, irohAddress) }
+        guard let listener, let identity else { return nil }
+        // Re-read interfaces so turning on Tailscale updates the visible code.
+        let tcp = await listener.announcedAddresses.compactMap(VaultPeerAddress.init(syncthingURL:))
+        let code = VaultPairingCode(deviceID: identity, addresses: tcp.map(\.classifyingTailscaleIP) + [remote].compactMap { $0 })
+        return code.addresses.isEmpty ? nil : code.text
+    }
     var statusText: String { CompanionFileAccess.shared.statusMessage ?? lock.withLock { status } }
     init() {
         stateURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -108,6 +117,7 @@ final class CompanionController: @unchecked Sendable {
         let direct = VaultIrohTransport(directory: stateURL.appendingPathComponent("Identity"))
         lock.withLock {
             self.listener = listener
+            listenerIdentity = localID
             status = account.trustedDevice == nil ? "Ready to Connect" : "Waiting for Apps"
         }
         let boundAddresses = await listener.announcedAddresses.compactMap(VaultPeerAddress.init(syncthingURL:))
@@ -115,7 +125,7 @@ final class CompanionController: @unchecked Sendable {
             throw VaultTransportError.internalError("The listener did not report its bound port.")
         }
         let advertisement = await VaultNearbyMac.advertise(device: localID, port: port)
-        let remote = Task { await maintainRemoteListener(direct, listener: listener, port: port, localID: localID) }
+        let remote = Task { await maintainRemoteListener(direct, port: port) }
         do {
             while true {
                 let accepted = try await listener.accept()
@@ -126,26 +136,17 @@ final class CompanionController: @unchecked Sendable {
             remote.cancel()
             try? await direct.stop()
             await remote.value
-            lock.withLock { self.listener = nil; irohAddress = nil; code = nil }
+            lock.withLock { self.listener = nil; irohAddress = nil; listenerIdentity = nil }
             throw error
         }
     }
 
-    private func maintainRemoteListener(_ direct: VaultIrohTransport, listener: LunaVaultGoListener,
-                                        port: UInt16, localID: DeviceID) async {
+    private func maintainRemoteListener(_ direct: VaultIrohTransport, port: UInt16) async {
         while !Task.isCancelled {
-            let addresses = await listener.announcedAddresses.compactMap(VaultPeerAddress.init(syncthingURL:))
-            let routes = addresses.map(\.classifyingTailscaleIP)
-            lock.withLock {
-                irohAddress = nil
-                code = VaultPairingCode(deviceID: localID, addresses: routes).text
-            }
+            lock.withLock { irohAddress = nil }
             if let route = try? await direct.listen(port: port) {
                 if !Task.isCancelled {
-                    lock.withLock {
-                        irohAddress = route
-                        code = VaultPairingCode(deviceID: localID, addresses: routes + [route]).text
-                    }
+                    lock.withLock { irohAddress = route }
                     await direct.waitForListenerToClose()
                 }
                 try? await direct.stop()
@@ -190,9 +191,9 @@ final class CompanionController: @unchecked Sendable {
                 let approved = await MainActor.run {
                     NSApp.activate(ignoringOtherApps: true)
                     let alert = NSAlert()
-                    alert.messageText = "Connect your Luna apps to this Mac?"
-                    alert.informativeText = "Allow \(hello.deviceName) to browse files and run commands with your Mac user’s access. Vault will sync \(folder.path).\n\nThis access is shared with devices using the same iCloud Passwords & Keychain. To connect a different account, forget this connection first.\n\nDevice ID: \(accepted.device.description)"
-                    alert.addButton(withTitle: "Accept"); alert.addButton(withTitle: "Reject")
+                    alert.messageText = "Allow this device to connect?"
+                    alert.informativeText = "\(hello.deviceName) can browse your files, sync \(folder.path), and run commands as you. Devices sharing your iCloud Keychain also get access.\n\nDevice ID: \(accepted.device.description)"
+                    alert.addButton(withTitle: "Allow"); alert.addButton(withTitle: "Don’t Allow")
                     return alert.runModal() == .alertFirstButtonReturn
                 }
                 guard approved else { await connection.close(reason: "Pairing rejected on Mac"); return }

@@ -49,7 +49,7 @@ public actor VaultAddressResolver {
             Self.unique(addresses.map(\.classifyingTailscaleIP))
                 .sorted { $0.dialPriority(onCellular: cellular) < $1.dialPriority(onCellular: cellular) }
         }
-        var routes = ordered(peer.manualAddresses)
+        var routes = ordered(peer.manualAddresses.filter(peer.networkMode.allows))
         if !cellular, peer.networkMode == .syncthingPublic, peer.lastConnectedAt != nil,
            let nearby = lookup as? any VaultNearbyPeerLookup,
            let address = await nearby.nearbyAddress(for: peer.deviceID) {

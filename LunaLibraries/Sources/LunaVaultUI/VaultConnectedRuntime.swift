@@ -103,15 +103,24 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
         sharedRevision = shared.revision
     }
 
-    public func pair(code: String) async throws {
+    public func pair(code: String, network: VaultNetworkSelection = .syncthingPublic) async throws {
         let value: VaultPairingCode
         do { value = try VaultPairingCode(string: code) }
         catch {
-            throw VaultTransportError.internalError("This pairing code isn’t valid. Copy a fresh code from Luna Mac on your Mac and paste the whole code here.")
+            throw VaultTransportError.internalError("Copy a new pairing code from Luna Mac and try again.")
+        }
+        if !value.addresses.contains(where: network.allows) {
+            switch network {
+            case .irohOnly:
+                throw VaultTransportError.internalError("Open Luna Mac and copy a new code that includes Iroh.")
+            case .tailscaleOnly:
+                throw VaultTransportError.internalError("Connect your Mac to Tailscale, then copy a new code from Luna Mac.")
+            default: break
+            }
         }
         try await savePairing(VaultPairingDraft(remoteDeviceID: value.deviceID.description,
             remoteName: "Luna Mac", folderID: "vault", folderLabel: "Vault",
-            network: .syncthingPublic, manualAddresses: value.addresses.map(\.description)))
+            network: network, manualAddresses: value.addresses.map(\.description)))
     }
 
     public func savePairing(_ draft: VaultPairingDraft) async throws {
@@ -131,7 +140,7 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
             return address
         }
         let peer = VaultPeerRecord(deviceID: id, name: draft.remoteName,
-            networkMode: draft.network == .tailscale ? .tailscale : .syncthingPublic,
+            networkMode: draft.network,
             manualAddresses: addresses, folderID: draft.folderID, folderLabel: draft.folderLabel)
         // Verify in an isolated mirror. Failed pairing must not replace the
         // previously working Mac or wipe its files and pending local changes.
@@ -192,7 +201,7 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
             remoteDeviceID: verified ? peer?.deviceID.description : nil,
             remoteName: verified ? peer?.name : nil,
             folderID: peer?.folderID, folderLabel: peer?.folderLabel,
-            network: peer?.networkMode == .tailscale ? .tailscale : .syncthingPublic,
+            network: peer?.networkMode ?? .syncthingPublic,
             manualAddresses: peer?.manualAddresses.map(\.description) ?? [])
     }
 

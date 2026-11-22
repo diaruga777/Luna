@@ -1,10 +1,28 @@
 import XCTest
+import Vision
+import CoreImage
 import LunaVaultBEP
 import LunaVaultMacPeer
 @testable import LunaVaultMacCompanion
 
 final class ReconnectTests: XCTestCase {
     private let hello = BEPHello(deviceName: "Test", clientName: "Test", clientVersion: "1")
+
+    func testPairingQRScansAsTheFullConnectionCode() throws {
+        let identity = try DeviceID(bytes: Data(repeating: 1, count: 32))
+        let code = VaultPairingCode(deviceID: identity, addresses: [
+            .tcp(host: "192.168.1.2", port: 49200),
+            .tailscale(host: "100.64.0.2", port: 49200),
+            .iroh(endpoint: String(repeating: "a", count: 64))
+        ])
+        let image = try XCTUnwrap(PairingQRView.image(for: code.text))
+        let barcode = VNDetectBarcodesRequest()
+        barcode.symbologies = [.qr]
+        let scaled = CIImage(cgImage: image).samplingNearest().transformed(by: .init(scaleX: 5, y: 5))
+        try VNImageRequestHandler(ciImage: scaled).perform([barcode])
+        let decoded = try XCTUnwrap(barcode.results?.first?.payloadStringValue)
+        XCTAssertEqual(try VaultPairingCode(string: decoded), code)
+    }
 
     private func connection(_ stream: any BEPByteStream, delegate: EmptyDelegate,
                             timing: BEPConnectionTiming) throws -> BEPConnection {

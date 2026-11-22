@@ -30,6 +30,7 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
         window.contentView = NSHostingView(rootView: CompanionView(
             model: presentation,
             copyCode: { [weak self] in self?.copyCode() },
+            renewCode: { [weak self] in self?.controller.openPairingWindow() },
             chooseFolder: { [weak self] in self?.chooseFolder() },
             revealFolder: { [weak self] in
                 guard let self else { return }
@@ -64,7 +65,7 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
         statusItem.button?.setAccessibilityLabel("Luna Mac")
         let menu = NSMenu()
         for (title, selector) in [("Open Luna Mac", #selector(showWindow)),
-                                   ("Copy Connection Code", #selector(copyCode)),
+                                   ("Copy Pairing Code", #selector(copyCode)),
                                    ("Quit Luna Mac", #selector(quit))] {
             let item = NSMenuItem(title: title, action: selector, keyEquivalent: ""); item.target = self; menu.addItem(item)
         }
@@ -74,7 +75,8 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let snapshot = CompanionPresentation.Snapshot(
-                    code: self.controller.pairingCode,
+                    code: self.window.isVisible ? await self.controller.pairingCode() : nil,
+                    pairingOpen: self.controller.pairingWindowOpen,
                     status: self.controller.statusText,
                     paired: self.controller.isPaired,
                     clients: self.controller.clients,
@@ -103,9 +105,12 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     @objc private func copyCode() {
-        guard let code = controller.pairingCode else { return }
-        controller.openPairingWindow()
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(code, forType: .string)
+        Task {
+            guard let code = await controller.pairingCode() else { return }
+            controller.openPairingWindow()
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(code, forType: .string)
+        }
     }
     @objc private func chooseFolder() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false

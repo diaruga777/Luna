@@ -280,7 +280,7 @@ final class VaultVisualFlowTests: XCTestCase {
         let controller = VaultConnectedSettingsViewController(services: VaultPresentationServices(
             connectionStatus: { .connected },
             pairingSnapshot: { VaultPairingSnapshot(localDeviceID: "local", remoteDeviceID: "remote", remoteName: "MacBook Pro") },
-            cachePresentation: { VaultCachePresentation(usedBytes: 24_500_000, quotaBytes: 500_000_000, fileCount: 12) }), pairingHandler: { _ in })
+            cachePresentation: { VaultCachePresentation(usedBytes: 24_500_000, quotaBytes: 500_000_000, fileCount: 12) }), pairingHandler: { _, _ in })
         try await host(controller)
         try await waitUntil { controller.tableView.numberOfSections == 6 }
         XCTAssertEqual(controller.tableView.numberOfRows(inSection: 4), 2)
@@ -299,7 +299,7 @@ final class VaultVisualFlowTests: XCTestCase {
                 macStorage: { _ in LunaMacStorageSnapshot(volumes: [volume]) },
                 connectionStatus: { .connected },
                 pairingSnapshot: { VaultPairingSnapshot(localDeviceID: "local", remoteDeviceID: "remote") }),
-                client: client, defaults: defaults, pairingHandler: { _ in })
+                client: client, defaults: defaults, pairingHandler: { _, _ in })
             try await host(controller)
             try await waitUntil {
                 guard controller.tableView.numberOfSections > 1 else { return false }
@@ -329,7 +329,7 @@ final class VaultVisualFlowTests: XCTestCase {
             macStorage: { _ in LunaMacStorageSnapshot(volumes: volumes) },
             connectionStatus: { .connected },
             pairingSnapshot: { VaultPairingSnapshot(localDeviceID: "local", remoteDeviceID: "remote") }),
-            client: .vault, defaults: defaults, pairingHandler: { _ in })
+            client: .vault, defaults: defaults, pairingHandler: { _, _ in })
         try await host(controller)
         try await waitUntil { controller.tableView.numberOfSections == 6 && controller.tableView.numberOfRows(inSection: 1) == 3 }
         for row in 0..<2 {
@@ -347,7 +347,7 @@ final class VaultVisualFlowTests: XCTestCase {
                     return LunaMacStorageSnapshot(volumes: [volume])
                 }, connectionStatus: { .connected },
                 pairingSnapshot: { VaultPairingSnapshot(localDeviceID: "local", remoteDeviceID: peer) }),
-                client: .music, defaults: defaults, pairingHandler: { _ in })
+                client: .music, defaults: defaults, pairingHandler: { _, _ in })
         }
         func hasVolume(_ controller: LunaMacConnectionViewController) -> Bool {
             guard controller.tableView.numberOfSections > 1 else { return false }
@@ -371,7 +371,7 @@ final class VaultVisualFlowTests: XCTestCase {
             macStorage: { _ in XCTFail("Offline settings must not start a storage request"); throw TestError.failed },
             connectionStatus: { .offline },
             pairingSnapshot: { VaultPairingSnapshot(localDeviceID: "local", remoteDeviceID: "remote") }),
-            client: .vault, defaults: defaults, pairingHandler: { _ in })
+            client: .vault, defaults: defaults, pairingHandler: { _, _ in })
         try await host(controller)
         try await waitUntil { controller.tableView.numberOfSections == 6 }
         let cell = controller.tableView(controller.tableView, cellForRowAt: IndexPath(row: 0, section: 1))
@@ -383,7 +383,7 @@ final class VaultVisualFlowTests: XCTestCase {
             macStorage: { _ in throw VaultMacBrowseError("Update Luna Mac to see disk usage.") },
             connectionStatus: { .connected },
             pairingSnapshot: { VaultPairingSnapshot(localDeviceID: "local", remoteDeviceID: "remote") }),
-            client: .music, defaults: defaults, pairingHandler: { _ in })
+            client: .music, defaults: defaults, pairingHandler: { _, _ in })
         try await host(controller)
         try await waitUntil {
             guard controller.tableView.numberOfSections == 3 else { return false }
@@ -394,8 +394,33 @@ final class VaultVisualFlowTests: XCTestCase {
         XCTAssertEqual(reconnect.accessibilityLabel, "Reconnect")
     }
 
+    func testPairingUsesSelectedMethodAndOpensFilesOnSuccess() async throws {
+        for method in [VaultNetworkSelection.irohOnly, .tailscaleOnly] {
+            var submissions = 0
+            var completions = 0
+            let controller = LunaMacConnectionViewController(services: VaultPresentationServices(), prefilledCode: "mac-code") { code, selected in
+                XCTAssertEqual(code, "mac-code")
+                XCTAssertEqual(selected, method)
+                submissions += 1
+            }
+            controller.onContinue = { completions += 1 }
+            try await host(controller)
+            try await waitUntil { controller.tableView.numberOfSections == 1 }
+            let picker = try XCTUnwrap(views(in: controller.view).compactMap { $0 as? UISegmentedControl }.first)
+            XCTAssertEqual(picker.titleForSegment(at: picker.selectedSegmentIndex), "Automatic")
+            let index = try XCTUnwrap((0..<picker.numberOfSegments).first { picker.titleForSegment(at: $0) == method.title })
+            picker.selectedSegmentIndex = index
+            picker.sendActions(for: .valueChanged)
+            controller.view.layoutIfNeeded()
+            let button = try XCTUnwrap(views(in: controller.view).first { $0.accessibilityIdentifier == "vault.mac.pair" } as? UIButton)
+            button.sendActions(for: .primaryActionTriggered)
+            try await waitUntil { completions == 1 }
+            XCTAssertEqual(submissions, 1)
+        }
+    }
+
     func testSetupAdaptsToLargeTextAndSmallScreen() async throws {
-        let controller = VaultConnectedSettingsViewController(services: VaultPresentationServices(), pairingHandler: { _ in })
+        let controller = VaultConnectedSettingsViewController(services: VaultPresentationServices(), pairingHandler: { _, _ in })
         try await host(controller)
         try await waitUntil { controller.tableView.numberOfSections == 1 }
         try await capture("11-setup-standard")
@@ -403,7 +428,8 @@ final class VaultVisualFlowTests: XCTestCase {
         try await host(controller, size: CGSize(width: 320, height: 568))
         try await waitUntil { controller.tableView.numberOfSections == 1 }
         try await capture("11-setup-small-large-text")
-        controller.tableView.scrollToRow(at: IndexPath(row: 1, section: 0), at: .bottom, animated: false)
+        let button = try XCTUnwrap(views(in: controller.view).first { $0.accessibilityIdentifier == "vault.mac.pair" })
+        controller.tableView.scrollRectToVisible(button.convert(button.bounds, to: controller.tableView), animated: false)
         try await capture("12-setup-small-large-text-action")
         XCTAssertGreaterThan(controller.tableView.contentSize.height, controller.tableView.bounds.height)
     }

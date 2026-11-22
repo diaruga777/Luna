@@ -113,7 +113,7 @@ public enum VaultTransportError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .localNetworkDenied:
-            return "Local Network access is off for Luna Vault. Open iPhone Settings → Privacy & Security → Local Network, enable Luna Vault, then return and tap Pair this Mac."
+            return "Allow Local Network access in Settings, then try again."
         case .unreachable(let message): return message
         case .identityMismatch: return "The responding Mac does not match this pairing code. Copy a fresh code from your Mac."
         case .handshakeFailed: return "The secure connection to the Mac could not be established."

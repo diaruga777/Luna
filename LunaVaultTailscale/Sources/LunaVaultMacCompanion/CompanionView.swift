@@ -1,9 +1,11 @@
 import SwiftUI
+import CoreImage.CIFilterBuiltins
 import LunaVaultBEP
 
 @MainActor final class CompanionPresentation: ObservableObject {
     struct Snapshot: Equatable {
         var code: String?
+        var pairingOpen = false
         var status = "Starting…"
         var paired = false
         var clients: [LunaMacClient] = []
@@ -16,6 +18,7 @@ import LunaVaultBEP
 struct CompanionView: View {
     @ObservedObject var model: CompanionPresentation
     var copyCode: () -> Void
+    var renewCode: () -> Void
     var chooseFolder: () -> Void
     var revealFolder: () -> Void
     var forgetConnection: () -> Void
@@ -49,14 +52,22 @@ struct CompanionView: View {
 
             Form {
                 if !state.paired {
-                    Section {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Paste the connection code in Luna on your iPhone or iPad.")
-                                .foregroundStyle(.secondary)
+                    Section("Pair a Device") {
+                        VStack(spacing: 12) {
+                            if let code = state.code, state.pairingOpen {
+                                PairingQRView(code: code)
+                                Text("Scan with Luna Vault on your iPhone.")
+                                    .foregroundStyle(.secondary)
+                            } else if state.code != nil {
+                                Button("Show Pairing Code", action: renewCode)
+                            } else {
+                                ProgressView().controlSize(.small)
+                            }
                             copyButton
                         }
-                        .padding(.vertical, 4)
-                    } header: { Text("Connect to Luna") }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    }
                 }
                 if let issue = state.accessIssue {
                     Section("Folder Access") {
@@ -102,7 +113,7 @@ struct CompanionView: View {
                 }
                 if state.paired {
                     Section("Connection") {
-                        DisclosureGroup("Connection Code") {
+                        DisclosureGroup("Pairing Code") {
                             copyButton.padding(.vertical, 4)
                         }
                         Button("Forget Connection…", role: .destructive, action: forgetConnection)
@@ -119,7 +130,7 @@ struct CompanionView: View {
             copyCode()
             withAnimation(reduceMotion ? nil : .smooth) { copied = true }
         } label: {
-            Label(copied ? "Copied" : "Copy Connection Code", systemImage: copied ? "checkmark" : "doc.on.doc")
+            Label(copied ? "Copied" : "Copy Pairing Code", systemImage: copied ? "checkmark" : "doc.on.doc")
                 .contentTransition(.symbolEffect(.replace))
         }
         .disabled(state.code == nil)
@@ -136,5 +147,33 @@ struct CompanionView: View {
     }
     private func symbol(_ client: LunaMacClient) -> String {
         switch client { case .vault: "externaldrive"; case .music: "music.note" }
+    }
+}
+
+struct PairingQRView: View {
+    let code: String
+    @State private var image: CGImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(decorative: image, scale: 1)
+                    .interpolation(.none)
+                    .resizable()
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: 190, height: 190)
+        .task(id: code) { image = Self.image(for: code) }
+    }
+
+    static func image(for code: String) -> CGImage? {
+        let generator = CIFilter.qrCodeGenerator()
+        generator.message = Data(code.utf8)
+        guard let qr = generator.outputImage else { return nil }
+        let bounds = qr.extent.insetBy(dx: -4, dy: -4)
+        let background = CIImage(color: .white).cropped(to: bounds)
+        let padded = qr.composited(over: background)
+        return CIContext().createCGImage(padded, from: bounds)
     }
 }

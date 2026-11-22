@@ -24,12 +24,18 @@ not part of the active app.
 
 ## Connection and maintenance
 
-Setup explains three steps: open the Mac app on the same network, paste its code,
-then approve on the Mac. The Connect action stays disabled for empty input and
-shows progress during verification. Errors remain beside the field; network
-settings are offered for permission failures, not malformed codes. Successful
-pairing returns to the library. A pairing deep link or **Update Connection** opens
-setup even for an already paired Mac.
+Vault opens directly in Files when a verified Mac pairing is restored. On a new
+connection, scan the QR code in Luna Mac or paste its pairing code. Scanning
+starts pairing immediately. A pasted code or external pairing link uses Connect.
+Mac approval opens Files and resumes queued transfers. Not Now opens the local
+library, and Settings offers the same pairing flow later.
+
+Automatic uses the existing LAN and remote route selection. Choosing Iroh or
+Tailscale restricts pairing and subsequent connections to that transport,
+including after Keychain restore. Iroh is built in. Tailscale uses the system
+client on both devices. If the code lacks the selected route, Vault keeps the
+form open and explains how to get a fresh code. Camera access is requested
+only when scanning. Paste also works on devices without a camera.
 
 Paired settings separates connection, downloaded storage, search maintenance,
 Photos export formats, and disconnect. Images default to JPEG and videos to
@@ -170,8 +176,7 @@ Folder surface retains indexing, durable downloads, imports, and deletion.
 Search explicitly says “Search Vault files and contents.”
 
 Permissions, a missing disk/folder, and an outdated companion produce explicit
-errors with retry. First-run setup and the Mac’s pairing explanation describe
-the read-only Mac scope and the writable Vault folder.
+errors with retry. The Mac approval dialog identifies the shared folder and explains file and command access.
 
 iPad window cleanup (2026-10-24): Browse, Mac Files and Transfers use UIKit’s readable row margins as windows resize. Pairing reply sharing anchors to its output controls. The LunaVault Simulator build passes.
 

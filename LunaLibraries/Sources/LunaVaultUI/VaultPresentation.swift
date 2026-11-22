@@ -58,14 +58,14 @@ public struct VaultPendingUpload: Equatable, Sendable {
     }
 }
 
-public enum VaultNetworkSelection: String, CaseIterable, Equatable, Sendable {
-    case syncthingPublic
-    case tailscale
+public typealias VaultNetworkSelection = VaultNetworkMode
 
-    public var title: String {
+public extension VaultNetworkMode {
+    var title: String {
         switch self {
-        case .syncthingPublic: return "Syncthing public"
-        case .tailscale: return "Tailscale"
+        case .syncthingPublic: return "Automatic"
+        case .irohOnly: return "Iroh"
+        case .tailscale, .tailscaleOnly: return "Tailscale"
         }
     }
 }

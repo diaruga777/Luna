@@ -40,10 +40,11 @@ and modification time are unchanged, avoiding repeated reads of large files.
 Deletion checks the indexed version and on-disk content before removing a file;
 it leaves a newer or locally changed Mac file alone.
 
-Pairing mode lasts five minutes and displays the Mac device ID as QR/text. A
-new iPhone is shown with its ID and an Accept button. The menu exposes status,
-folder selection, public-discovery and Tailscale toggles, device-ID copying,
-Pair iPhone, and Quit.
+An unpaired Mac displays a QR code for five minutes after launch. Scan it in
+Vault or choose Copy Pairing Code to paste the same link. Show Pairing Code
+reopens an expired window. The code includes the Mac certificate ID, its current
+LAN and Tailscale addresses, and its Iroh endpoint when available. New devices
+require approval on the Mac before they can access files or run commands.
 
 ## Read-only browsing beyond Vault
 

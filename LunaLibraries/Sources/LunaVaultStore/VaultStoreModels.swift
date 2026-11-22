@@ -4,7 +4,19 @@ import LunaVaultBEP
 /// How the iPhone reaches the Mac.
 public enum VaultNetworkMode: String, Codable, Sendable, CaseIterable {
     case syncthingPublic
-    case tailscale
+    case tailscale // Legacy manual addresses, including hostnames.
+    case irohOnly
+    case tailscaleOnly
+
+    public func allows(_ address: VaultPeerAddress) -> Bool {
+        switch self {
+        case .irohOnly: return address.isIroh
+        case .tailscaleOnly:
+            if case .tailscale = address.classifyingTailscaleIP { return true }
+            return false
+        case .syncthingPublic, .tailscale: return true
+        }
+    }
 }
 
 /// The one paired Mac and the state of our index exchange with it.

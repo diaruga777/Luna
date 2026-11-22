@@ -14,7 +14,8 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var searchQuery = ""
     private var activationWork: DispatchWorkItem?
     private var routeObservers: [NSObjectProtocol] = []
-    private var enteredBackground = true
+    private var coldLaunch = true
+    private var enteredBackground = false
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -35,10 +36,16 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
             guard let id = notification.userInfo?["id"] as? String else { return }
             Task { @MainActor in self?.openPodcastEpisode(id) }
         })
-        if let id = MusicIntentRoute.pendingPodcastEpisodeID { openPodcastEpisode(id) }
+        let episodeID = MusicIntentRoute.pendingPodcastEpisodeID
+        if let episodeID { openPodcastEpisode(episodeID) }
         let initialURL = options.urlContexts.map(\.url).first ?? MusicIntentRoute.pendingURL
         MusicIntentRoute.pendingURL = nil
-        if let initialURL { if initialURL.isFileURL { openAudio([initialURL]) } else { capture(initialURL) } }
+        if let initialURL {
+            if initialURL.isFileURL { openAudio([initialURL]) } else { capture(initialURL) }
+        } else if episodeID == nil {
+            // Start the system keyboard during the scene's launch transition.
+            resumeLibrary()
+        }
         for (name, route) in [(Notification.Name.lunaMusicOpenQueue, MusicLaunchRoute.queue), (.lunaMusicOpenSearch, .search)] {
             routeObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
                 let url = notification.userInfo?["url"] as? URL
@@ -60,20 +67,24 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
-        Task { await MusicShareImport.consume() }
+        defer { Task { await MusicShareImport.consume() } }
         // Permission dialogs and Control Center do not constitute a new foreground.
-        guard enteredBackground || pendingRoute != nil else { return }
+        guard coldLaunch || enteredBackground || pendingRoute != nil else { return }
+        if isShowingLibrary {
+            if enteredBackground || pendingRoute != nil {
+                // A warm URL can still arrive this turn and cancel default focus.
+                activationWork?.cancel()
+                let work = DispatchWorkItem { [weak self] in self?.resumeLibrary() }
+                activationWork = work
+                DispatchQueue.main.async(execute: work)
+            } else {
+                library?.finishPendingSearchFocus()
+            }
+        }
+        coldLaunch = false
+        enteredBackground = false
         PodcastBackgroundServices.shared.foreground()
         MusicVaultWiring.foreground()
-        enteredBackground = false
-        activationWork?.cancel()
-        guard isShowingLibrary else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.resumeLibrary()
-        }
-        activationWork = work
-        DispatchQueue.main.async(execute: work)
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
@@ -103,13 +114,14 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func resumeLibrary() {
         guard isShowingLibrary else { return }
         if let id = MusicIntentRoute.pendingPodcastEpisodeID { openPodcastEpisode(id); return }
-        if UserDefaults.standard.bool(forKey: "LunaMusic.browsingPodcasts") {
-            library?.showPodcasts(animated: false)
-            library?.podcasts.foregroundSearch()
+        if let route = pendingRoute {
+            pendingRoute = nil
+            apply(route)
+        } else if UserDefaults.standard.bool(forKey: "LunaMusic.browsingPodcasts") {
+            library?.select(.podcasts, animated: false) { [weak self] in self?.library?.podcasts.foregroundSearch() }
+        } else {
+            library?.foregroundSearch()
         }
-        let route = pendingRoute; pendingRoute = nil
-        if let route { apply(route) }
-        else if !browsingPodcasts { library?.foregroundSearch() }
         Task { await MusicLibraryController.shared.reload() }
     }
     private var browsingPodcasts: Bool {

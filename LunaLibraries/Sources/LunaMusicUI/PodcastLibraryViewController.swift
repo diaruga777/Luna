@@ -37,6 +37,7 @@ import LunaDesignSystem
         content.foregroundSearch(query: query)
     }
     func applySharedSearchQuery(_ query: String) {
+        guard isViewLoaded || !query.isEmpty else { return }
         loadViewIfNeeded()
         content.applySharedSearchQuery(query)
     }
@@ -108,20 +109,20 @@ import LunaDesignSystem
         youtube.restoreAvailability(); reload()
         Task { await youtube.refreshAvailability() }
     }
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        search.focusIfReady()
+    }
     private func configureSearch() {
         if mode == 3 || mode == 4 { search.install(on: navigationOwner ?? self) }
     }
     func foregroundSearch(query: String) {
         loadViewIfNeeded()
-        configureSearch()
         search.searchBar.text = query
+        if navigationController?.topViewController === navigationOwner { search.focusSearch() }
         updateSearchResults(for: search)
         NotificationCenter.default.post(name: .lunaMusicSearchQueryChanged, object: nil,
                                         userInfo: ["query": query, "source": "podcasts"])
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.view.window != nil else { return }
-            self.search.focusSearch()
-        }
     }
     func applySharedSearchQuery(_ query: String) {
         guard search.searchBar.text != query else { return }

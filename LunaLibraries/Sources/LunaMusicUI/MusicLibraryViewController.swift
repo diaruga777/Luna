@@ -8,7 +8,6 @@ import LunaMusicCore
 public final class MusicLibraryViewController: MusicScreenViewController, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate, UISearchResultsUpdating {
     private let searchController = LibrarySearchController(placeholder: "Your Library", identifier: "music.library.search", label: "Search songs, albums, artists, and playlists")
     private var search: UISearchBar { searchController.searchBar }
-    private var pendingSearchFocus = false
     private var focusToken = UUID()
     private var searchTask: Task<Void, Never>?
     private var searchToken = UUID()
@@ -46,33 +45,31 @@ public final class MusicLibraryViewController: MusicScreenViewController, UITabl
             }
         }
     }
-    public override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        if pendingSearchFocus { searchController.isActive = true; search.becomeFirstResponder(); pendingSearchFocus = false }
+    public override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        searchController.focusIfReady()
     }
-    func cancelPendingSearchFocus() { pendingSearchFocus = false; focusToken = UUID() }
+    func cancelPendingSearchFocus() {
+        focusToken = UUID()
+        searchController.cancelPendingFocus()
+    }
     public func foregroundSearch(query: String = "") {
-        let token = UUID(); focusToken = token
-        pendingSearchFocus = true
         loadViewIfNeeded()
-        if presentedViewController != nil { dismiss(animated: false) }
-        navigationController?.popToRootViewController(animated: false)
-        // UIKit can keep the integrated search controller active across a trip
-        // to SpringBoard while dropping its first responder. Restart its native
-        // presentation before asking for the keyboard again.
-        searchController.isActive = false
-        search.text = query
-        update()
-        NotificationCenter.default.post(name: .lunaMusicSearchQueryChanged, object: nil,
-                                        userInfo: ["query": query, "source": "music"])
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.focusToken == token, self.view.window != nil else { return }
-            self.searchController.isActive = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                guard let self, self.focusToken == token, self.view.window != nil else { return }
-                self.search.becomeFirstResponder()
-                self.pendingSearchFocus = false
-            }
+        let token = UUID()
+        focusToken = token
+        let focus = { [weak self] in
+            guard let self, focusToken == token else { return }
+            navigationController?.popToRootViewController(animated: false)
+            search.text = query
+            searchController.focusSearch()
+            update()
+            NotificationCenter.default.post(name: .lunaMusicSearchQueryChanged, object: nil,
+                                            userInfo: ["query": query, "source": "music"])
+        }
+        if let presentedViewController, presentedViewController !== searchController {
+            dismiss(animated: false, completion: focus)
+        } else {
+            focus()
         }
     }
     private func updateFilterMenu() {

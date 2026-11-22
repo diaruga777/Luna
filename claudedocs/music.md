@@ -150,7 +150,10 @@ backgrounded without active audio; retry/foreground refresh resumes the policy.
 ## Foreground behavior
 
 `MusicSceneDelegate` restores the last-used Music or Podcasts root at cold launch
-and focuses its search field with the keyboard visible. Returning from background
+and requests keyboard focus as soon as the library is attached to the window, during
+the launch transition. Automatic search presentation disables UIKit view animations.
+While the system keyboard slides in, the library absorbs touches on the list and player
+bar. Search and the keyboard stay interactive. Returning from background
 does the same on the selected surface. The former Podcasts tab preference migrates
 to this navigation state. Explicit search links return to the Library, and podcast episode/queue
 routes select Podcasts and open the requested episode or queue. Permission alerts and transient inactive states do not

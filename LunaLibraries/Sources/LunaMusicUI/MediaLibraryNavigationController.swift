@@ -98,6 +98,10 @@ extension Notification.Name {
         select(.podcasts, animated: animated)
     }
 
+    public func finishPendingSearchFocus() {
+        (topViewController?.navigationItem.searchController as? LibrarySearchController)?.focusIfReady()
+    }
+
     public func foregroundSearch(query: String = "") {
         if surface == .music { music.foregroundSearch(query: query) }
         else { route(to: .music) { self.music.foregroundSearch(query: query) } }
@@ -149,6 +153,8 @@ extension Notification.Name {
 /// Both libraries use the same native, always-visible navigation search.
 @MainActor final class LibrarySearchController: UISearchController, UISearchControllerDelegate {
     private var pendingSearchFocus = false
+    private weak var owner: UIViewController?
+    private let keyboardTouchShield = UIView()
     init(placeholder: String, identifier: String, label: String) {
         super.init(searchResultsController: nil)
         delegate = self
@@ -159,25 +165,58 @@ extension Notification.Name {
         searchBar.accessibilityLabel = label
         searchBar.autocapitalizationType = .none
         searchBar.autocorrectionType = .no
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardWillShow(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
+        for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification, UIApplication.willResignActiveNotification] {
+            center.addObserver(self, selector: #selector(removeKeyboardTouchShield), name: name, object: nil)
+        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func focusSearch() {
         pendingSearchFocus = true
-        isActive = true
-        searchBar.becomeFirstResponder()
+        focusIfReady()
     }
-    func didPresentSearchController(_ searchController: UISearchController) {
-        // The incoming navigation search is not ready to receive keyboard focus
-        // until UIKit has finished its presentation after the stack replacement.
-        if pendingSearchFocus {
+    func focusIfReady() {
+        guard pendingSearchFocus, let owner, owner.viewIfLoaded?.window != nil,
+              owner.navigationController?.topViewController === owner,
+              owner.presentedViewController == nil || owner.presentedViewController === self else { return }
+        UIView.performWithoutAnimation {
+            let alreadyPresented = isActive && !isBeingPresented
+            if !isActive { isActive = true }
             searchBar.becomeFirstResponder()
-            pendingSearchFocus = false
+            if alreadyPresented && searchBar.searchTextField.isFirstResponder { pendingSearchFocus = false }
         }
     }
-    func didDismissSearchController(_ searchController: UISearchController) {
+    func didPresentSearchController(_ searchController: UISearchController) {
+        // UIKit can replace the field's responder during navigation-search presentation.
+        guard pendingSearchFocus else { return }
+        UIView.performWithoutAnimation { searchBar.becomeFirstResponder() }
         pendingSearchFocus = false
     }
+    func cancelPendingFocus() {
+        pendingSearchFocus = false
+        removeKeyboardTouchShield()
+    }
+    func willDismissSearchController(_ searchController: UISearchController) {
+        cancelPendingFocus()
+    }
+    @objc private func keyboardWillShow(_ note: Notification) {
+        guard searchBar.searchTextField.isFirstResponder, let content = owner?.viewIfLoaded,
+              let window = content.window, let screen = window.windowScene?.screen,
+              let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double,
+              duration > 0, content.bounds.intersects(content.convert(frame, from: screen.coordinateSpace)) else { return }
+        // The keyboard lives outside our view. Absorb touches on the list and
+        // mini-player while they move, leaving the search field and keys usable.
+        keyboardTouchShield.frame = content.bounds
+        keyboardTouchShield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        content.addSubview(keyboardTouchShield)
+    }
+    @objc private func removeKeyboardTouchShield() {
+        keyboardTouchShield.removeFromSuperview()
+    }
     func install(on owner: UIViewController) {
+        self.owner = owner
         owner.navigationItem.searchController = self
         owner.navigationItem.preferredSearchBarPlacement = .stacked
         owner.navigationItem.hidesSearchBarWhenScrolling = false

@@ -569,18 +569,31 @@ final class MusicForegroundTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Playlists"].exists)
+        app.typeText("Cold")
+        XCTAssertEqual(search.value as? String, "Cold")
+    }
+
+    func testColdLaunchIntoPodcastsAcceptsTypingWithoutATap() {
+        app.terminate()
+        app.launchArguments = ["-LunaMusic.browsingPodcasts", "YES", "-LunaMac.Setup.music", "YES"]
+        app.launch()
+        let search = app.searchFields["podcasts.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("Podcast")
+        XCTAssertEqual(search.value as? String, "Podcast")
     }
 
     func testForegroundClearsSearchAndFocusesKeyboard() {
         let search = app.searchFields["music.library.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        search.tap()
-        search.typeText("NoSuchSongLuna")
+        app.typeText("NoSuchSongLuna")
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Playlists"].waitForExistence(timeout: 5))
-        XCTAssertNotEqual(search.value as? String, "NoSuchSongLuna")
+        app.typeText("Warm")
+        XCTAssertEqual(search.value as? String, "Warm")
     }
 
     func testQueueLinkOverridesSearchOnWarmAndColdLaunch() {

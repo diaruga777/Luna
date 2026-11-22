@@ -2517,6 +2517,36 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         XCTAssertEqual(navigation.music.navigationItem.searchController?.searchBar.text, "Example")
     }
 
+    func testKeyboardPresentationGuardsLibraryTapsUntilShownOrInterrupted() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let navigation = MediaLibraryNavigationController()
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previousWindow?.makeKeyAndVisible() }
+        navigation.view.layoutIfNeeded()
+        navigation.foregroundSearch()
+        let field = try XCTUnwrap(navigation.music.navigationItem.searchController?.searchBar.searchTextField)
+        XCTAssertTrue(field.isFirstResponder)
+        let content = try XCTUnwrap(navigation.music.view)
+        let point = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
+        let center = NotificationCenter.default
+        center.post(name: UIResponder.keyboardDidShowNotification, object: scene.screen)
+        let target = try XCTUnwrap(content.hitTest(point, with: nil))
+        let frame = content.convert(CGRect(x: 0, y: content.bounds.midY, width: content.bounds.width,
+                                           height: content.bounds.height / 2), to: scene.screen.coordinateSpace)
+        for end in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification, UIApplication.willResignActiveNotification] {
+            center.post(name: UIResponder.keyboardWillShowNotification, object: scene.screen, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: frame, UIResponder.keyboardAnimationDurationUserInfoKey: 0.3
+            ])
+            XCTAssertFalse(content.hitTest(point, with: nil) === target)
+            XCTAssertTrue(field.isFirstResponder)
+            center.post(name: end, object: scene.screen)
+            XCTAssertTrue(content.hitTest(point, with: nil) === target)
+        }
+    }
+
     func testPodcastRootSearchClearsBackToSelectionRows() throws {
         let root = PodcastLibraryViewController()
         root.loadViewIfNeeded()

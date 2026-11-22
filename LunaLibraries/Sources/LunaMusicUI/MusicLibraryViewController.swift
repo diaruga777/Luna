@@ -5,36 +5,28 @@ import MusicKit
 import LunaMusicCore
 
 @MainActor
-public final class MusicLibraryViewController: MusicScreenViewController, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate, UISearchResultsUpdating {
-    private let searchController = LibrarySearchController(placeholder: "Your Library", identifier: "music.library.search", label: "Search songs, albums, artists, and playlists")
-    private var search: UISearchBar { searchController.searchBar }
+public final class MusicLibraryViewController: MusicScreenViewController, UITableViewDataSource, UITableViewDelegate {
+    let rootSearch = LibraryRootSearch(placeholder: "Your Library", identifier: "music.library.search",
+                                       label: "Search songs, albums, artists, and playlists", optionsLabel: "Music Options")
     private var focusToken = UUID()
     private var searchTask: Task<Void, Never>?
     private var searchToken = UUID()
     private let library = MusicLibraryController.shared
     private var results: [MusicResult] = []
     private var showingSearchResults = false
-    private var query: String { search.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+    private var query: String { rootSearch.field.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
     private var downloadedOnly = false
     private var categories: [(String, String)] { [("Playlists", "music.note.list"), ("Artists", "mic.fill"), ("Albums", "square.stack"), ("Songs", "music.note")] }
     public override func viewDidLoad() {
         super.viewDidLoad()
         title = "Library"
         navigationController?.navigationBar.prefersLargeTitles = true
-        searchController.searchResultsUpdater = self
-        searchController.install(on: self)
-        search.delegate = self
+        rootSearch.install(on: self)
+        rootSearch.onQueryChange = { [weak self] in self?.searchQueryChanged($0) }
         table.dataSource = self; table.delegate = self
         table.register(UITableViewCell.self, forCellReuseIdentifier: "row")
         observe(.lunaMusicLibraryChanged) { [weak self] in self?.update() }
-        navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak self] _ in Task { await self?.library.reload() } })
-        navigationItem.rightBarButtonItem?.accessibilityLabel = "Refresh Library"
-        let settings = UIBarButtonItem(image: UIImage(systemName: "gearshape"), primaryAction: UIAction { [weak self] _ in
-            self?.navigationController?.pushViewController(MusicSettingsViewController(), animated: true)
-        })
-        settings.accessibilityLabel = "Settings"
-        navigationItem.rightBarButtonItems = [settings, navigationItem.rightBarButtonItem!]
-        updateFilterMenu()
+        updateOptionsMenu()
         update()
         Task {
             await library.authorizeAndLoad()
@@ -47,11 +39,15 @@ public final class MusicLibraryViewController: MusicScreenViewController, UITabl
     }
     public override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        searchController.focusIfReady()
+        rootSearch.focusIfReady()
+    }
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if navigationController?.topViewController === self { rootSearch.field.resignFirstResponder() }
     }
     func cancelPendingSearchFocus() {
         focusToken = UUID()
-        searchController.cancelPendingFocus()
+        rootSearch.cancelPendingFocus()
     }
     public func foregroundSearch(query: String = "") {
         loadViewIfNeeded()
@@ -60,48 +56,51 @@ public final class MusicLibraryViewController: MusicScreenViewController, UITabl
         let focus = { [weak self] in
             guard let self, focusToken == token else { return }
             navigationController?.popToRootViewController(animated: false)
-            search.text = query
-            searchController.focusSearch()
-            update()
-            NotificationCenter.default.post(name: .lunaMusicSearchQueryChanged, object: nil,
-                                            userInfo: ["query": query, "source": "music"])
+            rootSearch.field.text = query
+            rootSearch.focusSearch()
+            searchQueryChanged(query)
         }
-        if let presentedViewController, presentedViewController !== searchController {
+        if presentedViewController != nil {
             dismiss(animated: false, completion: focus)
         } else {
             focus()
         }
     }
-    private func updateFilterMenu() {
-        let filter = UIBarButtonItem(image: UIImage(systemName: downloadedOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"), menu: MusicListFilter.menu(downloadedOnly: downloadedOnly) { [weak self] in
+    private func updateOptionsMenu() {
+        let filter = MusicListFilter.menu(downloadedOnly: downloadedOnly) { [weak self] in
             guard let self else { return }
-            self.downloadedOnly.toggle()
-            self.updateFilterMenu()
-            self.update()
-        })
-        filter.accessibilityLabel = "Music Filters"
-        navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []).filter { $0.accessibilityLabel != "Music Filters" } + [filter]
+            downloadedOnly.toggle()
+            updateOptionsMenu()
+            update()
+        }
+        rootSearch.menu = UIMenu(children: [
+            filter,
+            UIAction(title: "Refresh Library", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+                Task { await self?.library.reload() }
+            },
+            UIAction(title: "Settings", image: UIImage(systemName: "gearshape")) { [weak self] _ in
+                self?.navigationController?.pushViewController(MusicSettingsViewController(), animated: true)
+            }
+        ])
     }
     public func showQueue() {
         cancelPendingSearchFocus()
         loadViewIfNeeded()
         if presentedViewController != nil { dismiss(animated: false) }
-        searchController.isActive = false
+        rootSearch.field.resignFirstResponder()
         navigationController?.popToRootViewController(animated: false)
         presentPlayer(queue: true)
     }
-    public func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+    private func searchQueryChanged(_ query: String) {
         update()
         NotificationCenter.default.post(name: .lunaMusicSearchQueryChanged, object: nil,
-                                        userInfo: ["query": searchText, "source": "music"])
+                                        userInfo: ["query": query, "source": "music"])
     }
     func applySharedSearchQuery(_ query: String) {
-        guard search.text != query else { return }
-        search.text = query
+        guard rootSearch.field.text != query else { return }
+        rootSearch.field.text = query
         update()
     }
-    public func updateSearchResults(for searchController: UISearchController) { update() }
-    public func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
     private func update() {
         searchTask?.cancel()
         let token = UUID(); searchToken = token
@@ -180,11 +179,11 @@ public final class MusicLibraryViewController: MusicScreenViewController, UITabl
         case 3: items = library.songs.map(MusicResult.song)
         default: return
         }
-        view.endEditing(true)
+        rootSearch.field.resignFirstResponder()
         navigationController?.pushViewController(MusicCollectionViewController(title: categories[indexPath.row].0, results: items, downloadedOnly: downloadedOnly), animated: true)
     }
     private func open(_ result: MusicResult) {
-        view.endEditing(true)
+        rootSearch.field.resignFirstResponder()
         result.open(from: self, downloadedOnly: downloadedOnly)
     }
 }

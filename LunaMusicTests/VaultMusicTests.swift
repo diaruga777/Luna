@@ -2386,14 +2386,11 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
     func testLibraryRowsStayConsistentWhileSearchIsPending() async throws {
         let controller = MusicLibraryViewController()
         controller.loadViewIfNeeded()
-        let search = try XCTUnwrap(controller.navigationItem.searchController)
-        search.searchBar.text = "No Such Song"
-        controller.updateSearchResults(for: search)
+        controller.applySharedSearchQuery("No Such Song")
         // UIKit may request an existing category cell during the debounce.
         let cell = controller.tableView(controller.table, cellForRowAt: IndexPath(row: 0, section: 0))
         XCTAssertEqual((cell.contentConfiguration as? UIListContentConfiguration)?.text, "Playlists")
-        search.searchBar.text = ""
-        controller.updateSearchResults(for: search)
+        controller.applySharedSearchQuery("")
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(controller.tableView(controller.table, numberOfRowsInSection: 0), 4)
     }
@@ -2514,10 +2511,10 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         XCTAssertEqual(MediaPlaybackCoordinator.shared.active, active)
         navigation.foregroundSearch(query: "Example")
         XCTAssertTrue(navigation.topViewController === navigation.music)
-        XCTAssertEqual(navigation.music.navigationItem.searchController?.searchBar.text, "Example")
+        XCTAssertEqual(navigation.music.rootSearch.field.text, "Example")
     }
 
-    func testKeyboardPresentationGuardsLibraryTapsUntilShownOrInterrupted() throws {
+    func testRootListRemainsTappableDuringKeyboardPresentation() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previousWindow = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)
@@ -2525,25 +2522,27 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         window.rootViewController = navigation
         window.makeKeyAndVisible()
         defer { window.isHidden = true; previousWindow?.makeKeyAndVisible() }
-        navigation.view.layoutIfNeeded()
-        navigation.foregroundSearch()
-        let field = try XCTUnwrap(navigation.music.navigationItem.searchController?.searchBar.searchTextField)
-        XCTAssertTrue(field.isFirstResponder)
-        let content = try XCTUnwrap(navigation.music.view)
-        let point = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
-        let center = NotificationCenter.default
-        center.post(name: UIResponder.keyboardDidShowNotification, object: scene.screen)
-        let target = try XCTUnwrap(content.hitTest(point, with: nil))
-        let frame = content.convert(CGRect(x: 0, y: content.bounds.midY, width: content.bounds.width,
-                                           height: content.bounds.height / 2), to: scene.screen.coordinateSpace)
-        for end in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification, UIApplication.willResignActiveNotification] {
-            center.post(name: UIResponder.keyboardWillShowNotification, object: scene.screen, userInfo: [
-                UIResponder.keyboardFrameEndUserInfoKey: frame, UIResponder.keyboardAnimationDurationUserInfoKey: 0.3
+
+        for surface: MediaPlaybackCoordinator.Surface in [.music, .podcasts] {
+            navigation.select(surface, animated: false)
+            navigation.view.layoutIfNeeded()
+            if surface == .music { navigation.foregroundSearch() }
+            else { navigation.podcasts.foregroundSearch() }
+            let root = try XCTUnwrap(navigation.topViewController)
+            let search = try XCTUnwrap(root.navigationItem.titleView as? LibraryRootSearch)
+            XCTAssertTrue(search.field.isFirstResponder)
+
+            let content = try XCTUnwrap(root.view)
+            let point = CGPoint(x: content.bounds.midX, y: content.safeAreaInsets.top + 30)
+            let target = try XCTUnwrap(content.hitTest(point, with: nil))
+            let frame = content.convert(CGRect(x: 0, y: content.bounds.midY, width: content.bounds.width,
+                                              height: content.bounds.height / 2), to: scene.screen.coordinateSpace)
+            NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: scene.screen, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: frame,
+                UIResponder.keyboardAnimationDurationUserInfoKey: 0.3
             ])
-            XCTAssertFalse(content.hitTest(point, with: nil) === target)
-            XCTAssertTrue(field.isFirstResponder)
-            center.post(name: end, object: scene.screen)
             XCTAssertTrue(content.hitTest(point, with: nil) === target)
+            search.field.resignFirstResponder()
         }
     }
 
@@ -2551,22 +2550,18 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         let root = PodcastLibraryViewController()
         root.loadViewIfNeeded()
         let browser = try XCTUnwrap(root.children.first as? PodcastBrowserViewController)
-        let search = try XCTUnwrap(root.navigationItem.searchController)
-        XCTAssertNil(root.navigationItem.titleView)
+        XCTAssertTrue(root.navigationItem.titleView === root.rootSearch)
         func titles() -> [String] {
             browser.sections.flatMap(\.rows).compactMap { if case .action(let title, _, _) = $0 { return title }; return nil }
         }
         XCTAssertEqual(Array(titles().prefix(7)), ["Home", "New", "Luna Reader", "Shows", "Latest Episodes", "Downloaded", "Played"])
-        search.searchBar.text = "A podcast"
-        browser.updateSearchResults(for: search)
+        root.applySharedSearchQuery("A podcast")
         XCTAssertTrue(browser.isSearching)
         XCTAssertTrue(titles().isEmpty)
-        search.searchBar.text = ""
-        browser.updateSearchResults(for: search)
+        root.applySharedSearchQuery("")
         XCTAssertFalse(browser.isSearching)
         XCTAssertFalse(titles().contains("Saved"))
         XCTAssertTrue(titles().contains("Downloaded"))
-        XCTAssertEqual(root.navigationItem.preferredSearchBarPlacement, .stacked)
     }
 
     func testBrowsingOtherSurfaceCanOpenItsPausedPlayer() async throws {

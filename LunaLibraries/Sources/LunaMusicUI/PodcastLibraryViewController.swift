@@ -6,6 +6,8 @@ import LunaDesignSystem
 
 @MainActor public final class PodcastLibraryViewController: UIViewController {
     private let content = PodcastBrowserViewController()
+    let rootSearch = LibraryRootSearch(placeholder: "All Podcasts", identifier: "podcasts.search",
+                                       label: "Search podcasts", optionsLabel: "Podcast Options")
     private var foregroundObserver: NSObjectProtocol?
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated); content.reload()
@@ -18,18 +20,26 @@ import LunaDesignSystem
             Task { @MainActor in self?.content.reload() }
         }
         navigationController?.navigationBar.prefersLargeTitles = true
+        rootSearch.install(on: self)
+        content.rootSearch = rootSearch
         content.mode = 4
         addChild(content); view.addSubview(content.view); content.view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([content.view.leadingAnchor.constraint(equalTo: view.leadingAnchor), content.view.trailingAnchor.constraint(equalTo: view.trailingAnchor), content.view.topAnchor.constraint(equalTo: view.topAnchor), content.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         content.didMove(toParent: self)
-        content.navigationOwner = self
-        navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
+        rootSearch.menu = UIMenu(children: [
             UIAction(title: "Follow a Show by URL", image: UIImage(systemName: "link")) { [weak self] _ in self?.addURL() },
             UIAction(title: "New Station", image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in self?.newStation() },
             UIAction(title: "Settings", image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.navigationController?.pushViewController(PodcastSettingsViewController(), animated: true) }
-        ]))
-        navigationItem.rightBarButtonItem?.accessibilityLabel = "Podcast Options"
+        ])
         Task { await PodcastLibraryController.shared.refresh() }
+    }
+    public override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        rootSearch.focusIfReady()
+    }
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if navigationController?.topViewController === self { rootSearch.field.resignFirstResponder() }
     }
     public func showQueue() { loadViewIfNeeded(); content.presentPodcastPlayer(queue: true) }
     public func foregroundSearch(query: String = "") {
@@ -79,6 +89,10 @@ import LunaDesignSystem
     var mode = 0 { didSet { cancelDirectoryOpening(); cancelPrefetching(); configureSearch(); reload(); if mode == 1 { Task { await discover() } } } }
     var youtube = YouTubePodcastController.shared
     private var youtubeAvailability: AnyCancellable?
+    weak var rootSearch: LibraryRootSearch?
+    private static let scopeTitles = ["Shows", "Episodes", "Your Library"]
+    private lazy var scopes = UISegmentedControl(items: Self.scopeTitles)
+    private var scopedTableTop: NSLayoutConstraint?
     private let search = LibrarySearchController(placeholder: "All Podcasts", identifier: "podcasts.search", label: "Search podcasts")
     private var searchTask: Task<Void, Never>?
     private var results: [PodcastDirectoryResult] = []
@@ -92,8 +106,12 @@ import LunaDesignSystem
     var directory = PodcastDirectory()
     override func viewDidLoad() {
         super.viewDidLoad(); search.searchResultsUpdater = self
-        search.searchBar.placeholder = "All Podcasts"; search.searchBar.scopeButtonTitles = ["Shows", "Episodes", "Your Library"]
+        search.searchBar.scopeButtonTitles = Self.scopeTitles
         search.searchBar.delegate = self; search.searchBar.accessibilityIdentifier = "podcasts.search"
+        if let rootSearch {
+            rootSearch.onQueryChange = { [weak self] in self?.rootQueryChanged($0) }
+            installScopes()
+        }
         if mode == 0 {
             youtubeAvailability = youtube.$available.removeDuplicates().sink { [weak self] available in
                 guard let self else { return }
@@ -114,23 +132,46 @@ import LunaDesignSystem
         search.focusIfReady()
     }
     private func configureSearch() {
-        if mode == 3 || mode == 4 { search.install(on: navigationOwner ?? self) }
+        if mode == 3 { search.install(on: navigationOwner ?? self) }
     }
-    func foregroundSearch(query: String) {
-        loadViewIfNeeded()
-        search.searchBar.text = query
-        if navigationController?.topViewController === navigationOwner { search.focusSearch() }
-        updateSearchResults(for: search)
+    private func installScopes() {
+        scopes.selectedSegmentIndex = 0
+        scopes.accessibilityIdentifier = "podcasts.search.scope"
+        scopes.translatesAutoresizingMaskIntoConstraints = false
+        scopes.addAction(UIAction { [weak self] _ in self?.updateSearch() }, for: .valueChanged)
+        view.addSubview(scopes)
+        scopedTableTop = table.topAnchor.constraint(equalTo: scopes.bottomAnchor, constant: 8)
+        NSLayoutConstraint.activate([
+            scopes.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scopes.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            scopes.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor)
+        ])
+    }
+    private func rootQueryChanged(_ query: String) {
+        updateSearch()
         NotificationCenter.default.post(name: .lunaMusicSearchQueryChanged, object: nil,
                                         userInfo: ["query": query, "source": "podcasts"])
     }
+    func foregroundSearch(query: String) {
+        loadViewIfNeeded()
+        guard let rootSearch else { return }
+        rootSearch.field.text = query
+        rootSearch.focusSearch()
+        rootQueryChanged(query)
+    }
     func applySharedSearchQuery(_ query: String) {
-        guard search.searchBar.text != query else { return }
-        search.searchBar.text = query
-        updateSearchResults(for: search)
+        guard let rootSearch, rootSearch.field.text != query else { return }
+        rootSearch.field.text = query
+        updateSearch()
+    }
+    private var query: String {
+        (rootSearch?.field.text ?? search.searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private var selectedScope: Int {
+        rootSearch == nil ? search.searchBar.selectedScopeButtonIndex : scopes.selectedSegmentIndex
     }
     private var showingSearch: Bool {
-        mode == 3 || (mode == 4 && !(search.searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        mode == 3 || (mode == 4 && !query.isEmpty)
     }
     private func openPage(_ mode: Int, title: String) {
         view.endEditing(true)
@@ -154,7 +195,7 @@ import LunaDesignSystem
     override func refreshContent() async {
         async let availability: Void = youtube.refreshAvailability()
         if mode == 1 { charts = []; await discover(force: true) }
-        else if showingSearch { updateSearchResults(for: search); await searchTask?.value }
+        else if showingSearch { updateSearch(); await searchTask?.value }
         else { await super.refreshContent() }
         await availability
     }
@@ -162,6 +203,12 @@ import LunaDesignSystem
         let state = podcasts.state
         let followed = state.shows.values.filter(\.followed).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         let latest = PodcastPolicies.ordered(state.episodes.values.filter { state.shows[$0.showID]?.followed == true && state.progress[$0.id]?.listened != true }, newestFirst: true)
+        if let scopedTableTop {
+            let showScopes = !query.isEmpty
+            scopes.isHidden = !showScopes
+            tableTop.isActive = !showScopes
+            scopedTableTop.isActive = showScopes
+        }
         table.tableFooterView = nil; table.tableHeaderView = nil
         switch showingSearch ? 3 : mode {
         case 0:
@@ -193,13 +240,12 @@ import LunaDesignSystem
                 .init(title: "Favorite Categories", rows: PodcastDirectory.categories.filter { state.settings.favoriteCategories.contains($0.id) }.map { category in .action(category.name, "star") { [weak self] in self?.navigationController?.pushViewController(PodcastCategoryViewController(category: category), animated: true) } })]
             sections.removeAll { $0.rows.isEmpty }
         default:
-            let query = search.searchBar.text ?? ""
-            if search.searchBar.selectedScopeButtonIndex == 2 {
+            if selectedScope == 2 {
                 sections = [.init(title: "Your Library", rows: state.shows.values.filter { $0.title.localizedStandardContains(query) }.map(Row.show) + PodcastPolicies.ordered(state.episodes.values.filter { $0.title.localizedStandardContains(query) || PodcastUI.text($0.summary).localizedStandardContains(query) }, newestFirst: true).map(Row.episode))]
-            } else { sections = [.init(title: search.searchBar.selectedScopeButtonIndex == 1 ? "Episodes" : "Shows", rows: results.map(Row.directory))] }
+            } else { sections = [.init(title: selectedScope == 1 ? "Episodes" : "Shows", rows: results.map(Row.directory))] }
             if query.isEmpty { empty("Search Podcasts", detail: "Try a show name, topic, or creator.") }
             else if isSearching { loading("Searching Podcasts") }
-            else if sections.allSatisfy({ $0.rows.isEmpty }) { empty(message == nil ? "No Results" : "Search Unavailable", detail: message ?? "Try another title or topic.", retry: message == nil ? nil : { [weak self] in guard let self else { return }; self.updateSearchResults(for: self.search) }) }
+            else if sections.allSatisfy({ $0.rows.isEmpty }) { empty(message == nil ? "No Results" : "Search Unavailable", detail: message ?? "Try another title or topic.", retry: message == nil ? nil : { [weak self] in guard let self else { return }; self.updateSearch() }) }
         }
         super.reload()
     }
@@ -219,14 +265,15 @@ import LunaDesignSystem
         }
         return cell
     }
-    func updateSearchResults(for searchController: UISearchController) {
+    func updateSearchResults(for searchController: UISearchController) { updateSearch() }
+    private func updateSearch() {
         cancelDirectoryOpening(); cancelPrefetching()
         searchTask?.cancel(); let token = UUID(); searchToken = token
-        let query = (searchController.searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        isSearching = !query.isEmpty && searchController.searchBar.selectedScopeButtonIndex != 2
+        let query = self.query
+        isSearching = !query.isEmpty && selectedScope != 2
         results = []; message = nil; reload()
         guard isSearching else { return }
-        let episodes = searchController.searchBar.selectedScopeButtonIndex == 1
+        let episodes = selectedScope == 1
         searchTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(300)); guard let self else { return }

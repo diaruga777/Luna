@@ -151,13 +151,15 @@ backgrounded without active audio; retry/foreground refresh resumes the policy.
 
 `MusicSceneDelegate` restores the last-used Music or Podcasts root at cold launch
 and requests keyboard focus as soon as the library is attached to the window, during
-the launch transition. Automatic search presentation disables UIKit view animations.
-While the system keyboard slides in, the library absorbs touches on the list and player
-bar. Search and the keyboard stay interactive. Returning from background
-does the same on the selected surface. The former Podcasts tab preference migrates
-to this navigation state. Explicit search links return to the Library, and podcast episode/queue
-routes select Podcasts and open the requested episode or queue. Permission alerts and transient inactive states do not
-reset navigation. An incoming `lunamusic://queue` URL takes precedence and opens
+the launch transition. The search field and list stay in place as focus changes.
+The trailing button opens library options when search is unfocused and clears and
+closes search when focused. The list and player controls accept touches as the
+keyboard appears, and the mini player stays above the keyboard. Returning from
+background focuses search on the selected surface. The former Podcasts tab
+preference migrates to this navigation state. Explicit search links return to the
+Library, and podcast episode/queue routes select Podcasts and open the requested
+episode or queue. Permission alerts and transient inactive states do not reset
+navigation. An incoming `lunamusic://queue` URL takes precedence and opens
 the queue without the keyboard; `lunamusic://search?q=…` supplies a query. App
 Intent routes are retained until a cold-start scene has installed observers.
 
@@ -300,7 +302,7 @@ Podcasts opens from the right-hand player pill. Music and Podcasts retain
 independent queues. Its root mirrors Music's selection table: Home
 (continue/latest/recent), New (public directory charts and categories), Shows,
 Latest Episodes, Downloaded and Played, followed by custom stations and
-favorite categories. Both roots share the native stacked navigation search UI.
+favorite categories. Both roots share the same fixed navigation search row.
 Podcast search is always available at the root, with Shows, Episodes and Your
 Library scopes; clearing the query restores the selection rows. The former top
 section selector and separate Search destination are removed.
@@ -945,10 +947,10 @@ also passed. Screenshots of the player, rows and episode details were inspected.
 
 ### Player-bar library switching (2026-10-18)
 
-`MediaLibraryNavigationController` retains a stack per library. Switching from an
-active search waits for UIKit's dismissal before replacing the stack, then restores
-the outgoing query. A focused outgoing search transfers first responder to the
-destination's search without clearing either query. Returning to a saved detail
+`MediaLibraryNavigationController` retains a stack per library. The root search
+query survives a switch, and a focused outgoing search transfers first responder
+to the destination's visible search field. A presented detail search is dismissed
+before the navigation stack changes. Returning to a saved detail
 screen without search does not force navigation back to its library root.
 Foreground music focus uses a cancellation token so leaving
 Music cancels pending focus without suppressing the normal foreground retry.

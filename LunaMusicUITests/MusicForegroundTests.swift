@@ -16,6 +16,11 @@ final class MusicForegroundTests: XCTestCase {
         }
     }
 
+    private func dismissRootSearch() {
+        let close = app.buttons["Close Search"]
+        if close.exists { close.tap() }
+    }
+
     private func episodeRow(_ title: String) -> XCUIElement {
         app.cells.containing(.any, identifier: title).firstMatch
     }
@@ -79,8 +84,7 @@ final class MusicForegroundTests: XCTestCase {
     }
 
     func testPodcastsNavigationAndPlaybackSettings() {
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
         let podcasts = app.buttons["media.library.podcasts"]
         XCTAssertTrue(podcasts.waitForExistence(timeout: 5)); podcasts.tap()
         XCTAssertFalse(app.tabBars.firstMatch.exists)
@@ -90,7 +94,7 @@ final class MusicForegroundTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Saved"].exists)
         XCTAssertTrue(app.staticTexts["Downloaded"].exists)
         XCTAssertTrue(app.searchFields["podcasts.search"].waitForExistence(timeout: 5))
-        let more = app.navigationBars.buttons["Podcast Options"]
+        let more = app.buttons["Podcast Options"]
         XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.staticTexts["Skip Back"].waitForExistence(timeout: 5))
@@ -104,10 +108,9 @@ final class MusicForegroundTests: XCTestCase {
         guard let base = ProcessInfo.processInfo.environment["LUNA_PODCAST_FIXTURE_URL"] else { throw XCTSkip("Run with the local podcast fixture server.") }
         let url = base + "?notification-bell=" + UUID().uuidString
         func openFeed() {
-            if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-            else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+            dismissRootSearch()
             app.buttons["media.library.podcasts"].tap()
-            app.navigationBars.buttons["Podcast Options"].tap()
+            app.buttons["Podcast Options"].tap()
             app.buttons["Follow a Show by URL"].tap()
             let field = app.alerts.textFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 3)); field.tap(); field.typeText(url)
@@ -148,10 +151,9 @@ final class MusicForegroundTests: XCTestCase {
         let queuedTitle = "Queued " + fixtureID.prefix(8)
         let feed = server.appendingPathComponent("notification-feed.xml").absoluteString + "?" + fixtureID
         let publish = try XCTUnwrap(URL(string: server.appendingPathComponent("publish-notification-fixture").absoluteString + "?" + fixtureID))
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
         app.buttons["media.library.podcasts"].tap()
-        app.navigationBars.buttons["Podcast Options"].tap()
+        app.buttons["Podcast Options"].tap()
         app.buttons["Follow a Show by URL"].tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3)); field.tap(); field.typeText(feed)
@@ -219,10 +221,9 @@ final class MusicForegroundTests: XCTestCase {
 
     func testPodcastFeedShowsProgressWhileLoading() throws {
         guard let base = ProcessInfo.processInfo.environment["LUNA_PODCAST_FIXTURE_URL"] else { throw XCTSkip("Run with the local podcast fixture server.") }
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
         app.buttons["media.library.podcasts"].tap()
-        app.navigationBars.buttons["Podcast Options"].tap()
+        app.buttons["Podcast Options"].tap()
         app.buttons["Follow a Show by URL"].tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3)); field.tap()
@@ -242,10 +243,9 @@ final class MusicForegroundTests: XCTestCase {
               let feed = URL(string: base)?.deletingLastPathComponent().appendingPathComponent("large-feed.xml") else {
             throw XCTSkip("Run with the local podcast fixture server.")
         }
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
         app.buttons["media.library.podcasts"].tap()
-        app.navigationBars.buttons["Podcast Options"].tap()
+        app.buttons["Podcast Options"].tap()
         app.buttons["Follow a Show by URL"].tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3)); field.tap()
@@ -279,10 +279,9 @@ final class MusicForegroundTests: XCTestCase {
 
     func testPodcastFeedFollowAutoDownloadAndEpisodeActions() throws {
         guard let feedURL = ProcessInfo.processInfo.environment["LUNA_PODCAST_FIXTURE_URL"] else { throw XCTSkip("Run with the local podcast fixture server.") }
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
         app.buttons["media.library.podcasts"].tap()
-        app.navigationBars.buttons["Podcast Options"].tap()
+        app.buttons["Podcast Options"].tap()
         app.buttons["Follow a Show by URL"].tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3)); field.tap(); field.typeText(feedURL + "?episode-actions=" + UUID().uuidString)
@@ -360,10 +359,9 @@ final class MusicForegroundTests: XCTestCase {
 
     func testDownloadedPodcastResumesAfterColdRelaunch() throws {
         guard let feedURL = ProcessInfo.processInfo.environment["LUNA_PODCAST_FIXTURE_URL"] else { throw XCTSkip("Run with the local podcast fixture server.") }
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
         app.buttons["media.library.podcasts"].tap()
-        app.navigationBars.buttons["Podcast Options"].tap()
+        app.buttons["Podcast Options"].tap()
         app.buttons["Follow a Show by URL"].tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
@@ -400,19 +398,71 @@ final class MusicForegroundTests: XCTestCase {
         screenshot.name = "Downloaded podcast resumed after cold launch"; screenshot.lifetime = .keepAlways; add(screenshot)
     }
 
+    func testRootSearchAndFirstRowStayInPlaceWhenFocusChanges() {
+        for (fieldID, firstRow, optionsLabel) in [
+            ("music.library.search", "Playlists", "Music Options"),
+            ("podcasts.search", "Home", "Podcast Options")
+        ] {
+            let search = app.searchFields[fieldID]
+            let row = app.staticTexts[firstRow]
+            let close = app.buttons["Close Search"]
+            let options = app.buttons[optionsLabel]
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(row.isHittable)
+            let searchFrame = search.frame
+            let rowFrame = row.frame
+            let buttonFrame = close.frame
+            XCTAssertLessThan(searchFrame.maxX, buttonFrame.minX)
+
+            close.tap()
+            XCTAssertTrue(options.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(search.frame, searchFrame)
+            XCTAssertEqual(row.frame, rowFrame)
+            XCTAssertEqual(options.frame, buttonFrame)
+
+            search.tap()
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertEqual(search.frame, searchFrame)
+            XCTAssertEqual(row.frame, rowFrame)
+            XCTAssertEqual(close.frame, buttonFrame)
+
+            if fieldID == "music.library.search" {
+                app.buttons["media.library.podcasts"].tap()
+            } else {
+                app.typeText("Example")
+                let scope = app.segmentedControls["podcasts.search.scope"]
+                XCTAssertTrue(scope.exists)
+                let scopeFrame = scope.frame
+                app.keyboards.buttons["Search"].tap()
+                XCTAssertTrue(options.waitForExistence(timeout: 5))
+                XCTAssertEqual(search.value as? String, "Example")
+                XCTAssertEqual(scope.frame, scopeFrame)
+                search.tap()
+                XCTAssertTrue(close.waitForExistence(timeout: 5))
+                close.tap()
+                XCTAssertTrue(row.waitForExistence(timeout: 5))
+                XCTAssertFalse(app.segmentedControls["podcasts.search.scope"].exists)
+            }
+        }
+    }
+
     func testRootOptionsAndDownloadedFilters() {
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
         XCTAssertTrue(app.buttons["media.library.podcasts"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Downloaded"].exists)
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        app.navigationBars.buttons["Music Filters"].tap()
+        app.buttons["Music Options"].tap()
         app.buttons["Downloaded"].tap()
         for category in ["Playlists", "Artists", "Albums", "Songs"] {
             app.staticTexts[category].tap()
-            XCTAssertTrue(app.staticTexts["No Downloaded Music"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars[category].waitForExistence(timeout: 5))
             app.navigationBars.buttons["Music Filters and Sort"].tap()
-            app.buttons["Downloaded"].tap()
+            let downloaded = app.buttons["Downloaded"]
+            XCTAssertTrue(downloaded.isSelected, "\(category) should inherit the library filter")
+            downloaded.tap()
             XCTAssertFalse(app.staticTexts["No Downloaded Music"].exists)
             app.navigationBars.buttons["Library"].tap()
         }
@@ -423,9 +473,7 @@ final class MusicForegroundTests: XCTestCase {
     }
 
     func testPodcastBrowsingSurvivesForegroundAndSearchLinkReturnsToMusic() {
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
-        app.buttons["media.library.podcasts"].tap()
+        relaunchIntoPodcasts()
         let sections = app.segmentedControls["podcasts.sections"]
         XCTAssertFalse(sections.exists)
         XCTAssertTrue(app.staticTexts["Latest Episodes"].waitForExistence(timeout: 5))
@@ -434,7 +482,7 @@ final class MusicForegroundTests: XCTestCase {
         app.activate()
         XCTAssertTrue(app.staticTexts["Latest Episodes"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Saved"].exists)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.open(URL(string: "lunamusic://search")!)
         XCTAssertTrue(app.searchFields["music.library.search"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
@@ -531,8 +579,8 @@ final class MusicForegroundTests: XCTestCase {
     }
 
     func testVaultCacheSettingsAndPlaylistSourceChoice() {
-        if app.navigationBars.buttons["Close"].exists { app.navigationBars.buttons["Close"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        dismissRootSearch()
+        app.buttons["Music Options"].tap()
         let settings = app.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
         XCTAssertTrue(app.staticTexts["Luna Mac"].waitForExistence(timeout: 5))
@@ -573,10 +621,14 @@ final class MusicForegroundTests: XCTestCase {
         XCTAssertEqual(search.value as? String, "Cold")
     }
 
-    func testColdLaunchIntoPodcastsAcceptsTypingWithoutATap() {
+    private func relaunchIntoPodcasts() {
         app.terminate()
         app.launchArguments = ["-LunaMusic.browsingPodcasts", "YES", "-LunaMac.Setup.music", "YES"]
         app.launch()
+    }
+
+    func testColdLaunchIntoPodcastsAcceptsTypingWithoutATap() {
+        relaunchIntoPodcasts()
         let search = app.searchFields["podcasts.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))

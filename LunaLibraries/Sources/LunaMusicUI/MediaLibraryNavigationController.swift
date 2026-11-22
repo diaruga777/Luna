@@ -32,32 +32,61 @@ extension Notification.Name {
 
     public func select(_ destination: MediaPlaybackCoordinator.Surface, animated: Bool = true, completion: (() -> Void)? = nil) {
         guard surface != destination else { completion?(); return }
+        let rootSearch = visibleRootSearch
         music.cancelPendingSearchFocus()
+        podcasts.rootSearch.cancelPendingFocus()
         let search = topViewController?.navigationItem.searchController
-        let keepsSearchFocus = search?.searchBar.searchTextField.isFirstResponder == true
-        let sharedQuery = search?.searchBar.text ?? ""
+        let keepsSearchFocus = rootSearch?.field.isFirstResponder ?? (search?.searchBar.searchTextField.isFirstResponder == true)
+        let sharedQuery = rootSearch?.field.text ?? search?.searchBar.text
+        let destinationStack = destination == .music ? musicStack : podcastStack
+        // Keep the keyboard attached to this window while UIKit swaps the two
+        // navigation items and temporarily removes the outgoing text field.
+        let handoffField: UITextField?
+        if keepsSearchFocus, let rootSearch, destinationStack.count <= 1 {
+            let field = UITextField(frame: .zero)
+            field.isAccessibilityElement = false
+            field.autocapitalizationType = rootSearch.field.autocapitalizationType
+            field.autocorrectionType = rootSearch.field.autocorrectionType
+            field.returnKeyType = rootSearch.field.returnKeyType
+            view.addSubview(field)
+            field.becomeFirstResponder()
+            handoffField = field
+        } else {
+            handoffField = nil
+        }
+        let completeSwitch = {
+            handoffField?.removeFromSuperview()
+            completion?()
+        }
         let finish = { [weak self] in
-            guard let self else { return }
+            guard let self else { completeSwitch(); return }
             // Avoid a crossfade gap between the outgoing and incoming keyboard
             // owners. UIKit installs the new navigation search on the next turn.
-            self.replaceStack(destination, animated: animated && !keepsSearchFocus) {
-                self.topViewController?.loadViewIfNeeded()
-                if let incomingSearch = self.topViewController?.navigationItem.searchController as? LibrarySearchController {
-                    incomingSearch.searchBar.text = sharedQuery
-                    incomingSearch.searchResultsUpdater?.updateSearchResults(for: incomingSearch)
+            self.replaceStack(destination, animated: animated && !keepsSearchFocus) { [weak self] in
+                guard let self, let owner = self.topViewController else { completeSwitch(); return }
+                owner.loadViewIfNeeded()
+                let incomingRootSearch = self.visibleRootSearch
+                let incomingDetailSearch = owner.navigationItem.searchController as? LibrarySearchController
+                if let sharedQuery {
+                    if owner === self.music { self.music.applySharedSearchQuery(sharedQuery) }
+                    else if owner === self.podcasts { self.podcasts.applySharedSearchQuery(sharedQuery) }
+                    else if let incomingDetailSearch {
+                        incomingDetailSearch.searchBar.text = sharedQuery
+                        incomingDetailSearch.searchResultsUpdater?.updateSearchResults(for: incomingDetailSearch)
+                    }
                 }
-                guard keepsSearchFocus,
-                      let owner = self.topViewController,
-                      let incomingSearch = owner.navigationItem.searchController as? LibrarySearchController else {
-                    completion?(); return
+                guard keepsSearchFocus, incomingRootSearch != nil || incomingDetailSearch != nil else {
+                    completeSwitch()
+                    return
                 }
                 self.view.layoutIfNeeded()
                 DispatchQueue.main.async { [weak self, weak owner] in
-                    guard let self, let owner, self.surface == destination,
-                          self.topViewController === owner, owner.view.window != nil,
-                          self.presentedViewController == nil else { completion?(); return }
-                    incomingSearch.focusSearch()
-                    completion?()
+                    if let self, let owner, self.surface == destination,
+                       self.topViewController === owner, self.presentedViewController == nil {
+                        incomingRootSearch?.focusSearch()
+                        incomingDetailSearch?.focusSearch()
+                    }
+                    completeSwitch()
                 }
             }
         }
@@ -98,7 +127,14 @@ extension Notification.Name {
         select(.podcasts, animated: animated)
     }
 
+    private var visibleRootSearch: LibraryRootSearch? {
+        if topViewController === music { return music.rootSearch }
+        if topViewController === podcasts { return podcasts.rootSearch }
+        return nil
+    }
+
     public func finishPendingSearchFocus() {
+        visibleRootSearch?.focusIfReady()
         (topViewController?.navigationItem.searchController as? LibrarySearchController)?.focusIfReady()
     }
 
@@ -135,6 +171,7 @@ extension Notification.Name {
 
     private func route(to destination: MediaPlaybackCoordinator.Surface, action: @escaping () -> Void) {
         music.cancelPendingSearchFocus()
+        podcasts.rootSearch.cancelPendingFocus()
         view.endEditing(true)
         let apply = {
             self.topViewController?.navigationItem.searchController?.isActive = false
@@ -150,11 +187,113 @@ extension Notification.Name {
 
 }
 
-/// Both libraries use the same native, always-visible navigation search.
+/// A single navigation row stays installed while the field gains or loses focus.
+@MainActor final class LibraryRootSearch: UIView, UITextFieldDelegate {
+    let field = UISearchTextField()
+    private let button = UIButton(type: .system)
+    private let optionsLabel: String
+    private weak var owner: UIViewController?
+    private var pendingFocus = false
+    var onQueryChange: ((String) -> Void)?
+    var menu: UIMenu? { didSet { updateButton() } }
+
+    init(placeholder: String, identifier: String, label: String, optionsLabel: String) {
+        self.optionsLabel = optionsLabel
+        super.init(frame: .zero)
+        field.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: UIColor.secondaryLabel])
+        field.accessibilityTraits.insert(.searchField)
+        field.accessibilityIdentifier = identifier
+        field.accessibilityLabel = label
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.returnKeyType = .search
+        field.clearButtonMode = .whileEditing
+        field.delegate = self
+        field.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            onQueryChange?(field.text ?? "")
+        }, for: .editingChanged)
+        button.addAction(UIAction { [weak self] _ in self?.closeSearch() }, for: .touchUpInside)
+        updateButton()
+
+        let row = UIStackView(arrangedSubviews: [field, button])
+        row.spacing = 10
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor),
+            // Match the vertical position of the focused stacked search bar.
+            row.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 8),
+            field.heightAnchor.constraint(equalTo: button.heightAnchor),
+            button.widthAnchor.constraint(equalToConstant: 44),
+            button.heightAnchor.constraint(equalTo: button.widthAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.layoutFittingExpandedSize.width, height: 60)
+    }
+
+    func install(on owner: UIViewController) {
+        self.owner = owner
+        owner.navigationItem.largeTitleDisplayMode = .never
+        owner.navigationItem.titleView = self
+        owner.additionalSafeAreaInsets.top = 6
+    }
+
+    func focusSearch() {
+        pendingFocus = true
+        focusIfReady()
+    }
+
+    func focusIfReady() {
+        guard pendingFocus, let owner, owner.navigationController?.topViewController === owner,
+              owner.presentedViewController == nil, field.window != nil else { return }
+        if field.becomeFirstResponder() { pendingFocus = false }
+    }
+
+    func cancelPendingFocus() { pendingFocus = false }
+
+    func textFieldDidBeginEditing(_ textField: UITextField) { updateButton() }
+    func textFieldDidEndEditing(_ textField: UITextField) { updateButton() }
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        return true
+    }
+
+    private func closeSearch() {
+        guard field.isFirstResponder else { return }
+        field.resignFirstResponder()
+        guard field.text?.isEmpty == false else { return }
+        field.text = ""
+        onQueryChange?("")
+    }
+
+    private func updateButton() {
+        let focused = field.isFirstResponder
+        var configuration: UIButton.Configuration
+        if #available(iOS 26, *) { configuration = .glass() }
+        else { configuration = .gray() }
+        configuration.baseForegroundColor = .label
+        configuration.cornerStyle = .capsule
+        configuration.image = UIImage(systemName: focused ? "xmark" : "ellipsis")
+        button.configuration = configuration
+        button.menu = focused ? nil : menu
+        button.showsMenuAsPrimaryAction = !focused
+        button.accessibilityLabel = focused ? "Close Search" : optionsLabel
+    }
+}
+
+/// Native navigation search for detail screens.
 @MainActor final class LibrarySearchController: UISearchController, UISearchControllerDelegate {
     private var pendingSearchFocus = false
     private weak var owner: UIViewController?
-    private let keyboardTouchShield = UIView()
     init(placeholder: String, identifier: String, label: String) {
         super.init(searchResultsController: nil)
         delegate = self
@@ -165,11 +304,6 @@ extension Notification.Name {
         searchBar.accessibilityLabel = label
         searchBar.autocapitalizationType = .none
         searchBar.autocorrectionType = .no
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(keyboardWillShow(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
-        for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification, UIApplication.willResignActiveNotification] {
-            center.addObserver(self, selector: #selector(removeKeyboardTouchShield), name: name, object: nil)
-        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func focusSearch() {
@@ -193,27 +327,8 @@ extension Notification.Name {
         UIView.performWithoutAnimation { searchBar.becomeFirstResponder() }
         pendingSearchFocus = false
     }
-    func cancelPendingFocus() {
-        pendingSearchFocus = false
-        removeKeyboardTouchShield()
-    }
     func willDismissSearchController(_ searchController: UISearchController) {
-        cancelPendingFocus()
-    }
-    @objc private func keyboardWillShow(_ note: Notification) {
-        guard searchBar.searchTextField.isFirstResponder, let content = owner?.viewIfLoaded,
-              let window = content.window, let screen = window.windowScene?.screen,
-              let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
-              let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double,
-              duration > 0, content.bounds.intersects(content.convert(frame, from: screen.coordinateSpace)) else { return }
-        // The keyboard lives outside our view. Absorb touches on the list and
-        // mini-player while they move, leaving the search field and keys usable.
-        keyboardTouchShield.frame = content.bounds
-        keyboardTouchShield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        content.addSubview(keyboardTouchShield)
-    }
-    @objc private func removeKeyboardTouchShield() {
-        keyboardTouchShield.removeFromSuperview()
+        pendingSearchFocus = false
     }
     func install(on owner: UIViewController) {
         self.owner = owner

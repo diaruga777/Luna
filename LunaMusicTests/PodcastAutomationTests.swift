@@ -397,38 +397,39 @@ import LunaMusicFiles
         XCTAssertEqual(actions.filter { $0 == .resolve }.count, 1)
         XCTAssertFalse(actions.contains(.download))
     }
-    func testPasteRowTracksCapabilityAndSitsBelowHome() async throws {
+    func testYouTubeAddIsOnlyOnHomeAndTracksMacAvailability() async throws {
         let core = YouTubePodcastController(library: library()), transport = YouTubeTestTransport()
         attach(transport, to: core)
-        let browser = PodcastBrowserViewController(); browser.youtube = core
-        browser.loadViewIfNeeded(); browser.mode = 4; browser.title = "Podcasts"
-        func actions() -> [String] {
-            browser.sections.flatMap(\.rows).compactMap { row in
-                if case .action(let title, _, _) = row { return title }; return nil
-            }
-        }
-        XCTAssertFalse(actions().contains("Add YouTube Audio"))
+        let browser = PodcastBrowserViewController()
+        browser.youtube = core
+        browser.mode = 4
+        browser.loadViewIfNeeded()
+
         await core.refreshAvailability()
-        try await Task.sleep(for: .milliseconds(20))
-        let titles = actions()
-        let home = try XCTUnwrap(titles.firstIndex(of: "Home"))
-        XCTAssertEqual(titles[home + 1], "Add YouTube Audio")
+        let actions = browser.sections.flatMap(\.rows).compactMap { row -> String? in
+            if case .action(let title, _, _) = row { return title }
+            return nil
+        }
+        XCTAssertEqual(Array(actions.prefix(2)), ["Home", "New"])
+        XCTAssertFalse(actions.contains("Add YouTube Audio"))
+        XCTAssertNil(browser.navigationItem.rightBarButtonItem)
+
         let navigation = UINavigationController(rootViewController: browser)
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let previousWindow = scene.windows.first(where: \.isKeyWindow)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = navigation; window.makeKeyAndVisible()
-        defer { window.isHidden = true; previousWindow?.makeKeyAndVisible() }
-        navigation.view.frame = window.bounds; navigation.view.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(100))
-        browser.table.reloadData(); browser.table.layoutIfNeeded()
-        XCTAssertTrue(browser.table.visibleCells.contains { ($0.contentConfiguration as? UIListContentConfiguration)?.text == "Add YouTube Audio" })
-        let image = UIGraphicsImageRenderer(bounds: browser.view.bounds).image { _ in browser.view.drawHierarchy(in: browser.view.bounds, afterScreenUpdates: true) }
-        let attachment = XCTAttachment(image: image); attachment.name = "YouTube audio enabled in Podcasts"; attachment.lifetime = .keepAlways; add(attachment)
-        window.isHidden = true
-        await transport.setAvailable(false); await core.refreshAvailability()
-        try await Task.sleep(for: .milliseconds(20))
-        XCTAssertFalse(actions().contains("Add YouTube Audio"))
+        navigation.loadViewIfNeeded()
+        guard case .action(_, _, let openHome) = browser.sections[0].rows[0] else {
+            return XCTFail("Expected the Home action")
+        }
+        openHome()
+        let home = try XCTUnwrap(navigation.topViewController as? PodcastBrowserViewController)
+        home.loadViewIfNeeded()
+        XCTAssertEqual(home.navigationItem.rightBarButtonItem?.accessibilityLabel, "Add YouTube Audio")
+
+        await transport.setAvailable(false)
+        await core.refreshAvailability()
+        XCTAssertNil(home.navigationItem.rightBarButtonItem)
+        await transport.setAvailable(true)
+        await core.refreshAvailability()
+        XCTAssertEqual(home.navigationItem.rightBarButtonItem?.accessibilityLabel, "Add YouTube Audio")
     }
     func testYouTubeEpisodeKeepsStableSourceAndStaysOutOfCloud() throws {
         let library = library(), episode = episode()

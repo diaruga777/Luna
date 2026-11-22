@@ -1123,8 +1123,8 @@ Shortcuts workflow.
 
 ## YouTube audio through Luna Mac (2026-11-01)
 
-The Podcasts root places **Add YouTube Audio** below Home, and Home offers the
-same action. It accepts pasted watch, `youtu.be` share, Shorts, live-video and
+In **Podcasts → Home**, the **+** button opens **Add YouTube Audio**.
+It accepts pasted watch, `youtu.be` share, Shorts, live-video and
 embed links, including sharing/tracking parameters. The action is absent until
 the paired Mac advertises this capability; older companions and unavailable
 connections quietly hide it. A previously downloaded episode remains playable

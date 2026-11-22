@@ -93,8 +93,13 @@ import LunaDesignSystem
         super.viewDidLoad(); search.searchResultsUpdater = self
         search.searchBar.placeholder = "All Podcasts"; search.searchBar.scopeButtonTitles = ["Shows", "Episodes", "Your Library"]
         search.searchBar.delegate = self; search.searchBar.accessibilityIdentifier = "podcasts.search"
-        youtubeAvailability = youtube.$available.dropFirst().sink { [weak self] _ in
-            Task { @MainActor in self?.reload() }
+        if mode == 0 {
+            youtubeAvailability = youtube.$available.removeDuplicates().sink { [weak self] available in
+                guard let self else { return }
+                let add = UIBarButtonItem(systemItem: .add, primaryAction: UIAction { [weak self] _ in self?.addYouTubeAudio() })
+                add.accessibilityLabel = "Add YouTube Audio"
+                navigationItem.rightBarButtonItem = available ? add : nil
+            }
         }
         configureSearch(); reload()
     }
@@ -159,7 +164,7 @@ import LunaDesignSystem
         table.tableFooterView = nil; table.tableHeaderView = nil
         switch showingSearch ? 3 : mode {
         case 0:
-            sections = youtube.available ? [.init(title: "", rows: youtubeRows)] : []
+            sections = []
             if let id = state.lastPlayedEpisodeID, let episode = state.episodes[id] { sections.append(.init(title: "Continue Listening", rows: [.episode(episode)])) }
             let recent = state.progress.filter { $0.value.lastPlayedAt != nil }.sorted { $0.value.lastPlayedAt! > $1.value.lastPlayedAt! }.prefix(20).compactMap { state.episodes[$0.key] }
             sections += [.init(title: "Latest Episodes", rows: latest.prefix(30).map(Row.episode)), .init(title: "Recently Played", rows: recent.map(Row.episode))]
@@ -173,8 +178,7 @@ import LunaDesignSystem
             else if let message = discoveryMessage { empty("Unable to Load Shows", detail: message, atTop: true, retry: { [weak self] in Task { await self?.discover() } }) }
         case 2, 4:
             let browsing: [Row] = mode == 4 ? [
-                .action("Home", "house") { [weak self] in self?.openPage(0, title: "Home") }
-            ] + youtubeRows + [
+                .action("Home", "house") { [weak self] in self?.openPage(0, title: "Home") },
                 .action("New", "sparkles") { [weak self] in self?.openPage(1, title: "New") }
             ] : []
             sections = [.init(title: "", rows: browsing + (ReaderPodcastsViewController.isReaderInstalled ? [
@@ -230,10 +234,6 @@ import LunaDesignSystem
                 self.results = results; isSearching = false; reload(); prefetch(Array(results.prefix(3)))
             } catch { guard !Task.isCancelled, let self, searchToken == token else { return }; message = error.localizedDescription; isSearching = false; reload() }
         }
-    }
-    private var youtubeRows: [Row] {
-        guard youtube.available else { return [] }
-        return [.action("Add YouTube Audio", "link") { [weak self] in self?.addYouTubeAudio() }]
     }
     private func addYouTubeAudio() {
         let alert = UIAlertController(title: "Add YouTube Audio", message: nil, preferredStyle: .alert)

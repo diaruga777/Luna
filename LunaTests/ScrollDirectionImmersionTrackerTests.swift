@@ -2,14 +2,6 @@
 //  ScrollDirectionImmersionTrackerTests.swift
 //  LunaTests
 //
-//  ScrollDirectionImmersionTracker was extracted as the carousel host's generic
-//  "is the user reading, or surfacing" signal (Wave 3B). These tests drive its
-//  scroll-view path with synthetic contentOffset sequences — the RSVP
-//  play-state path is a two-line passthrough not covered here, since
-//  constructing a real RSVPViewController (audio engine, playback center) to
-//  reach it isn't cheap.
-//
-
 import LunaDesignSystem
 import UIKit
 import XCTest
@@ -27,41 +19,39 @@ final class ScrollDirectionImmersionTrackerTests: XCTestCase {
         override var isDecelerating: Bool { fakeIsDecelerating }
     }
 
-    /// Stands in for the reader card: records the immersion signal and answers
-    /// the immersed card's extra height. `clampsOnFirstEvent` reproduces the
-    /// synchronous card resize, whose offset clamp re-enters the KVO path from
-    /// inside the callback.
     private final class ImmersionHost: ReaderImmersionTrackerDelegate {
-        var events: [(immersed: Bool, extendsCard: Bool)] = []
-        var bottomExtension: CGFloat = 0
+        var progress: CGFloat = 0
+        var updates: [CGFloat] = []
+        var snaps: [Bool] = []
         var canReverse = false
-        weak var clampsOnFirstEvent: UIScrollView?
-        private var hasFired = false
+        var onUpdate: (() -> Void)?
 
         func immersionTracker(
-            _ tracker: ScrollDirectionImmersionTracker,
-            didChangeImmersion immersed: Bool, extendsCard: Bool
-        ) {
-            events.append((immersed, extendsCard))
-            guard !hasFired, let scrollView = clampsOnFirstEvent else { return }
-            hasFired = true
-            scrollView.contentOffset = CGPoint(x: 0, y: 40)
-        }
+            _ tracker: ScrollDirectionImmersionTracker, didChangeImmersion immersed: Bool, extendsCard: Bool
+        ) { settleImmersion(immersed: immersed) }
 
         func canReverseScrollDismissal(
             _ tracker: ScrollDirectionImmersionTracker, in scrollView: UIScrollView
         ) -> Bool { canReverse }
 
-        func immersionBottomExtension(
-            for tracker: ScrollDirectionImmersionTracker
-        ) -> CGFloat { bottomExtension }
+        func immersionProgress(in scrollView: UIScrollView) -> CGFloat? { progress }
+
+        func trackImmersion(progress: CGFloat) {
+            self.progress = progress
+            updates.append(progress)
+            onUpdate?()
+        }
+
+        func settleImmersion(immersed: Bool) {
+            snaps.append(immersed)
+            progress = immersed ? 1 : 0
+        }
     }
 
     private var container: UIViewController!
     private var scrollView: FakeScrollView!
     private var tracker: ScrollDirectionImmersionTracker!
     private var host: ImmersionHost!
-    private var events: [(immersed: Bool, extendsCard: Bool)] { host.events }
 
     override func setUp() {
         super.setUp()
@@ -79,286 +69,148 @@ final class ScrollDirectionImmersionTrackerTests: XCTestCase {
         tracker.isActive = true
     }
 
-    func testOffscreenReflowCompensationDoesNotCountAsScrollTravel() {
-        drag(to: 300)
-        drag(to: 340)
-        ScrollPresentationState.setSuppressed(true, for: scrollView)
-        drag(to: 1_000)
-        ScrollPresentationState.recordOffsetAdjustment(660, for: scrollView)
-        ScrollPresentationState.setSuppressed(false, for: scrollView)
-        XCTAssertTrue(events.isEmpty)
-        drag(to: 1_050)
-        XCTAssertTrue(events.isEmpty, "Only the user's 90pt of travel should count")
-        drag(to: 1_065)
-        XCTAssertEqual(events.count, 1)
-        XCTAssertTrue(events[0].immersed)
-    }
-
-    func testDelayedUserNotificationStillCountsTravelAfterLayoutCompensation() {
-        host.canReverse = true
-        host.bottomExtension = 100
-        drag(to: 600)
-        ScrollPresentationState.setSuppressed(true, for: scrollView)
-        // UIKit can coalesce a layout correction and a downward drag into one
-        // outer notification. Only the real motion should decide the direction.
-        drag(to: 360)
-        ScrollPresentationState.recordOffsetAdjustment(-300, for: scrollView)
-        ScrollPresentationState.setSuppressed(false, for: scrollView)
-        drag(to: 360)
-        XCTAssertTrue(events.isEmpty)
-        drag(to: 350)
-        XCTAssertEqual(events.map(\.immersed), [false])
-    }
+    private var fingerY: CGFloat = 0
 
     private func drag(to y: CGFloat) {
+        fingerY -= y - scrollView.contentOffset.y
         scrollView.fakeIsDragging = true
-        scrollView.contentOffset = CGPoint(x: 0, y: y)
+        scrollView.contentOffset.y = y
+        tracker.trackDrag(in: scrollView, translation: CGPoint(x: 0, y: fingerY))
     }
 
-    // MARK: - Direction accumulation + fade-out threshold (scrolling down)
-
-    func testFirstOffsetChangeOnlySeedsTheBaselineAndNeverFires() {
-        drag(to: 5)
-        XCTAssertTrue(events.isEmpty)
+    func testDragTracksDistanceAndReversesBeforeRelease() {
+        drag(to: 15)
+        drag(to: 65)
+        drag(to: 35)
+        XCTAssertEqual(host.updates.count, 3)
+        for (actual, expected) in zip(host.updates, [0.15, 0.65, 0.35]) {
+            XCTAssertEqual(actual, expected, accuracy: 0.001)
+        }
+        XCTAssertTrue(host.snaps.isEmpty)
+        tracker.endDrag(cancelled: false)
+        XCTAssertEqual(host.snaps, [false])
     }
 
-    func testDownwardTravelBelowThresholdDoesNotFire() {
-        drag(to: 0)
-        drag(to: 10)
-        drag(to: 80) // cumulative run 80 < fadeOutTravel (100)
-        XCTAssertTrue(events.isEmpty)
+    func testReleasingBeyondHalfSettlesIntoReading() {
+        drag(to: 60)
+        XCTAssertTrue(host.snaps.isEmpty)
+        tracker.endDrag(cancelled: false)
+        XCTAssertEqual(host.snaps, [true])
     }
 
-    func testDownwardTravelPastThresholdFiresImmersedTrue() {
-        drag(to: 0)
-        drag(to: 40)
-        drag(to: 80)
-        drag(to: 110) // cumulative run 110 >= 100
-        XCTAssertEqual(events.count, 1)
-        XCTAssertEqual(events.first?.immersed, true)
-        XCTAssertEqual(events.first?.extendsCard, true, "the scroll reader extends the card on immersion")
-    }
-
-    func testTravelAccumulatesAcrossMultipleSmallDeltasNotJustTheLastOne() {
-        drag(to: 0)
-        drag(to: 30)  // run 30
-        drag(to: 70)  // run 70
-        XCTAssertTrue(events.isEmpty, "70pt of accumulated travel hasn't crossed 100pt yet")
-        drag(to: 105) // run 105 >= 100
-        XCTAssertEqual(events.count, 1)
-        XCTAssertEqual(events.first?.immersed, true)
-    }
-
-    // MARK: - A direction flip resets the run (jitter doesn't cross the threshold)
-
-    func testADirectionFlipResetsTheAccumulatedRun() {
-        drag(to: 0)
-        drag(to: 60)  // run 60, downward
-        drag(to: 50)  // flips upward: run resets to -10
-        drag(to: 125) // flips back downward: run resets to 75, still short of 100
-        XCTAssertTrue(events.isEmpty)
-    }
-
-    // MARK: - Reversing an unfinished dismissal
-
-    func testUpwardMovementImmediatelyReversesAnUnfinishedDismissal() {
+    func testOffsetCompensationDoesNotCountAsDrag() {
         drag(to: 30)
-        drag(to: 140)
-        host.bottomExtension = 100
-        host.canReverse = true
-        drag(to: 139)
-        XCTAssertEqual(events.map(\.immersed), [true, false])
+        ScrollPresentationState.setSuppressed(true, for: scrollView)
+        scrollView.contentOffset.y = 430
+        ScrollPresentationState.recordOffsetAdjustment(400, for: scrollView)
+        ScrollPresentationState.setSuppressed(false, for: scrollView)
+        drag(to: 445)
+        XCTAssertEqual(host.progress, 0.45, accuracy: 0.001)
     }
 
-    func testCompletedImmersionIgnoresUpwardTravelIncludingAtTheTop() {
-        host.bottomExtension = 100
-        drag(to: 600)
-        drag(to: 509)
-        drag(to: 5)
+    func testSynchronousViewportResizeDoesNotReenterOrPolluteNextDelta() {
+        host.onUpdate = { self.scrollView.contentOffset.y = 210 }
+        drag(to: 20)
+        host.onUpdate = nil
+        drag(to: 220)
+        XCTAssertEqual(host.updates.count, 2)
+        XCTAssertEqual(host.progress, 0.3, accuracy: 0.001)
+    }
+
+    func testFullscreenRestoresOverFinalTravelIncludingAdjustedInset() {
+        host.progress = 1
+        scrollView.contentInset.top = 40
+        scrollView.contentOffset.y = 500
+        drag(to: 200)
+        XCTAssertTrue(host.updates.isEmpty)
+        drag(to: 25)
+        XCTAssertEqual(host.progress, 0.65, accuracy: 0.001)
         drag(to: 0)
-        XCTAssertTrue(events.isEmpty)
+        XCTAssertEqual(host.progress, 0.4, accuracy: 0.001)
+        drag(to: -40)
+        XCTAssertEqual(host.progress, 0)
     }
 
-    func testElasticReboundCannotReverseAnUnfinishedDismissal() {
-        host.bottomExtension = 100
+    func testUpwardDragCanStillReverseWhileRetainedLinesAreVisible() {
+        host.progress = 1
         host.canReverse = true
-        scrollView.fakeIsDecelerating = true
-        scrollView.contentOffset.y = 200
-        scrollView.contentOffset.y = 196
-        XCTAssertTrue(events.isEmpty)
+        scrollView.contentOffset.y = 600
+        drag(to: 590)
+        XCTAssertEqual(host.progress, 0.9, accuracy: 0.001)
     }
 
-    func testScrollingUpFromTheBottomDoesNotRestoreChrome() {
-        host.bottomExtension = 100
-        drag(to: 3200)
+    func testMomentumOnlyRestoresAtArticleBoundaries() {
+        scrollView.fakeIsDecelerating = true
+        scrollView.contentOffset.y = 320
+        XCTAssertTrue(host.snaps.isEmpty)
+        host.progress = 1
+        scrollView.contentOffset.y = 65
+        XCTAssertEqual(host.progress, 0.65)
+        XCTAssertTrue(host.snaps.isEmpty)
+        scrollView.contentOffset.y = 0
+        XCTAssertEqual(host.snaps, [false])
+        host.progress = 1
+        scrollView.contentOffset.y = 3199
+        XCTAssertEqual(host.snaps, [false, false])
+    }
+
+    func testAtBottomRestoreWaitsUntilFingerLifts() {
+        host.progress = 1
+        scrollView.contentOffset.y = 3050
         drag(to: 3195)
-        XCTAssertTrue(events.isEmpty)
+        XCTAssertTrue(host.snaps.isEmpty)
+        tracker.endDrag(cancelled: false)
+        XCTAssertEqual(host.snaps, [false])
     }
 
-    func testArticleBottomRestoresOnlyOnceTheEndOfTheContentArrives() {
-        host.bottomExtension = 100
-        // Positioning/restoration itself is not user motion and must not count
-        // toward the directional threshold. Maximum position is 3200.
-        scrollView.fakeIsDragging = false
-        scrollView.contentOffset = CGPoint(x: 0, y: 3000)
-        drag(to: 3100) // 100pt still to go — a whole card extension early
-        XCTAssertTrue(events.isEmpty, "the card extension is not the restore distance")
-        drag(to: 3150) // 50pt short of the end
-        XCTAssertTrue(events.isEmpty)
-        drag(to: 3190) // 10pt remains: the end of the content has arrived
-        XCTAssertEqual(events.count, 1)
-        XCTAssertEqual(events.first?.immersed, false)
-    }
-
-    func testDownwardDismissalIsIgnoredWithinHalfAViewportOfBottomRestore() {
-        // With an 800pt viewport, the directional dismissal dead zone begins
-        // 400pt from the maximum position (half a viewport).
-        scrollView.fakeIsDragging = false
-        scrollView.contentOffset = CGPoint(x: 0, y: 2600)
-        drag(to: 2790) // 410pt remaining: seed just outside the dead zone
-        drag(to: 2810) // enters at 390pt remaining; accumulated down-run is discarded
-        drag(to: 2850) // further downward travel in the dead zone stays ignored
-        XCTAssertTrue(events.isEmpty)
-    }
-
-    func testDownwardDismissalStillAppliesJustOutsideBottomDeadZone() {
-        scrollView.fakeIsDragging = false
-        scrollView.contentOffset = CGPoint(x: 0, y: 2600)
-        drag(to: 2680) // seed with 520pt remaining
-        drag(to: 2790) // 410pt remains, just outside the 400pt dead zone
-        XCTAssertEqual(events.count, 1)
-        XCTAssertEqual(events.first?.immersed, true)
-    }
-
-    // MARK: - A short article keeps somewhere to dismiss from
-
-    /// The dead zone is a fraction of the VIEWPORT measured from the end of the
-    /// CONTENT, so on an article only a little longer than one screen it covered
-    /// the whole scroll range — and then no downward gesture ANYWHERE in the
-    /// article could dismiss the chrome. (What a truncated extraction looks like
-    /// from the reader: every card's chrome stuck on, from the very top.)
-    func testShortArticleStillDismissesChromeOnTheWayDown() {
-        // Maximum position 400 — half the 800pt viewport, so the uncapped dead
-        // zone would start at the article's very first point.
-        scrollView.contentSize = CGSize(width: 400, height: 1_200)
-        drag(to: 0)
-        drag(to: 40)
-        drag(to: 110) // cumulative run 110 >= fadeOutTravel
-        XCTAssertEqual(events.count, 1)
-        XCTAssertEqual(events.first?.immersed, true)
-    }
-
-    /// Capped, not removed: a short article still owes its last stretch to the
-    /// position-driven bottom restore.
-    func testShortArticleStillKeepsAQuietTailForTheBottomRestore() {
-        scrollView.contentSize = CGSize(width: 400, height: 1_200) // dead zone: last 100pt
-        scrollView.fakeIsDragging = false
-        scrollView.contentOffset = CGPoint(x: 0, y: 290)
-        drag(to: 310) // 90pt remains — inside the capped dead zone
-        drag(to: 360)
-        XCTAssertTrue(events.isEmpty)
-    }
-
-    func testDeadZoneIsUnchangedOnAnArticleLongEnoughToAffordIt() {
-        XCTAssertEqual(
-            ScrollDirectionImmersionTracker.dismissalDeadZoneStart(
-                viewportHeight: 800, scrollableRange: 3_200, bottomExtension: 100),
-            400, accuracy: 0.001, "half a viewport, as before")
-        XCTAssertEqual(
-            ScrollDirectionImmersionTracker.dismissalDeadZoneStart(
-                viewportHeight: 800, scrollableRange: 400, bottomExtension: 100),
-            100, accuracy: 0.001, "a quarter of a short article, not half a viewport")
-        XCTAssertEqual(
-            ScrollDirectionImmersionTracker.dismissalDeadZoneStart(
-                viewportHeight: 800, scrollableRange: 0, bottomExtension: 100),
-            0, accuracy: 0.001, "an unscrollable article has no tail to protect")
-    }
-
-    // MARK: - The re-entrancy guard
-
-    func testSyntheticOffsetChangeDuringTheCallbackDoesNotDoubleFire() {
-        // The fade's card-bottom extension resizes the scroll view synchronously,
-        // which can clamp the offset and re-enter this same KVO path from inside
-        // the callback. Re-seeding `scrollRuns` before invoking the callback means
-        // that re-entrant change just seeds a fresh baseline instead of firing again.
-        host.clampsOnFirstEvent = scrollView
-        drag(to: 0)
+    func testShortArticleStillDismissesAndHasProtectedTail() {
+        scrollView.contentSize.height = 1200
         drag(to: 60)
-        drag(to: 110) // crosses fadeOutTravel, triggers the reentrant write above
-        XCTAssertEqual(events.count, 1, "the reentrant offset write must not double-fire")
-
-        // The reentrant write only seeded a new baseline — a further small move
-        // from it should behave like a fresh start, not immediately refire.
-        drag(to: 80) // run 40 from the reentrant baseline — short of any threshold
-        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(host.progress, 0.6)
+        tracker.endDrag(cancelled: true)
+        XCTAssertEqual(host.snaps, [false])
+        scrollView.fakeIsDragging = false
+        scrollView.contentOffset.y = 310
+        drag(to: 370)
+        XCTAssertEqual(host.progress, 0)
     }
 
-    // MARK: - isActive gates everything
-
-    func testInactiveTrackerIgnoresOffsetChangesEntirely() {
+    func testInactiveAndTapOnlyCardsIgnoreScrollAndCancelPartialDrag() {
+        drag(to: 35)
         tracker.isActive = false
-        drag(to: 0)
-        drag(to: 60)
-        drag(to: 110)
-        XCTAssertTrue(events.isEmpty)
-    }
-
-    func testGoingInactiveDropsAnInProgressRunSoReactivatingStartsFresh() {
-        drag(to: 0)
-        drag(to: 60) // a run in progress, short of the threshold
-        tracker.isActive = false
+        XCTAssertEqual(host.snaps, [false])
+        drag(to: 75)
+        tracker.allowsScrollDrivenImmersion = false
         tracker.isActive = true
-        drag(to: 110) // if the old run had survived, this would cross 100 and fire;
-                     // instead it just re-seeds the baseline.
-        XCTAssertTrue(events.isEmpty)
+        drag(to: 95)
+        XCTAssertEqual(host.updates, [0.35])
     }
 
-    func testTapOnlyModeIgnoresScrollDirectionAndPositionOverrides() {
-        tracker.allowsScrollDrivenImmersion = false
-        drag(to: 0)
-        drag(to: 150)
-        drag(to: 500)
-        drag(to: 0)
-        XCTAssertTrue(events.isEmpty)
+    func testProgrammaticOffsetsDoNotDriveChrome() {
+        scrollView.contentOffset.y = 250
+        scrollView.contentOffset.y = 0
+        XCTAssertTrue(host.updates.isEmpty)
+        XCTAssertTrue(host.snaps.isEmpty)
     }
 
-    func testTurningOnTapOnlyModeDropsAnInProgressDirectionalRun() {
-        drag(to: 0)
-        drag(to: 80)
-        tracker.allowsScrollDrivenImmersion = false
-        tracker.allowsScrollDrivenImmersion = true
-        drag(to: 110)
-        XCTAssertTrue(events.isEmpty, "the old 80pt run must not survive the policy change")
+    func testFingerKeepsRestoringAfterViewportClampsItsOffset() {
+        host.progress = 1
+        host.canReverse = true
+        scrollView.contentOffset.y = 90
+        host.onUpdate = { self.scrollView.contentOffset.y = 0 }
+        tracker.trackDrag(in: scrollView, translation: CGPoint(x: 0, y: 10))
+        tracker.trackDrag(in: scrollView, translation: CGPoint(x: 0, y: 65))
+        XCTAssertEqual(host.progress, 0.35, accuracy: 0.001)
+        XCTAssertTrue(host.snaps.isEmpty)
+        tracker.endDrag(cancelled: false)
+        XCTAssertEqual(host.snaps, [false])
     }
 
-    // MARK: - Only a real drag/deceleration counts
-
-    func testProgrammaticOffsetChangesWithoutDraggingOrDeceleratingAreIgnored() {
-        scrollView.fakeIsDragging = false
-        scrollView.fakeIsDecelerating = false
-        scrollView.contentOffset = CGPoint(x: 0, y: 0)
-        scrollView.contentOffset = CGPoint(x: 0, y: 40)
-        XCTAssertTrue(events.isEmpty)
+    func testHorizontalPanDoesNotPrepareReaderLayout() {
+        tracker.trackDrag(in: scrollView, translation: CGPoint(x: 40, y: -3))
+        XCTAssertTrue(host.updates.isEmpty)
     }
 
-    func testDeceleratingWithoutDraggingStillCounts() {
-        scrollView.fakeIsDecelerating = true
-        scrollView.contentOffset = CGPoint(x: 0, y: 0)
-        scrollView.contentOffset = CGPoint(x: 0, y: 50)
-        scrollView.contentOffset = CGPoint(x: 0, y: 110)
-        XCTAssertEqual(events.count, 1)
-    }
-
-    // MARK: - observe(_:) is idempotent — no duplicate KVO registration
-
-    func testObservingTheSameRootTwiceDoesNotDoubleFire() {
-        tracker.observe(container)
-        tracker.observe(container)
-        drag(to: 0)
-        drag(to: 60)
-        drag(to: 110)
-        XCTAssertEqual(events.count, 1, "a duplicate KVO registration would fire this twice")
-    }
 }
 
 final class ReaderCardViewportPolicyTests: XCTestCase {

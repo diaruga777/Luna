@@ -799,14 +799,10 @@ The article kind's own answers:
   its scroll views, re-swept via
   `RabbitHoleReaderViewController.onContentHierarchyChanged` when a dive/pop/
   mode switch swaps them, sampled synchronously so flicks aren't misread as
-  settled): **scrolling down** past a directional run (100pt, resetting
-  on direction flips so jitter can't toggle it) fades the chrome away;
-  **scrolling up — from anywhere in the article —** by 50pt fades it back in;
-  reaching the top restores it immediately, and
-  approaching the article bottom restores it when the content edge meets the
-  resting card's future bottom edge. Downward dismissal is disabled from half a
-  viewport before that bottom-restore boundary, preventing the directional and
-  position rules from fighting during the final deceleration. Tapping plain reader content also toggles
+  settled). The first 100pt of a downward drag scrub the chrome and card
+  geometry. A partial drag reverses with the finger and settles on release.
+  Chrome returns over the final 100pt at the top. The bottom restore reserves
+  the final half viewport, capped at one quarter of the article's scroll range. Tapping plain reader content also toggles
   immersion, while links and inline images retain their normal actions. During
   scroll immersion, a screen-level dissolve becomes opaque at the top edge of
   the persistent Settings/Share buttons so content never bleeds into their

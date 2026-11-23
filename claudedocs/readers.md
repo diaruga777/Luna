@@ -92,15 +92,15 @@ Fullscreen, share-extension, and non-carousel readers keep the original inline t
 
 Reader and Downloader carousel cards share the same restrained glass rim: a 1.5pt
 effect ring with a 0.5pt low-contrast highlight. On a portrait phone-shaped host,
-Reader scroll chrome starts dismissing after 100pt of downward travel. An upward
-drag can reverse that dismissal while the chrome is still fading or a transitional
-body line remains visible. Fullscreen commits once both have cleared, and scrolling
-back through the same passage or to the top keeps chrome dismissed. Tapping can
-still bring it back. Scrolling down to the end brings chrome back as the last of
-the content reaches the bottom edge. The last half-viewport, capped at a quarter
-of the scroll range, is reserved for this bottom restore so short articles still
-have room to dismiss their chrome. The tracker excludes offsets written during
-the resize and accounts for compensated layout changes when measuring travel.
+the first 100pt of downward article travel progressively dismisses the chrome.
+The card, masthead, deck and surrounding controls share a paused animator.
+Reversing a partial drag retraces it. Releasing settles to the nearer endpoint.
+After dismissal, upward travel restores chrome over the final 100pt to the top.
+A drag can also reverse while the previous text column is still visible.
+Momentum also tracks the top band and settles if the scroll stops inside it. At the bottom, a
+drag waits for release to restore the card and keep the article end in view.
+The last half-viewport, capped at a quarter of the scroll range, remains
+reserved for the bottom restore. Layout compensation is excluded from travel.
 Tests: `ScrollDirectionImmersionTrackerTests`.
 
 **Wide Scroll can open from a tap or a vertical reading gesture on a rail card.**

@@ -20,8 +20,7 @@ enum ReaderCardViewportPolicy {
     }
 }
 
-/// The host of a tracked reader: it takes the immersion signal, and it answers
-/// how far its immersed card extends past its resting footprint.
+/// The centered reader supplies the current presentation and applies drag and release updates.
 protocol ReaderImmersionTrackerDelegate: AnyObject {
     /// The reader wants the host chrome faded away (`immersed` true — reading is
     /// under way) or back in. `extendsCard` mirrors the host's own choice of
@@ -37,20 +36,13 @@ protocol ReaderImmersionTrackerDelegate: AnyObject {
         _ tracker: ScrollDirectionImmersionTracker, in scrollView: UIScrollView
     ) -> Bool
 
-    /// How much taller the live, immersed card is than its resting footprint —
-    /// i.e. how far the card's bottom edge travels back UP when the chrome
-    /// returns. It does not gate the bottom restore (the article's end can never
-    /// reach the restored edge while the taller card still owns the scroll
-    /// range); it marks the card as currently immersed and floors the downward
-    /// dismissal dead zone.
-    func immersionBottomExtension(for tracker: ScrollDirectionImmersionTracker) -> CGFloat
+    /// Nil for scroll views other than the centered card's focused reading surface.
+    func immersionProgress(in scrollView: UIScrollView) -> CGFloat?
+    func trackImmersion(progress: CGFloat)
+    func settleImmersion(immersed: Bool)
 }
 
-/// Detects "is the user reading on, or surfacing" under an arbitrary reader
-/// hierarchy and reports it as a single immersion signal: KVO on every nested
-/// scroll view for the scroll reader's direction, the play state of every nested
-/// RSVP controller. Generic over any reader hosted anywhere — nothing here is
-/// carousel- or card-specific.
+/// Drives chrome from the focused reader’s pan and momentum, or from RSVP playback.
 final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
 
     /// False on large/wide hosts, where scrolling must never change card chrome.
@@ -59,12 +51,10 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
     var allowsScrollDrivenImmersion = true {
         didSet {
             guard !allowsScrollDrivenImmersion else { return }
-            scrollRuns = [:]
+            cancelDrag()
         }
     }
 
-    /// The host this tracker reports to, and asks for the immersed card's extra
-    /// height.
     weak var delegate: ReaderImmersionTrackerDelegate?
 
     /// Whether the tracker currently reports. Side cards' readers are live but
@@ -73,19 +63,24 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
     var isActive = false {
         didSet {
             guard !isActive else { return }
-            scrollRuns = [:]
+            cancelDrag()
         }
     }
 
     private var scrollObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
     /// Ignore synchronous TextKit and UIKit offset writes during a card resize.
     private var applyingScrollImmersion = false
-    /// Per scroll view: the last seen offset and the directional run since the
-    /// last direction flip (positive = scrolling down the article).
-    private var scrollRuns: [ObjectIdentifier: (last: CGFloat, run: CGFloat)] = [:]
+    private weak var draggedScrollView: UIScrollView?
+    // Scroll Reader reparents its text pan onto the containing viewport.
+    private let panOwners = NSMapTable<UIPanGestureRecognizer, UIScrollView>.weakToWeakObjects()
+    private var lastFingerTranslation: CGFloat = 0
+    private var startingProgress: CGFloat?
+    private var lastProgress: CGFloat?
+    private var pendingBottomRestore = false
+    private var momentumSettle: Timer?
 
-    /// Downward travel (pt) before the chrome fades away.
-    private static let fadeOutTravel: CGFloat = 100
+    /// Finger travel from fully surfaced to fully immersed.
+    private static let transitionTravel: CGFloat = 100
     /// A downward reading gesture this close to the bottom must not dismiss
     /// chrome. The position-driven bottom restore is about to take ownership,
     /// and letting the directional rule fire in the same region makes the two
@@ -111,12 +106,9 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
     /// A long article takes the viewport-proportional zone unchanged; a short one
     /// is capped by its own length so it keeps a region where reading on still
     /// dismisses the chrome.
-    static func dismissalDeadZoneStart(
-        viewportHeight: CGFloat, scrollableRange: CGFloat, bottomExtension: CGFloat
-    ) -> CGFloat {
-        let desired = max(
-            bottomExtension, viewportHeight * bottomDismissalDeadZoneViewportFraction)
-        return min(desired, max(0, scrollableRange) * bottomDismissalDeadZoneRangeFraction)
+    private static func dismissalDeadZoneStart(viewportHeight: CGFloat, scrollableRange: CGFloat) -> CGFloat {
+        min(viewportHeight * bottomDismissalDeadZoneViewportFraction,
+            scrollableRange * bottomDismissalDeadZoneRangeFraction)
     }
 
     /// Hooks the immersion triggers onto `root`'s live content (KVO on every
@@ -131,75 +123,160 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
         for scrollView in Self.scrollViews(in: root.view) {
             let key = ObjectIdentifier(scrollView)
             guard scrollObservations[key] == nil else { continue }
+            panOwners.setObject(scrollView, forKey: scrollView.panGestureRecognizer)
+            scrollView.panGestureRecognizer.addTarget(self, action: #selector(panChanged(_:)))
             // Synchronous on purpose: isDragging/isDecelerating must be sampled
             // at change time — deferred to the next runloop, a quick flick's
             // whole gesture reads as already-settled.
-            scrollObservations[key] = scrollView.observe(\.contentOffset, options: [.new]) {
-                [weak self] scrollView, _ in
-                self?.handleOffsetChange(of: scrollView)
+            scrollObservations[key] = scrollView.observe(\.contentOffset, options: [.old]) {
+                [weak self] scrollView, change in
+                self?.handleOffsetChange(of: scrollView, previousOffset: change.oldValue?.y)
             }
         }
     }
 
-    private func handleOffsetChange(of scrollView: UIScrollView) {
+    private func handleOffsetChange(of scrollView: UIScrollView, previousOffset: CGFloat?) {
         guard isActive, allowsScrollDrivenImmersion, !applyingScrollImmersion,
-              !ScrollPresentationState.isSuppressed(for: scrollView) else { return }
-        let key = ObjectIdentifier(scrollView)
-        // Sample eligibility on every offset so the host can commit fullscreen
-        // when the last transitional line leaves, even during a fling or a jump.
-        let canReverse = delegate?.canReverseScrollDismissal(self, in: scrollView) ?? false
-        guard scrollView.isDragging || scrollView.isDecelerating else {
-            scrollRuns[key] = nil
-            return
-        }
-        // Distance from the content's top (0 = at the top).
-        let position = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
-        let maximumPosition = max(
-            0,
-            scrollView.contentSize.height + scrollView.adjustedContentInset.top
-                + scrollView.adjustedContentInset.bottom - scrollView.bounds.height)
-        let travelPosition = min(max(0, position), maximumPosition)
-            - ScrollPresentationState.offsetAdjustment(for: scrollView)
-        let previous = scrollRuns[key]
-        let delta = travelPosition - (previous?.last ?? travelPosition)
-        let remainingToBottom = max(0, maximumPosition - position)
-        let bottomExtension = max(0, delegate?.immersionBottomExtension(for: self) ?? 0)
-
-        if delta < 0, canReverse, scrollView.isDragging {
-            changeScrollImmersion(false, in: scrollView)
-            return
-        }
-        if bottomExtension > 0 {
-            if delta > 0, remainingToBottom <= Self.bottomRestoreTolerance {
-                changeScrollImmersion(false, in: scrollView)
-            } else {
-                scrollRuns[key] = (travelPosition, 0)
+              scrollView.isDecelerating, !scrollView.isDragging,
+              !ScrollPresentationState.isSuppressed(for: scrollView),
+              let progress = delegate?.immersionProgress(in: scrollView)
+        else { return }
+        let (position, maximum) = scrollPosition(in: scrollView)
+        guard maximum > 0 else { return }
+        let oldPosition = min(max(0, (previousOffset ?? scrollView.contentOffset.y)
+                                    + scrollView.adjustedContentInset.top), maximum)
+        if progress == 1 { _ = delegate?.canReverseScrollDismissal(self, in: scrollView) }
+        if progress > 0, maximum - position <= Self.bottomRestoreTolerance, position > oldPosition {
+            apply { delegate?.immersionTracker(self, didChangeImmersion: false, extendsCard: true) }
+        } else if position < oldPosition, position < Self.transitionTravel {
+            let next = min(progress, position / Self.transitionTravel)
+            if next < progress {
+                apply { delegate?.trackImmersion(progress: next) }
+                settleAfterMomentum(at: next, in: scrollView)
             }
-            return
-        }
-        let dismissalDeadZoneStart = Self.dismissalDeadZoneStart(
-            viewportHeight: scrollView.bounds.height, scrollableRange: maximumPosition,
-            bottomExtension: bottomExtension)
-        let run = delta < 0 || remainingToBottom <= dismissalDeadZoneStart
-            ? 0 : (previous?.run ?? 0) + delta
-        scrollRuns[key] = (travelPosition, run)
-        if run >= Self.fadeOutTravel, position > 0 {
-            changeScrollImmersion(true, in: scrollView)
         }
     }
 
-    private func changeScrollImmersion(_ immersed: Bool, in scrollView: UIScrollView) {
-        scrollRuns = [:]
+    private func scrollPosition(in scrollView: UIScrollView) -> (position: CGFloat, maximum: CGFloat) {
+        let insets = scrollView.adjustedContentInset
+        let maximum = max(0, scrollView.contentSize.height + insets.top + insets.bottom - scrollView.bounds.height)
+        return (min(max(0, scrollView.contentOffset.y + insets.top), maximum), maximum)
+    }
+
+    /// UIKit can clamp or compensate the offset while preparing a new viewport.
+    /// Finger translation in the window survives both changes and rubber-banding.
+    func trackDrag(in scrollView: UIScrollView, translation: CGPoint) {
+        guard isActive, allowsScrollDrivenImmersion,
+              let progress = delegate?.immersionProgress(in: scrollView) else { return }
+        if draggedScrollView !== scrollView {
+            guard abs(translation.y) > abs(translation.x) else { return }
+            draggedScrollView = scrollView
+            lastFingerTranslation = 0
+        }
+        let delta = lastFingerTranslation - translation.y
+        lastFingerTranslation = translation.y
+        guard delta != 0 else { return }
+        cancelMomentumSettle()
+        let (position, maximum) = scrollPosition(in: scrollView)
+        guard maximum > 0 else { return }
+        let remaining = maximum - position
+        pendingBottomRestore = progress > 0 && remaining <= Self.bottomRestoreTolerance && delta > 0
+
+        // A completed dismissal is reversible near the top or while its old
+        // column is still visible. Sample the column when fully immersed so
+        // revisiting it later cannot re-arm reversal.
+        let canReverse = progress == 1 && delegate?.canReverseScrollDismissal(self, in: scrollView) == true
+        let next: CGFloat
+        if delta > 0 {
+            let deadZone = Self.dismissalDeadZoneStart(viewportHeight: scrollView.bounds.height,
+                                                      scrollableRange: maximum)
+            guard remaining > deadZone else { return }
+            next = min(1, progress + delta / Self.transitionTravel)
+        } else if progress < 1 {
+            next = max(0, progress + delta / Self.transitionTravel)
+        } else {
+            let directional = canReverse ? max(0, 1 + delta / Self.transitionTravel) : 1
+            next = min(directional, position / Self.transitionTravel)
+        }
+        guard next != progress else { return }
+        if startingProgress == nil { startingProgress = progress }
+        lastProgress = next
+        apply {
+            delegate?.trackImmersion(progress: next)
+            // No animation is owed at an endpoint the finger already reached.
+            if next == 0 || next == 1 { delegate?.settleImmersion(immersed: next == 1) }
+        }
+    }
+
+    /// UIKit may coast to rest partway through the top band. Keep the same
+    /// position-driven presentation through its last offset, then settle it.
+    private func settleAfterMomentum(at progress: CGFloat, in scrollView: UIScrollView) {
+        if progress == 0 {
+            cancelMomentumSettle()
+            delegate?.settleImmersion(immersed: false)
+            return
+        }
+        guard momentumSettle == nil else { return }
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self, weak scrollView] timer in
+            guard let self, let scrollView else { timer.invalidate(); return }
+            guard !scrollView.isDecelerating, !scrollView.isTracking else { return }
+            self.cancelMomentumSettle()
+            if let current = self.delegate?.immersionProgress(in: scrollView) {
+                self.delegate?.settleImmersion(immersed: current >= 0.5)
+            }
+        }
+        momentumSettle = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func cancelMomentumSettle() {
+        momentumSettle?.invalidate()
+        momentumSettle = nil
+    }
+
+    @objc private func panChanged(_ pan: UIPanGestureRecognizer) {
+        guard let scrollView = panOwners.object(forKey: pan) else { return }
+        switch pan.state {
+        case .began, .changed:
+            trackDrag(in: scrollView, translation: pan.translation(in: scrollView.window))
+        case .ended where scrollView === draggedScrollView:
+            trackDrag(in: scrollView, translation: pan.translation(in: scrollView.window))
+            endDrag(cancelled: false)
+        case .cancelled, .failed:
+            if scrollView === draggedScrollView { endDrag(cancelled: true) }
+        default: break
+        }
+    }
+
+    func endDrag(cancelled: Bool) {
+        let progress = cancelled ? startingProgress : lastProgress
+        let restoreEnd = pendingBottomRestore && !cancelled
+        draggedScrollView = nil
+        startingProgress = nil
+        lastFingerTranslation = 0
+        lastProgress = nil
+        pendingBottomRestore = false
+        apply {
+            if restoreEnd {
+                delegate?.immersionTracker(self, didChangeImmersion: false, extendsCard: true)
+            } else if let progress {
+                delegate?.settleImmersion(immersed: progress >= 0.5)
+            }
+        }
+    }
+
+    private func cancelDrag() {
+        if momentumSettle != nil, let delegate {
+            cancelMomentumSettle()
+            delegate.settleImmersion(immersed: false)
+        }
+        if draggedScrollView != nil { endDrag(cancelled: true) }
+    }
+
+    private func apply(_ change: () -> Void) {
         applyingScrollImmersion = true
         defer { applyingScrollImmersion = false }
-        delegate?.immersionTracker(self, didChangeImmersion: immersed, extendsCard: true)
-        // Seed from the resized card so the next user offset can reverse it.
-        let insets = scrollView.adjustedContentInset
-        let maximum = max(0, scrollView.contentSize.height + insets.top + insets.bottom
-            - scrollView.bounds.height)
-        let position = min(max(0, scrollView.contentOffset.y + insets.top), maximum)
-        scrollRuns[ObjectIdentifier(scrollView)] = (
-            position - ScrollPresentationState.offsetAdjustment(for: scrollView), 0)
+        change()
     }
 
     /// RSVP immerses without the card-bottom extension: its layout is fixed, so

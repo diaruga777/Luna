@@ -549,6 +549,57 @@ final class ArticleCardsChromeTests: XCTestCase {
     }
 
     @MainActor
+    func testInteractiveChromeHoldsPartialCardAndBackdropUntilRelease() async throws {
+        let deck = makeArticleController(seed: "chrome-drag", title: "Interactive chrome",
+                                         content: UITestState.tableOfContents.fixture.contents.values.first)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = deck
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let index = deck.carousel.currentIndex
+        let card = try XCTUnwrap(deck.carousel.contentController(at: index) as? ReaderCardContentViewController)
+        let surface = try XCTUnwrap(deck.carousel.cardView(at: index))
+        let backdrop = try XCTUnwrap(deck.carousel.chromeBackdrop)
+        let restingWidth = surface.bounds.width
+        let animations = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(true)
+        defer { UIView.setAnimationsEnabled(animations) }
+
+        card.trackImmersion(progress: 0.3)
+        try await Task.sleep(for: .milliseconds(400))
+        let masthead = try XCTUnwrap(allSubviews(in: card.view).first { $0.accessibilityIdentifier == "reader.header.reflow" })
+        XCTAssertEqual(masthead.alpha, 1)
+        let partialWidth = try XCTUnwrap(surface.layer.presentation()).bounds.width
+        XCTAssertGreaterThan(partialWidth, restingWidth + 1)
+        XCTAssertLessThan(partialWidth, surface.bounds.width - 1)
+        XCTAssertEqual(try XCTUnwrap(backdrop.layer.presentation()).opacity, 0.7, accuracy: 0.03)
+        card.trackImmersion(progress: 0.7)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertGreaterThan(try XCTUnwrap(surface.layer.presentation()).bounds.width, partialWidth)
+        card.trackImmersion(progress: 0.25)
+        card.settleImmersion(immersed: false)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(deck.carousel.isImmersed)
+        XCTAssertEqual(surface.bounds.width, restingWidth, accuracy: 0.5)
+        XCTAssertEqual(backdrop.alpha, 1)
+        XCTAssertFalse(allSubviews(in: card.view).contains { $0.accessibilityIdentifier == "reader.header.reflow" })
+
+        card.trackImmersion(progress: 0.75)
+        card.settleImmersion(immersed: true)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(deck.carousel.isImmersed)
+        card.trackImmersion(progress: 0.4)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(try XCTUnwrap(backdrop.layer.presentation()).opacity, 0.6, accuracy: 0.03)
+        card.settleImmersion(immersed: false)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(deck.carousel.isImmersed)
+        XCTAssertEqual(surface.bounds.width, restingWidth, accuracy: 0.5)
+    }
+
+    @MainActor
     func testScrollDismissalCommitsOnceTransitionalLinesLeaveTheViewport() async throws {
         let content = UITestState.tableOfContents.fixture.contents.values.first
         let controller = makeArticleController(

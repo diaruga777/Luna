@@ -630,6 +630,7 @@ public final class CardCarouselViewController: UIViewController {
         // A lifecycle interruption must not leave eclipse dressing frozen over
         // the next appearance. `cancel()` settles according to whether totality
         // already committed the page turn.
+        finishInterruptedImmersion()
         pagingTransition.transition?.cancel()
         slots[currentIndex]?.content.cardDidLeaveCenter()
         updatePlaybackControls()
@@ -789,6 +790,15 @@ public final class CardCarouselViewController: UIViewController {
         horizontalInset: CGFloat? = nil,
         animated: Bool = false
     ) -> Bool {
+        finishInterruptedImmersion()
+        return applyImmersion(immersed, extendsCard: extendsCard, extendsToTop: extendsToTop,
+                              horizontalInset: horizontalInset, animated: animated)
+    }
+
+    private func applyImmersion(
+        _ immersed: Bool, extendsCard: Bool, extendsToTop: Bool, horizontalInset: CGFloat?,
+        animated: Bool, animator: UIViewPropertyAnimator? = nil
+    ) -> Bool {
         // A page turn starts un-immersed: an edge page pan first surfaces the
         // carousel synchronously. Immersing again mid-turn — a reader still
         // decelerating from a flick keeps reporting its travel through the
@@ -813,7 +823,7 @@ public final class CardCarouselViewController: UIViewController {
             immersionExtendsCard = extendsCard
             immersionExtendsToTop = extendsToTop
             immersionHorizontalInset = resolvedHorizontalInset
-            updateImmersionLayout(animated: animated)
+            updateImmersionLayout(animated: animated, animator: animator)
             return true
         }
         isImmersed = immersed
@@ -824,33 +834,107 @@ public final class CardCarouselViewController: UIViewController {
         // Immersion hands the runway under the card to the reader's own chrome.
         updatePlaybackControls()
         updatePullTabHint()
-        updateImmersionLayout(animated: animated)
+        updateImmersionLayout(animated: animated, animator: animator)
         return true
     }
 
     private var immersionGeneration = 0
 
-    private func updateImmersionLayout(animated: Bool) {
+    private var interactiveImmersion: UIViewPropertyAnimator?
+    public private(set) var isPreparingInteractiveImmersion = false
+
+    public var immersionProgress: CGFloat {
+        guard let animator = interactiveImmersion else { return isImmersed ? 1 : 0 }
+        return isImmersed ? animator.fractionComplete : 1 - animator.fractionComplete
+    }
+
+    /// Scrub one prepared layout in either direction. Its expensive TextKit work
+    /// happens only when the finger first leaves the resting endpoint.
+    public func trackImmersion(
+        progress: CGFloat, horizontalInset: CGFloat?, updateChrome: @escaping (Bool) -> Void
+    ) {
+        guard !isPagingGesture, !isTransitioning else { return }
+        let progress = min(max(progress, 0), 1)
+        if interactiveImmersion == nil {
+            guard progress != immersionProgress else { return }
+            let destination = !isImmersed
+            let animator = UIViewPropertyAnimator(duration: 0.32, curve: .linear)
+            animator.isUserInteractionEnabled = true
+            isPreparingInteractiveImmersion = true
+            defer { isPreparingInteractiveImmersion = false }
+            guard applyImmersion(destination, extendsCard: true, extendsToTop: true,
+                                 horizontalInset: horizontalInset, animated: true, animator: animator)
+            else { return }
+            animator.addAnimations { updateChrome(destination) }
+            animator.addCompletion { [weak self, weak animator] position in
+                guard let self, self.interactiveImmersion === animator else { return }
+                self.interactiveImmersion = nil
+                if position == .start {
+                    // UIKit rewinds the presentation. Restore the model, gestures,
+                    // text column and accessibility at the very same endpoint.
+                    self.isPreparingInteractiveImmersion = true
+                    UIView.performWithoutAnimation {
+                        _ = self.applyImmersion(!destination, extendsCard: true, extendsToTop: true,
+                                                horizontalInset: horizontalInset, animated: false)
+                        updateChrome(!destination)
+                    }
+                    self.isPreparingInteractiveImmersion = false
+                }
+            }
+            interactiveImmersion = animator
+            animator.pauseAnimation()
+        }
+        guard let animator = interactiveImmersion else { return }
+        if animator.isRunning { animator.pauseAnimation() }
+        animator.isReversed = false
+        animator.fractionComplete = isImmersed ? progress : 1 - progress
+    }
+
+    public func settleImmersion(immersed: Bool) {
+        guard let animator = interactiveImmersion else { return }
+        animator.isReversed = immersed != isImmersed
+        let remaining = abs(immersionProgress - (immersed ? 1 : 0))
+        if remaining < 0.001 || UIAccessibility.isReduceMotionEnabled {
+            animator.stopAnimation(false)
+            animator.finishAnimation(at: animator.isReversed ? .start : .end)
+        } else {
+            animator.continueAnimation(withTimingParameters: UICubicTimingParameters(animationCurve: .easeOut),
+                                       durationFactor: max(0.2, remaining))
+        }
+    }
+
+    private func finishInterruptedImmersion() {
+        guard let animator = interactiveImmersion else { return }
+        let endpoint: UIViewAnimatingPosition = animator.isReversed ? .start : .end
+        animator.stopAnimation(false)
+        animator.finishAnimation(at: endpoint)
+    }
+
+    private func updateImmersionLayout(animated: Bool, animator: UIViewPropertyAnimator?) {
         immersionGeneration += 1
         let generation = immersionGeneration
         let content = slots[currentIndex]?.content
         // Prepare the anchor even for an immediate / Reduce Motion resize.
         prepareCenteredContentForImmersionLayout()
-        guard animated, UIView.areAnimationsEnabled, !UIAccessibility.isReduceMotionEnabled else {
-            applyImmersionLayout()
-            content?.finishCardViewportTransition(completed: true)
-            return
+        let changes = {
+            self.applyImmersionLayout()
+            content?.animatePreparedCardViewportTransition()
         }
-        UIView.animate(
-            withDuration: 0.32, delay: 0,
-            options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState],
-            animations: {
-                self.applyImmersionLayout()
-                content?.animatePreparedCardViewportTransition()
-            }, completion: { [weak self] completed in
-                guard self?.immersionGeneration == generation else { return }
-                content?.finishCardViewportTransition(completed: completed)
-            })
+        let finish = { [weak self] (completed: Bool) in
+            guard self?.immersionGeneration == generation else { return }
+            content?.finishCardViewportTransition(completed: completed)
+        }
+        if let animator {
+            animator.addAnimations(changes)
+            animator.addCompletion { finish($0 == .end) }
+        } else if animated, UIView.areAnimationsEnabled, !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.32, delay: 0,
+                           options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState],
+                           animations: changes, completion: finish)
+        } else {
+            applyImmersionLayout()
+            finish(true)
+        }
     }
 
     // MARK: - Column aside (making room for a second card)
@@ -2068,7 +2152,8 @@ extension CardCarouselViewController: UIGestureRecognizerDelegate {
                 startsInsideCenteredCard: insideCenter,
                 pagesOnInCardSwipes: cardStyle(at: currentIndex).pagesOnInCardSwipes,
                 velocity: velocity)
-            if decision == .acceptAndSurface {
+            if decision != .reject { finishInterruptedImmersion() }
+            if decision == .acceptAndSurface || (decision == .accept && isImmersed) {
                 // Restore the resting card geometry before the same pan starts
                 // manipulating it, so immersion never costs a second swipe.
                 setImmersed(false, animated: false)

@@ -14,7 +14,7 @@
 //  - Going fullscreen fades the peeking side cards and bottom scrub strip, and
 //    expands Scroll into the safe width. Wide windows browse a continuous two-row preview grid;
 //    tapping or vertically scrolling a visible card expands it for reading.
-//    Portrait phones dismiss chrome while scrolling down and can reverse an unfinished dismissal.
+//    Portrait phones scrub chrome with the finger and bring it back at the article’s top.
 //    In RSVP, playing fades them out and pausing fades them back. Scroll
 //    mastheads join the content while chrome is dismissed; RSVP's stays fixed.
 //  - Long-pressing a card exposes its archive action through a context menu.
@@ -904,22 +904,39 @@ extension ArticleCardsViewController: ReaderCardContentDelegate {
             horizontalInset: expandedReaderInset(for: card, immersed: immersed),
             animated: true)
         else { return }
-        card.setCardChromeVisible(!immersed, animated: true)
+        applyReaderChrome(to: card, immersed: immersed, extendsCard: extendsCard, animated: true)
+    }
+
+    func readerCard(_ card: ReaderCardContentViewController, trackImmersion progress: CGFloat) {
+        guard inlineColumn == nil, card.isCentered else { return }
+        carousel.trackImmersion(progress: progress, horizontalInset: expandedReaderInset(for: card, immersed: true)) {
+            [weak self, weak card] immersed in
+            guard let self, let card else { return }
+            self.applyReaderChrome(to: card, immersed: immersed, extendsCard: true, animated: false)
+        }
+    }
+
+    private func applyReaderChrome(
+        to card: ReaderCardContentViewController, immersed: Bool, extendsCard: Bool, animated: Bool
+    ) {
+        card.setCardChromeVisible(!immersed, animated: animated)
         // The archive peek is card chrome too: it fades away with the
         // side-card peeks and returns with them.
-        archiveTray?.setChromeHidden(immersed, animated: true)
-        updateBottomModeSwitcher(immersed: immersed, animated: true)
-        UIView.animate(
-            withDuration: 0.32, delay: 0,
-            options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState]
-        ) {
-            self.footerContentFade.alpha = immersed && extendsCard ? 1 : 0
+        archiveTray?.setChromeHidden(immersed, animated: animated)
+        updateBottomModeSwitcher(immersed: immersed, animated: animated)
+        let fade = { self.footerContentFade.alpha = immersed && extendsCard ? 1 : 0 }
+        if animated {
+            UIView.animate(
+                withDuration: 0.32, delay: 0,
+                options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState], animations: fade)
+        } else {
+            fade()
         }
         // Slide the scroll indicator and the read-aloud circle between the
         // card edge and the screen edge in step with the immersion
         // (setImmersed's 0.32s ease-in-out).
-        layoutCardScrollIndicator(animated: true)
-        layoutReaderAudioToggle(animated: true)
+        layoutCardScrollIndicator(animated: animated)
+        layoutReaderAudioToggle(animated: animated)
     }
 
     /// A mode switch under a dismissed chrome swaps the reader's content without
@@ -1190,6 +1207,7 @@ protocol ReaderCardContentDelegate: AnyObject {
     /// fades.
     func readerCard(
         _ card: ReaderCardContentViewController, didChangeImmersion immersed: Bool, extendsCard: Bool)
+    func readerCard(_ card: ReaderCardContentViewController, trackImmersion progress: CGFloat)
     /// Whether the host viewport reserves scroll-reader chrome changes for taps.
     func readerCardUsesTapOnlyScrollChrome(_ card: ReaderCardContentViewController) -> Bool
     /// The card's live content changed what an immersed layout should do with
@@ -1333,8 +1351,17 @@ final class ReaderCardContentViewController: CardContentViewController,
         return false
     }
 
-    func immersionBottomExtension(for tracker: ScrollDirectionImmersionTracker) -> CGFloat {
-        immersionBottomExtension
+    func immersionProgress(in scrollView: UIScrollView) -> CGFloat? {
+        guard scrollView === titleScrollView else { return nil }
+        return (parent as? CardCarouselViewController)?.immersionProgress
+    }
+
+    func trackImmersion(progress: CGFloat) {
+        delegate?.readerCard(self, trackImmersion: progress)
+    }
+
+    func settleImmersion(immersed: Bool) {
+        (parent as? CardCarouselViewController)?.settleImmersion(immersed: immersed)
     }
 
     /// The extra viewport height reclaimed from both edges while immersed.
@@ -1727,6 +1754,10 @@ final class ReaderCardContentViewController: CardContentViewController,
     }
 
     override func prepareForCardViewportTransition(to size: CGSize, originDelta: CGPoint = .zero) {
+        let carousel = parent as? CardCarouselViewController
+        let interactive = carousel?.isPreparingInteractiveImmersion == true
+        let scrollDrivenViewportTransition = self.scrollDrivenViewportTransition || interactive
+        let isReversingScrollDismissal = self.isReversingScrollDismissal || (interactive && carousel?.isImmersed == false)
         let reversingTitle = isReversingScrollDismissal && isAnimatingScrollDismissal
             ? viewportTitlePresentation : nil
         if reversingTitle == nil { viewportTitlePresentation?.finish() }
@@ -1738,7 +1769,8 @@ final class ReaderCardContentViewController: CardContentViewController,
         // The carousel sets its destination state before preparing the content.
         // Capture the currently visible copy before changing that state locally.
         let source = cardChromeVisible || titleScrollView == nil ? titleHeader : scrollTitleHeader
-        if let carousel = parent as? CardCarouselViewController {
+        let sourceAlpha = source.alpha
+        if let carousel {
             cardChromeVisible = !carousel.isImmersed
         }
         isAnimatingScrollDismissal = scrollDrivenViewportTransition && !cardChromeVisible
@@ -1781,6 +1813,9 @@ final class ReaderCardContentViewController: CardContentViewController,
         viewportTitlePresentation = reversingTitle ?? source.prepareReflow(
             to: destinationFrame, viewportWidth: size.width,
             alignedScrollReader: destinationHeader.alignedScrollReader, in: view)
+        // Preparing TextKit can synchronously change the permanent header's
+        // alpha. The travelling copy inherits what was visible before that resize.
+        if reversingTitle == nil { viewportTitlePresentation?.surface.alpha = sourceAlpha }
         reversingTitle?.returnToSource = true
         if scrollDrivenViewportTransition, !cardChromeVisible {
             viewportTitleScrollOffset = titleScrollView?.contentOffset.y
@@ -2216,7 +2251,6 @@ private final class ReaderCardTitleHeaderView: UIView {
             surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             surface.clipsToBounds = true
             surface.isUserInteractionEnabled = false
-            surface.alpha = source.alpha
             surface.accessibilityIdentifier = "reader.header.reflow"
             host.addSubview(surface)
             crop = UIView(frame: sourceFrame)

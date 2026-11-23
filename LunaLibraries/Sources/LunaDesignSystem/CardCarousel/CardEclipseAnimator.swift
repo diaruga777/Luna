@@ -82,6 +82,7 @@ public final class CardEclipseTransition {
     /// while an interruption before totality is a cancelled one.
     private enum Phase: Equatable {
         case ready
+        case tracking
         case ingress
         case egress
         case completed
@@ -127,7 +128,7 @@ public final class CardEclipseTransition {
         dimmer.alpha = 0
         container.addSubview(dimmer)
 
-        corona = Self.makeCorona(frame: outgoingFrame)
+        corona = Self.makeCorona(frame: outgoingFrame, loadsHaloAsynchronously: true)
         corona.alpha = 0
         container.addSubview(corona)
 
@@ -182,11 +183,10 @@ public final class CardEclipseTransition {
         // The ingress is keyframed inside a property animator so a pan can scrub
         // it (scrubs linearly — keyframe timing then maps to finger travel).
         ingress = UIViewPropertyAnimator(duration: ingressDuration, curve: .easeInOut) {
-            UIView.animateKeyframes(withDuration: 0, delay: 0) {
+            incoming.center = incomingTargetCenter
+            incoming.transform = CGAffineTransform(scaleX: Self.zenithScale, y: Self.zenithScale)
+            UIView.animateKeyframes(withDuration: ingressDuration, delay: 0) {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 1) {
-                    incoming.center = incomingTargetCenter
-                    incoming.transform = CGAffineTransform(
-                        scaleX: Self.zenithScale, y: Self.zenithScale)
                     oppositeVeil?.alpha = 1
                 }
                 // The incoming card's resting darkness lifts only slightly while
@@ -247,14 +247,14 @@ public final class CardEclipseTransition {
 
     /// Scrubs the ingress to `fraction` (clamped to 0...1) of the way to zenith.
     public func update(fraction: CGFloat) {
-        guard phase == .ready || phase == .ingress else { return }
+        guard phase == .ready || phase == .tracking else { return }
         if phase == .ready {
-            phase = .ingress
+            phase = .tracking
+            ingress.pauseAnimation()
         }
-        // Starting paused avoids committing an automatic first frame before
-        // the gesture has supplied its interactive progress.
-        ingress.pauseAnimation()
-        ingress.fractionComplete = min(max(fraction, 0), 0.999)
+        if ingress.state == .active {
+            ingress.fractionComplete = min(max(fraction, 0), 0.999)
+        }
     }
 
     /// Plays the rest of the ingress, then the zenith swap and egress.
@@ -264,7 +264,9 @@ public final class CardEclipseTransition {
             animateToFinish()
             return
         }
-        guard phase == .ingress else { return }
+        guard phase == .tracking else { return }
+        phase = .ingress
+        guard ingress.state == .active else { runZenithAndEgress(); return }
         ingress.isReversed = false
         ingress.continueAnimation(
             withTimingParameters: UICubicTimingParameters(animationCurve: .easeIn),
@@ -278,7 +280,9 @@ public final class CardEclipseTransition {
             terminate(finished: false)
             return
         }
-        guard phase == .ingress else { return }
+        guard phase == .tracking else { return }
+        phase = .ingress
+        guard ingress.state == .active else { terminate(finished: false); return }
         ingress.isReversed = true
         ingress.continueAnimation(
             withTimingParameters: UICubicTimingParameters(animationCurve: .easeOut),
@@ -293,7 +297,7 @@ public final class CardEclipseTransition {
         switch phase {
         case .ready:
             terminate(finished: false)
-        case .ingress:
+        case .tracking, .ingress:
             ingress.stopAnimation(true)
             terminate(finished: false)
         case .egress:
@@ -385,11 +389,11 @@ public final class CardEclipseTransition {
     /// a chromosphere hairline on the limb, a power-law halo, and uneven
     /// equatorial streamers, so the light reads as a corona rather than a lamp
     /// behind the card.
-    public static func makeCorona(frame: CGRect) -> UIView {
+    public static func makeCorona(frame: CGRect, loadsHaloAsynchronously: Bool = false) -> UIView {
         let corona = EclipseCoronaView(
             bodySize: frame.size,
             cornerRadius: CarouselCardView.cornerRadius,
-            tint: LunaSurfacePalette.atmosphereTint)
+            tint: LunaSurfacePalette.atmosphereTint, loadsHaloAsynchronously: loadsHaloAsynchronously)
         corona.frame = frame
         return corona
     }

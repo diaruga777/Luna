@@ -104,8 +104,8 @@ public enum EclipseCorona {
     // Cache reads/writes happen on the main thread only. `prewarm` renders on a
     // background queue but hops back here to store.
     @MainActor private static var exteriorCache: [String: UIImage] = [:]
-    /// Geometries a `prewarm` is currently rendering, so a second call is a no-op.
-    @MainActor private static var prewarming: Set<String> = []
+    /// Consumers waiting on the same background render share its result.
+    @MainActor private static var prewarming: [String: [(UIImage?) -> Void]] = [:]
 
     private static func exteriorKey(
         silhouetteSize: CGSize, cornerRadius: CGFloat, tint: UIColor,
@@ -173,21 +173,31 @@ public enum EclipseCorona {
     public static func prewarm(
         bodySize: CGSize, cornerRadius: CGFloat, tint: UIColor,
         reach: CGFloat? = nil,
-        scale: CGFloat = transitionScale
+        scale: CGFloat = transitionScale,
+        completion: ((UIImage?) -> Void)? = nil
     ) {
-        guard bodySize.width > 1, bodySize.height > 1 else { return }
+        guard bodySize.width > 1, bodySize.height > 1 else { completion?(nil); return }
         let throwDistance = reach ?? EclipseCorona.reach(for: bodySize)
         let key = exteriorKey(
             silhouetteSize: bodySize, cornerRadius: cornerRadius, tint: tint,
             reach: throwDistance, scale: scale)
-        guard exteriorCache[key] == nil, prewarming.insert(key).inserted else { return }
+        if let image = exteriorCache[key] {
+            completion?(image)
+            return
+        }
+        if prewarming[key] != nil {
+            if let completion { prewarming[key]?.append(completion) }
+            return
+        }
+        prewarming[key] = completion.map { [$0] } ?? []
         DispatchQueue.global(qos: .userInitiated).async {
             let image = renderExterior(
                 silhouetteSize: bodySize, cornerRadius: cornerRadius,
                 tint: tint, reach: throwDistance, scale: scale)
             Task { @MainActor in
-                prewarming.remove(key)
-                if let image, exteriorCache[key] == nil { exteriorCache[key] = image }
+                let callbacks = prewarming.removeValue(forKey: key) ?? []
+                if let image { exteriorCache[key] = image }
+                for callback in callbacks { callback(image) }
             }
         }
     }
@@ -543,7 +553,8 @@ public final class EclipseCoronaView: UIView {
         tint: UIColor,
         light: UIColor? = nil,
         reach: CGFloat? = nil,
-        scale: CGFloat = EclipseCorona.transitionScale
+        scale: CGFloat = EclipseCorona.transitionScale,
+        loadsHaloAsynchronously: Bool = false
     ) {
         self.cornerRadius = cornerRadius
         super.init(frame: CGRect(origin: .zero, size: bodySize))
@@ -557,14 +568,20 @@ public final class EclipseCoronaView: UIView {
         // when the body resizes.
         halo.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         halo.contentMode = .scaleToFill
-        let image = EclipseCorona.exteriorImage(
-            silhouetteSize: bodySize, cornerRadius: cornerRadius, tint: tint,
-            reach: reach, scale: scale)
-        if let light {
-            halo.image = image?.withRenderingMode(.alwaysTemplate)
-            halo.tintColor = light
+        let installImage = { [weak halo] (image: UIImage?) in
+            if let light {
+                halo?.image = image?.withRenderingMode(.alwaysTemplate)
+                halo?.tintColor = light
+            } else {
+                halo?.image = image
+            }
+        }
+        if loadsHaloAsynchronously {
+            EclipseCorona.prewarm(bodySize: bodySize, cornerRadius: cornerRadius, tint: tint,
+                                  reach: reach, scale: scale, completion: installImage)
         } else {
-            halo.image = image
+            installImage(EclipseCorona.exteriorImage(silhouetteSize: bodySize, cornerRadius: cornerRadius,
+                                                     tint: tint, reach: reach, scale: scale))
         }
         addSubview(halo)
 

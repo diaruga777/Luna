@@ -479,9 +479,8 @@ public final class CardCarouselViewController: UIViewController {
     /// Finger-travel distance mapping the pan translation to the fraction.
     private var interactiveTravel: CGFloat = 1
     private var interactiveDirection: CGFloat = 1
-    /// Set when a page pan already paged non-interactively (Reduce Motion), so
-    /// further .changed events in the same gesture don't page again.
-    private var pagePanConsumed = false
+    /// Reduce Motion uses the same release decision with a crossfade page.
+    private var reducedMotionPageStep: Int?
     /// True from the moment a page pan is accepted until the touch leaves. The
     /// transition may wait for a nonzero translation, so `isTransitioning`
     /// alone leaves a frame in which the deck still takes immersion changes from
@@ -1819,7 +1818,7 @@ public final class CardCarouselViewController: UIViewController {
         let translation = gesture.translation(in: cardArea).x * style.pageSwipeMovementMultiplier
         switch gesture.state {
         case .began:
-            pagePanConsumed = false
+            reducedMotionPageStep = nil
             recordCardPagingSwipeForPullTabHint()
             relinquishScrollingClaimedByPagePan()
             updateInteractivePage(translation: translation)
@@ -1827,7 +1826,6 @@ public final class CardCarouselViewController: UIViewController {
             updateInteractivePage(translation: translation)
         case .ended, .cancelled, .failed:
             isPagingGesture = false
-            guard case .interactive(let transition) = pagingTransition else { return }
             // Keep progress signed relative to the original target. Reversing
             // past the touch origin must cancel, never advance the same card.
             let fraction = min(max(translation * interactiveDirection / interactiveTravel, 0), 1)
@@ -1836,10 +1834,11 @@ public final class CardCarouselViewController: UIViewController {
             let shouldFinish = gesture.state == .ended
                 && (fraction > 0.5 || (fraction > 0.08 && towardTarget > 350))
                 && towardTarget > -350
-            if shouldFinish {
-                transition.finishInteractive()
-            } else {
-                transition.cancelInteractive()
+            if let step = reducedMotionPageStep {
+                reducedMotionPageStep = nil
+                if shouldFinish { page(by: step) }
+            } else if case .interactive(let transition) = pagingTransition {
+                if shouldFinish { transition.finishInteractive() } else { transition.cancelInteractive() }
             }
         default:
             break
@@ -1873,7 +1872,7 @@ public final class CardCarouselViewController: UIViewController {
     }
 
     private func updateInteractivePage(translation: CGFloat) {
-        if case .none = pagingTransition, !pagePanConsumed {
+        if case .none = pagingTransition, reducedMotionPageStep == nil {
             beginInteractivePage(translation: translation)
         }
         guard case .interactive(let transition) = pagingTransition else { return }
@@ -1885,20 +1884,18 @@ public final class CardCarouselViewController: UIViewController {
         let step = translation < 0 ? 1 : -1
         let target = currentIndex + step
         guard target >= 0, target < count else { return }
-        if UIAccessibility.isReduceMotionEnabled {
-            // No interactive tracking — settle the gesture as a plain page.
-            pagePanConsumed = true
-            page(by: step)
-            return
-        }
-        reportNavigationTarget(target)
-        guard let transition = makeEclipseTransition(to: target) else { return }
         // Finger travel maps to the incoming card's journey from its peek slot
         // to center.
         interactiveTravel = max(
             abs(metrics.centerX(forSlotOffset: step) - metrics.centerX(forSlotOffset: 0)),
             1)
         interactiveDirection = translation < 0 ? -1 : 1
+        if UIAccessibility.isReduceMotionEnabled {
+            reducedMotionPageStep = step
+            return
+        }
+        reportNavigationTarget(target)
+        guard let transition = makeEclipseTransition(to: target) else { return }
         pagingTransition = .interactive(transition)
     }
 

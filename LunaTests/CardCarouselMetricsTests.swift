@@ -1203,6 +1203,40 @@ final class CardCarouselInteractivePagingTests: XCTestCase {
         override func velocity(in view: UIView?) -> CGPoint { CGPoint(x: speed, y: 0) }
     }
 
+    func testHeldPageSwipeTracksAndHoldsIntermediatePositions() async throws {
+        let source = MiniCardPagingDataSource()
+        let carousel = CardCarouselViewController()
+        carousel.dataSource = source
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = carousel
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        carousel.reloadData(centeringAt: 3)
+        let incoming = try XCTUnwrap(carousel.cardView(at: 4))
+        let start = incoming.center.x
+        let animations = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(true)
+        defer { UIView.setAnimationsEnabled(animations) }
+        try await Task.sleep(for: .milliseconds(80))
+        let pan = Pan()
+        pan.drag = -50
+        carousel.perform(NSSelectorFromString("handlePagePan:"), with: pan)
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertEqual(try XCTUnwrap(incoming.layer.presentation()).position.x, start - 50, accuracy: 2)
+        pan.reportedState = .changed
+        pan.drag = -120
+        carousel.perform(NSSelectorFromString("handlePagePan:"), with: pan)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(try XCTUnwrap(incoming.layer.presentation()).position.x, start - 120, accuracy: 2)
+        XCTAssertEqual(carousel.currentIndex, 3)
+        pan.reportedState = .cancelled
+        carousel.perform(NSSelectorFromString("handlePagePan:"), with: pan)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(carousel.currentIndex, 3)
+    }
+
     func testQuickFlickWithoutAChangedEventFinishesOneCard() async throws {
         let source = MiniCardPagingDataSource()
         let carousel = CardCarouselViewController()

@@ -657,6 +657,10 @@ onboarding, neither of which has a kind. Card GEOMETRY went the other way: `fit`
 and `topOverflow` were per-kind, and that is precisely what made paging between
 kinds relayout the card, so there is now one frame and no kind can state one.
 
+During horizontal paging, the finger scrubs the incoming card's position and
+scale directly. The eclipse lighting has its own keyframes. A cold halo image
+renders in the background while the card continues tracking the gesture.
+
 The article kind's own answers:
 
 - `contentEdgeFadeHeight` 28 (horizontal swipes inside every card page; the

@@ -421,6 +421,45 @@ final class VaultMusicTests: XCTestCase {
         XCTAssertEqual(player.repeatMode, .one)
         player.togglePlayPause()
     }
+
+    @MainActor func testShuffledVaultQueueRepeatsWithoutReplayingItsLastSongFirst() async throws {
+        let root = temporary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = VaultMusicController(directory: root)
+        let source = root.appendingPathComponent("source.wav")
+        try wave(seconds: 30).write(to: source)
+        for index in 1...4 {
+            try await vault.importSong(at: source, key: "song-\(index)", title: "Song \(index)", playlists: [])
+        }
+        XCTAssertEqual(vault.songs.count, 4)
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let engine = AVPlayer()
+        let player = MusicPlaybackController(defaults: defaults, vault: vault, filePlayer: engine)
+        defer { player.pause() }
+
+        try await player.play(vault.songs, shuffle: true)
+        let originalIDs = vault.songs.map(\.persistentID)
+        player.cycleRepeat()
+
+        for _ in 0..<2 {
+            for index in 1..<vault.songs.count {
+                player.next()
+                try await until { player.currentIndex == index && engine.currentItem != nil }
+            }
+            let previousLast = player.nowPlaying?.persistentID
+            let lastItem = try XCTUnwrap(engine.currentItem)
+            NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: lastItem)
+            try await until { player.currentIndex == 0 && engine.currentItem != nil && engine.currentItem !== lastItem }
+            XCTAssertEqual(player.queue.map(\.persistentID).sorted(), originalIDs.sorted())
+            XCTAssertEqual(player.nowPlaying?.persistentID, player.queue.first?.persistentID)
+            XCTAssertNotEqual(player.nowPlaying?.persistentID, previousLast)
+        }
+        let data = try XCTUnwrap(defaults.data(forKey: "LunaMusic.playbackQueue.v1"))
+        let snapshot = try JSONDecoder().decode(MusicQueueSnapshot.self, from: data)
+        XCTAssertEqual(snapshot.originalSongIDs, originalIDs)
+        XCTAssertEqual(snapshot.songIDs, player.queue.map(\.persistentID))
+    }
+
     @MainActor func testPauseLeavesRestoredMusicAndPodcastQueuesUntouched() throws {
         let root = temporary(); defer { try? FileManager.default.removeItem(at: root) }
         let defaults = UserDefaults(suiteName: UUID().uuidString)!

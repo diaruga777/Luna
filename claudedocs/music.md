@@ -79,6 +79,12 @@ playlists cannot. Queue editing, seeking, shuffle, repeat and the same compact/f
 player work for both sources. Queue snapshots preserve source-qualified identities
 and restore paused; legacy numeric Apple queue IDs still decode.
 
+With Repeat All and Shuffle on, the queue gets a new order each time it wraps.
+Songs from the end of the previous pass have weights of 0%, 5%, 10%, 15%, and
+20% at distances of one through five positions across the boundary, and full
+weight at six or more. Each queue entry is picked once per pass. A queue with
+only one distinct song can only repeat that song.
+
 Vault tracks use AVPlayer: downloaded files play directly, and uncached files use
 `AVAssetResourceLoader` over the paired Mac connection. Ranges are 512 KiB, verified
 against the Mac's file version before/after reading, deduplicated in flight and

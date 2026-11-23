@@ -54,6 +54,15 @@ public final class MusicPlaybackController: ObservableObject {
     private var requestID = UUID()
     private var queueMutation: Task<Void, Never>?
     private var unshuffledIDs: [MusicID] = []
+    private var playedSystemQueueTail: MusicID?
+
+    private var shouldReshuffleOnRepeat: Bool {
+        guard shuffleEnabled, repeatMode == .all, let firstID = queue.first?.persistentID else { return false }
+        return queue.dropFirst().contains { $0.persistentID != firstID }
+    }
+    private var systemRepeatMode: MPMusicRepeatMode {
+        shouldReshuffleOnRepeat ? .none : repeatMode
+    }
 
     private let filePlayer: AVPlayer
     lazy var fileSession: MPNowPlayingSession = {
@@ -172,27 +181,39 @@ public final class MusicPlaybackController: ObservableObject {
             refresh()
             return
         }
-        guard queue.indices.contains(currentIndex), let current = nowPlaying else { throw MusicPlaybackError.emptyQueue }
+        try await prepareSystemQueue(recordPlaylistPlay: true)
+    }
+
+    private func prepareSystemQueue(recordPlaylistPlay: Bool) async throws {
         isPreparing = true
-        defer { isPreparing = false }
         let generation = UUID()
         requestID = generation
+        defer {
+            if requestID == generation && isPreparing {
+                isPreparing = false
+                isBuffering = false
+            }
+        }
+        await queueMutation?.value
+        guard requestID == generation else { throw CancellationError() }
+        guard queue.indices.contains(currentIndex), let current = nowPlaying else { throw MusicPlaybackError.emptyQueue }
         let descriptor = MPMusicPlayerMediaItemQueueDescriptor(itemCollection: MPMediaItemCollection(items: queue.compactMap(\.mediaItem)))
         descriptor.startItem = current.mediaItem
         if let media = current.mediaItem { descriptor.setStartTime(playbackTime, for: media) }
         player.shuffleMode = .off
-        player.repeatMode = repeatMode
+        player.repeatMode = systemRepeatMode
         player.setQueue(with: descriptor)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            player.prepareToPlay { error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume() }
-            }
+        let error: Error? = await withCheckedContinuation { continuation in
+            player.prepareToPlay { continuation.resume(returning: $0) }
         }
         guard requestID == generation else { throw CancellationError() }
+        if let error { throw error }
         needsPreparation = false
-        pendingPlaylistID = sourcePlaylistID
+        isPreparing = false
+        isBuffering = false
+        if recordPlaylistPlay { pendingPlaylistID = sourcePlaylistID }
         errorMessage = nil
+        player.repeatMode = systemRepeatMode
         player.play()
         refresh()
         changed()
@@ -232,11 +253,14 @@ public final class MusicPlaybackController: ObservableObject {
     private func start(_ items: [MusicSong], playlist: MusicPlaylist?, shuffled: Bool, originalIDs: [MusicID]) async throws {
         guard !items.isEmpty else { throw MusicPlaybackError.emptyQueue }
         willPlay?()
+        playedSystemQueueTail = nil
+        isPreparing = true
         if items.contains(where: { $0.source == .vault }) {
             let generation = UUID(); requestID = generation
             if let queueMutation { await queueMutation.value }
             guard requestID == generation else { throw CancellationError() }
             systemPlayer?.stop(); filePlayer.pause(); loader?.cancel()
+            isPreparing = false
             usesFileQueue = true; pendingSnapshot = nil; needsPreparation = false
             queue = items; unshuffledIDs = originalIDs; currentIndex = 0
             sourcePlaylistName = playlist?.name; sourcePlaylistID = playlist?.persistentID
@@ -257,7 +281,6 @@ public final class MusicPlaybackController: ObservableObject {
         needsPreparation = false
         errorMessage = nil
         player.shuffleMode = .off
-        player.repeatMode = repeatMode
         player.setQueue(with: MPMediaItemCollection(items: items.compactMap(\.mediaItem)))
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -267,16 +290,19 @@ public final class MusicPlaybackController: ObservableObject {
                 }
             }
             guard requestID == id else { throw CancellationError() }
+            isPreparing = false
             queue = items
             unshuffledIDs = originalIDs
             sourcePlaylistName = playlist?.name
             sourcePlaylistID = playlist?.persistentID
             shuffleEnabled = shuffled
             pendingPlaylistID = playlist?.persistentID
+            player.repeatMode = systemRepeatMode
             player.play()
             refresh()
         } catch {
             if requestID == id {
+                isPreparing = false
                 errorMessage = error.localizedDescription
                 pendingPlaylistID = nil
                 queue = []
@@ -290,6 +316,7 @@ public final class MusicPlaybackController: ObservableObject {
     public func pause() {
         let preparing = isPreparing || advancing
         requestID = UUID(); isPreparing = false; advancing = false
+        playedSystemQueueTail = nil
         sessionActivation.cancel()
         filePlaybackRequested = false; isBuffering = false
         filePlayer.pause()
@@ -300,7 +327,7 @@ public final class MusicPlaybackController: ObservableObject {
     }
 
     public func togglePlayPause() {
-        if !isPlaying { willPlay?() }
+        if !isPlaying && !isBuffering { willPlay?() }
         if usesFileQueue {
             if isPlaying || filePlaybackRequested {
                 filePlaybackRequested = false; isBuffering = false; filePlayer.pause()
@@ -309,7 +336,8 @@ public final class MusicPlaybackController: ObservableObject {
             } else { Task { do { try await resume() } catch { report(error) } } }
             return
         }
-        if needsPreparation {
+        if isBuffering { pause() }
+        else if needsPreparation {
             Task { do { try await resume() } catch { errorMessage = error.localizedDescription; changed() } }
         } else {
             if player.playbackState == .playing { player.pause() }
@@ -322,6 +350,10 @@ public final class MusicPlaybackController: ObservableObject {
         cancelSystemBack()
         if usesFileQueue { if needsPreparation { moveRestoredSelection(by: 1) } else { advanceFileQueue(by: 1) }; return }
         if needsPreparation { moveRestoredSelection(by: 1); return }
+        if shouldReshuffleOnRepeat, player.indexOfNowPlayingItem == queue.count - 1 {
+            restartShuffledSystemQueue(autoplay: player.playbackState == .playing)
+            return
+        }
         player.skipToNextItem(); refresh()
     }
     public func previous(completion: ((Bool) -> Void)? = nil) {
@@ -372,13 +404,14 @@ public final class MusicPlaybackController: ObservableObject {
         case .one: repeatMode = .none
         @unknown default: repeatMode = .none
         }
-        if !needsPreparation && !usesFileQueue { player.repeatMode = repeatMode }
+        if !needsPreparation && !usesFileQueue { systemPlayer?.repeatMode = systemRepeatMode }
         changed()
     }
 
     public func setShuffle(_ enabled: Bool) {
         guard shuffleEnabled != enabled else { return }
         shuffleEnabled = enabled
+        if !needsPreparation && !usesFileQueue { systemPlayer?.repeatMode = systemRepeatMode }
         let order = unshuffledIDs
         mutateUpcoming { items in
             if enabled { items.shuffle() }
@@ -433,6 +466,7 @@ public final class MusicPlaybackController: ObservableObject {
             await prior?.value
             guard let self, self.requestID == generation else { return }
             self.refresh()
+            guard self.requestID == generation else { return }
             let index = self.currentIndex
             guard self.queue.indices.contains(index), let current = self.nowPlaying else { return }
             let expectedID = current.persistentID
@@ -459,25 +493,45 @@ public final class MusicPlaybackController: ObservableObject {
             }
             guard self.requestID == generation else { return }
             if let error = result.1 { self.errorMessage = error.localizedDescription }
-            else { self.queue = result.0.items.map(MusicSong.init) }
+            else {
+                self.queue = result.0.items.map(MusicSong.init)
+                self.player.repeatMode = self.systemRepeatMode
+            }
             self.refresh()
             self.changed()
         }
     }
 
     private func refresh() {
-        guard !needsPreparation else { return }
+        guard !needsPreparation && !isPreparing else { return }
         if usesFileQueue { refreshFileQueue(); return }
         // A podcast-only background launch must not create an empty Apple Music
         // playback client alongside the app-owned podcast session.
         guard let player = systemPlayer else { return }
+        let state = player.playbackState
+        let item = player.nowPlayingItem.map(MusicSong.init)
+        let index = player.indexOfNowPlayingItem
+        // MediaPlayer can clear the current item at the end or reset to a paused
+        // first item on a system Next command.
+        let reachedEnd = state == .stopped || (state == .paused && index == 0 && item?.persistentID == queue.first?.persistentID)
+        if reachedEnd, shouldReshuffleOnRepeat,
+           let tail = playedSystemQueueTail, tail == queue.last?.persistentID {
+            restartShuffledSystemQueue(autoplay: true)
+            return
+        }
+        if state == .playing {
+            if let item, index != NSNotFound {
+                playedSystemQueueTail = index == queue.count - 1 ? item.persistentID : nil
+            }
+        } else {
+            playedSystemQueueTail = nil
+        }
         let oldID = nowPlaying?.persistentID
         let oldPlaying = isPlaying
         let oldIndex = currentIndex
-        nowPlaying = player.nowPlayingItem.map(MusicSong.init)
-        let index = player.indexOfNowPlayingItem
+        nowPlaying = item
         currentIndex = index == NSNotFound ? 0 : index
-        isPlaying = player.playbackState == .playing
+        isPlaying = state == .playing
         let time = player.currentPlaybackTime
         playbackTime = time.isFinite ? max(0, time) : 0
         duration = nowPlaying?.playbackDuration ?? 0
@@ -490,6 +544,28 @@ public final class MusicPlaybackController: ObservableObject {
         }
         if oldID != nowPlaying?.persistentID || oldPlaying != isPlaying || oldIndex != currentIndex { changed() }
         else if isPlaying && Date().timeIntervalSince(lastPersistence) >= 5 { persistQueue() }
+    }
+
+    private func restartShuffledSystemQueue(autoplay: Bool) {
+        let generation = UUID()
+        requestID = generation
+        playedSystemQueueTail = nil
+        needsPreparation = true
+        var generator = SystemRandomNumberGenerator()
+        queue = MusicQueuePlanner.reshuffledForRepeat(queue, identifiedBy: \.persistentID, using: &generator)
+        isBuffering = autoplay
+        isPlaying = false
+        currentIndex = 0
+        nowPlaying = queue.first
+        duration = nowPlaying?.playbackDuration ?? 0
+        playbackTime = 0
+        changed()
+        guard autoplay else { return }
+        Task {
+            guard requestID == generation, !isPreparing else { return }
+            do { try await prepareSystemQueue(recordPlaylistPlay: false) }
+            catch { report(error) }
+        }
     }
 
     private func moveRestoredSelection(by offset: Int) {
@@ -530,7 +606,8 @@ public final class MusicPlaybackController: ObservableObject {
         filePlayer.automaticallyWaitsToMinimizeStalling = false
         observers.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
             Task { @MainActor in
-                guard let self, self.usesFileQueue, note.object as? AVPlayerItem === self.filePlayer.currentItem else { return }
+                guard let self, self.usesFileQueue, self.filePlaybackRequested,
+                      note.object as? AVPlayerItem === self.filePlayer.currentItem else { return }
                 self.advanceFileQueue(by: 1, ended: true)
             }
         })
@@ -643,16 +720,20 @@ public final class MusicPlaybackController: ObservableObject {
     }
     private func advanceFileQueue(by offset: Int, ended: Bool = false, completion: ((Bool) -> Void)? = nil) {
         guard !queue.isEmpty else { completion?(false); return }
-        var index = currentIndex + offset
-        if ended && repeatMode == .one { index = currentIndex }
-        if index >= queue.count {
-            if repeatMode == .all { index = 0 }
-            else { pause(); playbackTime = duration; changed(); return }
-        }
-        index = max(0, index)
+        let generation = requestID
         Task {
+            guard requestID == generation else { completion?(false); return }
+            var index = ended && repeatMode == .one ? currentIndex : currentIndex + offset
+            if index >= queue.count {
+                guard repeatMode == .all else { pause(); playbackTime = duration; changed(); return }
+                if shouldReshuffleOnRepeat {
+                    var generator = SystemRandomNumberGenerator()
+                    queue = MusicQueuePlanner.reshuffledForRepeat(queue, identifiedBy: \.persistentID, using: &generator)
+                }
+                index = 0
+            }
             do {
-                try await selectFileQueueItem(at: index)
+                try await selectFileQueueItem(at: max(0, index))
                 if completion != nil, nowPlaying?.source == .vault {
                     let revision = requestID
                     while filePlayer.currentItem?.status == .unknown, requestID == revision {

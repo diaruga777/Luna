@@ -36,4 +36,40 @@ public enum MusicQueuePlanner {
         remaining.shuffle(using: &generator)
         return [selected] + remaining
     }
+
+    static func reshuffledForRepeat<Song, ID: Hashable, R: RandomNumberGenerator>(
+        _ queue: [Song], identifiedBy id: KeyPath<Song, ID>, using generator: inout R
+    ) -> [Song] {
+        guard queue.count > 1 else { return queue }
+        let boundaryWeights = [0, 5, 10, 15, 20]
+        // Use the most recent play of each song within the boundary window.
+        let tail = queue.suffix(boundaryWeights.count)
+        var recentDistances: [ID: Int] = [:]
+        for index in tail.indices { recentDistances[tail[index][keyPath: id]] = queue.count - index }
+        var remaining = queue.map { song in
+            (song: song, distanceFromEnd: recentDistances[song[keyPath: id]] ?? boundaryWeights.count + 1)
+        }
+        var result: [Song] = []
+        result.reserveCapacity(queue.count)
+        for nextIndex in 0..<min(boundaryWeights.count, queue.count) {
+            let weights = remaining.map { previous in
+                let distance = previous.distanceFromEnd + nextIndex
+                return distance <= boundaryWeights.count ? boundaryWeights[distance - 1] : 100
+            }
+            let totalWeight = weights.reduce(0, +)
+            // Queue edits can leave multiple copies of the same song and no alternatives.
+            guard totalWeight > 0 else { break }
+            var draw = Int.random(in: 0..<totalWeight, using: &generator)
+            for (index, weight) in weights.enumerated() {
+                if draw < weight {
+                    result.append(remaining.remove(at: index).song)
+                    break
+                }
+                draw -= weight
+            }
+        }
+        remaining.shuffle(using: &generator)
+        result.append(contentsOf: remaining.map(\.song))
+        return result
+    }
 }

@@ -65,6 +65,48 @@ final class MusicQueuePlannerTests: XCTestCase {
         var generator = SeededGenerator()
         XCTAssertEqual(MusicQueuePlanner.songIDs(startingWith: 1, playlist: nil, using: &generator), [1])
     }
+
+    func testRepeatShufflePreservesShortQueuesWithoutAdjacentRepeats() {
+        var generator = SeededGenerator()
+        for count in 0...8 {
+            let previous = Array(0..<count)
+            for _ in 0..<100 {
+                let next = MusicQueuePlanner.reshuffledForRepeat(previous, identifiedBy: \.self, using: &generator)
+                XCTAssertEqual(next.sorted(), previous)
+                if count > 1 { XCTAssertNotEqual(next.first, previous.last) }
+            }
+        }
+    }
+
+    func testRepeatShuffleAccountsForAnotherCopyOfTheLastSong() {
+        var generator = SeededGenerator()
+        for _ in 0..<100 {
+            let next = MusicQueuePlanner.reshuffledForRepeat([1, 2, 1], identifiedBy: \.self, using: &generator)
+            XCTAssertEqual(next, [2, 1, 1])
+        }
+        let onlyOneSong = MusicQueuePlanner.reshuffledForRepeat([1, 1], identifiedBy: \.self, using: &generator)
+        XCTAssertEqual(onlyOneSong, [1, 1])
+    }
+
+    func testRepeatShuffleWeightsBothSidesOfTheBoundary() {
+        var generator = SeededGenerator()
+        let previous = Array(0..<7)
+        let sampleCount = 30_000
+        var firstCounts = Array(repeating: 0, count: previous.count)
+        var secondCounts = firstCounts
+        for _ in 0..<sampleCount {
+            let next = MusicQueuePlanner.reshuffledForRepeat(previous, identifiedBy: \.self, using: &generator)
+            firstCounts[next[0]] += 1
+            if next[0] == 0 { secondCounts[next[1]] += 1 }
+        }
+        XCTAssertEqual(firstCounts[6], 0)
+        for (count, weight) in zip(firstCounts, [100, 100, 20, 15, 10, 5, 0]) {
+            XCTAssertEqual(Double(count) / Double(sampleCount), Double(weight) / 250, accuracy: 0.012)
+        }
+        for (count, weight) in zip(secondCounts, [0, 100, 100, 20, 15, 10, 5]) {
+            XCTAssertEqual(Double(count) / Double(firstCounts[0]), Double(weight) / 250, accuracy: 0.018)
+        }
+    }
 }
 
 private struct SeededGenerator: RandomNumberGenerator {

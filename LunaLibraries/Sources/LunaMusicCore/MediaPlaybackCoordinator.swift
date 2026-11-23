@@ -96,7 +96,7 @@ import LunaPodcastCore
             if podcasts.isPlaying || podcasts.isBuffering { podcasts.pause() }
             else { try await podcasts.resume() }
         } else {
-            if music.isPlaying { music.pause() }
+            if music.isPlaying || music.isBuffering { music.pause() }
             else { try await music.resume() }
         }
     }

@@ -21,8 +21,9 @@ container and a unique identifier per capture. The sheet closes once iOS owns th
 request; Music need not be foregrounded for the audio to download. Music handles
 background-session events, validates completed audio and imports it into the normal
 YouTube podcast queue and download manifest. Stable video IDs prevent duplicate
-episodes on replay; Play Next uses the existing queue. Captures persist only stable
-metadata and policy, never expiring media URLs or headers. The last published
+episodes on replay; Play Next uses the existing queue. Captures persist the channel
+name and public thumbnail URL alongside the video ID and download policy. Expiring
+media URLs and headers stay with the transfer. The last published
 cellular setting and available byte budget constrain the transfer, and the current
 budget is checked again at import. Each subsequent range reads the latest published
 cellular setting. Media rejection uses the existing Mac fallback;
@@ -1198,9 +1199,15 @@ queue-priority scheduler, offline player and played-file cleanup. Failed request
 remain retryable in **Settings → Manage Downloads**. Queue removal/preemption
 cannot install a stale result. A queued YouTube item waits for its owned audio;
 the canonical YouTube webpage is never passed to AVPlayer as a stream.
-The library stores only the stable video ID and canonical page URL. Expiring
-media URLs/headers stay out of library and download manifests; the background
-URLSession owns its pending request. These device-local episodes are excluded
+Each episode stores its own channel name as the author and uses the video's
+thumbnail as its cover. Luna Mac returns the channel (or uploader when the
+channel is missing) and public thumbnail from the same extraction that resolves
+audio. Older companions and pending share captures without thumbnail metadata
+use the public default thumbnail for the video ID. Artwork loads independently
+through the usual podcast image loader. When a retry resolves an older episode,
+Music can fill in its channel and cover while keeping its title and queue identity.
+Expiring media URLs and headers stay out of library and download manifests. The
+background URLSession owns its pending request. These device-local episodes are excluded
 from podcast iCloud sync. Mac temporary files are released after transfer or
 failure and abandoned jobs/files expire after 24 hours.
 

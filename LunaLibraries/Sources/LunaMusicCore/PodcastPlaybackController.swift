@@ -308,6 +308,7 @@ import LunaPodcastCore
             guard token == generation, downloads.localURL(episode.id) == local else { throw CancellationError() }
             playbackEnd = audioEnd
             duration = audioEnd
+            currentEpisode = library.state.episodes[episode.id] ?? episode
         }
         let cachedDuration = local == nil ? nil : downloads.cachedDuration(episode.id)
         let asset = installItem(url: local ?? episode.mediaURL, token: token, playbackEnd: playbackEnd)
@@ -345,7 +346,7 @@ import LunaPodcastCore
         guard token == generation else { throw CancellationError() }
         needsPreparation = false
         if requestedPlayback { startPlayback(); activateSession() }
-        loadExtras(episode, token: token)
+        loadExtras(currentEpisode ?? episode, token: token)
         publish()
     }
     public func resume() async throws {
@@ -825,7 +826,7 @@ import LunaPodcastCore
     private func publish() {
         guard let episode = currentEpisode else { return }
         let show = library.state.shows[episode.showID]
-        var info: [String: Any] = [MPMediaItemPropertyTitle: episode.title, MPMediaItemPropertyArtist: show?.title ?? "Podcast",
+        var info: [String: Any] = [MPMediaItemPropertyTitle: episode.title, MPMediaItemPropertyArtist: episode.byline(show: show) ?? "Podcast",
             MPMediaItemPropertyAlbumTitle: show?.title ?? "Podcast",
             MPNowPlayingInfoPropertyDefaultPlaybackRate: rate, MPNowPlayingInfoPropertyExternalContentIdentifier: episode.id,
             MPNowPlayingInfoPropertyMediaType: (episode.isVideo ? MPNowPlayingInfoMediaType.video : .audio).rawValue]

@@ -20,8 +20,10 @@ public struct CompanionShareCapture: Codable, Sendable {
         public let author: String
         public let duration: Double
         public let maximumBytes: Int64
-        public init(videoID: String, author: String, duration: Double, maximumBytes: Int64) {
+        public let thumbnailURL: URL?
+        public init(videoID: String, author: String, duration: Double, maximumBytes: Int64, thumbnailURL: URL? = nil) {
             self.videoID = videoID; self.author = author; self.duration = duration; self.maximumBytes = maximumBytes
+            self.thumbnailURL = thumbnailURL
         }
     }
     public let youtube: YouTube?

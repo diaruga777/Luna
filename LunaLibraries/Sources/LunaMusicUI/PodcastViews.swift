@@ -196,7 +196,7 @@ import LunaDesignSystem
             PodcastUI.artwork(episode, show: library.state.shows[episode.showID], into: artwork)
         }
         let time = state?.listened == true ? "Played" : (state?.position ?? 0) > 0 ? "\(PodcastUI.time(max(0, episode.duration - (state?.position ?? 0)))) left" : PodcastUI.time(episode.duration)
-        detail.text = [date, time, episode.explicit ? "Explicit" : nil, downloads.localURL(episode.id) != nil ? "Downloaded" : nil].compactMap { $0 }.joined(separator: " · ")
+        detail.text = [episode.author, date, time, episode.explicit ? "Explicit" : nil, downloads.localURL(episode.id) != nil ? "Downloaded" : nil].compactMap { $0 }.joined(separator: " · ")
         downloadStatus.text = PodcastUI.downloadStatus(episode.id, downloads: downloads)
         downloadStatus.isHidden = downloadStatus.text == nil
         let player = PodcastPlaybackController.shared

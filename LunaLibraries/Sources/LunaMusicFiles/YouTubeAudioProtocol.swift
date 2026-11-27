@@ -24,10 +24,11 @@ public struct YouTubeAudioMetadata: Codable, Equatable, Sendable {
     public var duration: Double
     public var downloadURL: URL
     public var headers: [String: String]
+    public var thumbnailURL: URL?
     public init(videoID: String, title: String, author: String, duration: Double,
-                downloadURL: URL, headers: [String: String]) {
+                downloadURL: URL, headers: [String: String], thumbnailURL: URL? = nil) {
         self.videoID = videoID; self.title = title; self.author = author; self.duration = duration
-        self.downloadURL = downloadURL; self.headers = headers
+        self.downloadURL = downloadURL; self.headers = headers; self.thumbnailURL = thumbnailURL
     }
 }
 
@@ -68,6 +69,21 @@ public enum YouTubeAudioURL {
         return id
     }
     public static func canonical(_ id: String) -> URL { URL(string: "https://www.youtube.com/watch?v=\(id)")! }
+
+    /// Only persist public, video-specific CDN URLs, which need no stream credentials.
+    public static func validatedThumbnail(_ url: URL?, videoID: String) -> URL? {
+        guard let url, url.scheme == "https", url.host == "i.ytimg.com",
+              url.user == nil, url.password == nil, url.port == nil,
+              url.query == nil, url.fragment == nil else { return nil }
+        let parts = url.pathComponents
+        guard parts.count == 4, ["vi", "vi_webp"].contains(parts[1]), parts[2] == videoID,
+              ["jpg", "webp"].contains(url.pathExtension.lowercased()) else { return nil }
+        return url
+    }
+
+    public static func defaultThumbnail(videoID: String) -> URL {
+        URL(string: "https://i.ytimg.com/vi/\(videoID)/hqdefault.jpg")!
+    }
 }
 
 /// Only server/media rejection warrants a second download from the Mac.

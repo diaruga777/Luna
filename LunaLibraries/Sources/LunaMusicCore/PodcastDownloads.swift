@@ -259,7 +259,7 @@ public struct PodcastDownload: Codable, Equatable {
         }
         let controller = youtubeController ?? YouTubePodcastController(library: library)
         let episode = try controller.enqueueResolved(video: metadata.videoID, title: capture.title, author: metadata.author,
-                                                    duration: metadata.duration, next: capture.playNext)
+                                                    duration: metadata.duration, next: capture.playNext, thumbnailURL: metadata.thumbnailURL)
         if localURL(id) != nil { downloads[id]?.manual = true; guard persist() else { throw PodcastError(errorMessage ?? "The download couldn’t be saved.") }; return }
         // An explicit in-app request may already be downloading this same video.
         if tasks[id] != nil || externalTasks[id] != nil { return }

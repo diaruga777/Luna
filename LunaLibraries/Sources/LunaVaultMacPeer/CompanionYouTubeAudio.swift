@@ -174,9 +174,13 @@ public actor CompanionYouTubeAudio {
             !["host", "content-length", "connection"].contains($0.key.lowercased())
         }
         let duration = (json["duration"] as? NSNumber)?.doubleValue ?? 0
+        let author = ["channel", "uploader"].compactMap {
+            (json[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.first { !$0.isEmpty } ?? ""
+        let thumbnail = (json["thumbnail"] as? String).flatMap { URL(string: $0) }
         return .init(videoID: video, title: String((json["title"] as? String ?? "YouTube Audio").prefix(500)),
-            author: String((json["channel"] as? String ?? json["uploader"] as? String ?? "").prefix(300)),
-            duration: duration.isFinite ? max(0, duration) : 0, downloadURL: url, headers: headers)
+            author: String(author.prefix(300)), duration: duration.isFinite ? max(0, duration) : 0,
+            downloadURL: url, headers: headers, thumbnailURL: YouTubeAudioURL.validatedThumbnail(thumbnail, videoID: video))
     }
     private func directory(_ id: String) -> URL { cacheDirectory.appendingPathComponent(id, isDirectory: true) }
     private func audioURL(_ id: String) -> URL { directory(id).appendingPathComponent("audio.m4a") }

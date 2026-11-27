@@ -132,7 +132,9 @@ import LunaMusicCore
             ]))
         }
         append(episode.title, style: .title1)
-        if let show = PodcastLibraryController.shared.state.shows[episode.showID]?.title { append(show, style: .headline, color: .secondaryLabel) }
+        if let byline = episode.byline(show: PodcastLibraryController.shared.state.shows[episode.showID]) {
+            append(byline, style: .headline, color: .secondaryLabel)
+        }
         let date = episode.publishedAt == .distantPast ? nil : episode.publishedAt.formatted(date: .long, time: .omitted)
         append([date, PodcastUI.time(episode.duration)].compactMap { $0 }.joined(separator: " · "), style: .subheadline, color: .secondaryLabel)
         append(PodcastUI.text(episode.summary), style: .body)

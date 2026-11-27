@@ -206,7 +206,7 @@ final class MusicCarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateAp
     }
     private func podcastEpisodes(title: String, episodes: [PodcastEpisode]) -> CPListTemplate {
         let rows = episodes.map { episode in
-            let row = CPListItem(text: episode.title, detailText: PodcastLibraryController.shared.state.shows[episode.showID]?.title)
+            let row = CPListItem(text: episode.title, detailText: episode.byline(show: PodcastLibraryController.shared.state.shows[episode.showID]))
             row.handler = { [weak self] _, done in Task { @MainActor in
                 defer { done() }
                 do { try await PodcastPlaybackController.shared.play(episode); self?.interfaceController?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil) }

@@ -74,6 +74,7 @@ public struct PodcastEpisode: Codable, Identifiable, Equatable, Sendable {
     public var mediaURL: URL
     /// A stable source ID; expiring media URLs and request headers stay out of the library.
     public var youtubeVideoID: String?
+    public var author: String?
     public var mediaType: String = "audio/mpeg"
     public var byteCount: Int64 = 0
     public var duration: Double = 0
@@ -87,6 +88,7 @@ public struct PodcastEpisode: Codable, Identifiable, Equatable, Sendable {
     public var chaptersURL: URL?
     public var transcripts: [PodcastTranscriptReference] = []
     public var isVideo: Bool { mediaType.hasPrefix("video/") || ["mp4", "mov", "m4v"].contains(mediaURL.pathExtension.lowercased()) }
+    public func byline(show: PodcastShow?) -> String? { author ?? show?.title }
     public init(showID: String, guid: String, title: String, publishedAt: Date, mediaURL: URL) {
         self.showID = showID; self.guid = guid; self.title = title; self.publishedAt = publishedAt; self.mediaURL = mediaURL
         self.id = PodcastIdentity.episode(showID: showID, guid: guid)

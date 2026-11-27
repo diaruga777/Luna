@@ -309,7 +309,8 @@ extension MusicScreenViewController {
     private func refreshDownloadStatus() {
         let episode = player.currentEpisode
         let status = episode.flatMap { $0.youtubeVideoID == nil ? nil : PodcastUI.downloadStatus($0.id) }
-        showLabel.text = status ?? player.errorMessage ?? (player.isBuffering ? "Loading Audio…" : nil) ?? library.state.shows[episode?.showID ?? ""]?.title
+        let byline = episode.flatMap { $0.byline(show: library.state.shows[$0.showID]) }
+        showLabel.text = status ?? player.errorMessage ?? (player.isBuffering ? "Loading Audio…" : nil) ?? byline
         showLabel.textColor = player.errorMessage == nil ? UIColor.white.withAlphaComponent(0.5) : .systemRed
         play.configuration?.showsActivityIndicator = player.isBuffering && status == nil
         play.accessibilityValue = status ?? (player.isBuffering ? "Loading Audio" : nil)

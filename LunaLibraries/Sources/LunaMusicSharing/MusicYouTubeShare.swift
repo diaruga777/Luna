@@ -73,7 +73,8 @@ import LunaMusicFiles
             text: YouTubeAudioURL.canonical(metadata.videoID).absoluteString,
             title: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? metadata.title : title,
             playNext: next, youtube: .init(videoID: metadata.videoID, author: metadata.author,
-                                         duration: metadata.duration, maximumBytes: budget))
+                                         duration: metadata.duration, maximumBytes: budget,
+                                         thumbnailURL: YouTubeAudioURL.validatedThumbnail(metadata.thumbnailURL, videoID: metadata.videoID)))
         // Publish before resume, so even immediate completion can be recovered.
         try inbox.save(capture)
         let transfer = MusicYouTubeShare(capture: capture, inbox: inbox)

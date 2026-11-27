@@ -47,6 +47,8 @@ final class YouTubeAudioTests: XCTestCase {
         _ = await service.handle(.init(.resolve, id: id, url: "https://youtu.be/\(video)?si=share"))
         let result = try await poll(service, id: id, until: .resolved)
         XCTAssertEqual(result.metadata?.videoID, video)
+        XCTAssertEqual(result.metadata?.author, "Test Channel")
+        XCTAssertEqual(result.metadata?.thumbnailURL?.absoluteString, "https://i.ytimg.com/vi_webp/cwAkcsg7NCg/maxresdefault.webp")
         XCTAssertEqual(result.metadata?.headers["User-Agent"], "Test Agent")
         let calls = await runner.calls
         XCTAssertEqual(calls.filter { $0.executable.lastPathComponent == "brew" }.map(\.arguments), [["update"], ["upgrade", "yt-dlp"]])
@@ -102,6 +104,24 @@ final class YouTubeAudioTests: XCTestCase {
         let safe = try CompanionYouTubeAudio.metadata(JSONSerialization.data(withJSONObject: json), video: video)
         XCTAssertEqual(safe.headers, ["User-Agent": "Good"])
     }
+    func testOptionalThumbnailAndAuthorFallbackKeepAudioResolvable() throws {
+        var json = MockYouTubeTools.json
+        json["channel"] = "  "
+        for candidate in ["https://i.ytimg.com/vi/cwAkcsg7NCg/hqdefault.jpg?token=abc",
+                          "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg",
+                          "https://i.ytimg.com.example.com/vi/cwAkcsg7NCg/hqdefault.jpg"] {
+            json["thumbnail"] = candidate
+            let metadata = try CompanionYouTubeAudio.metadata(JSONSerialization.data(withJSONObject: json), video: video)
+            XCTAssertEqual(metadata.author, "Test Uploader")
+            XCTAssertNil(metadata.thumbnailURL)
+        }
+        json["thumbnail"] = nil
+        let olderMetadata = try CompanionYouTubeAudio.metadata(JSONSerialization.data(withJSONObject: json), video: video)
+        let encoded = try JSONEncoder().encode(olderMetadata)
+        XCTAssertFalse(String(decoding: encoded, as: UTF8.self).contains("thumbnailURL"))
+        XCTAssertEqual(try JSONDecoder().decode(YouTubeAudioMetadata.self, from: encoded), olderMetadata)
+    }
+
     func testCommandRunnerReturnsOutputAndStopsOnTimeoutOrCancellation() async throws {
         let bin = URL(fileURLWithPath: "/usr/bin")
         let output = try await CompanionYouTubeAudio.run(.init(executable: bin.appendingPathComponent("printf"), arguments: ["%s", "safe output"], bin: bin))
@@ -134,7 +154,8 @@ final class YouTubeAudioTests: XCTestCase {
 }
 
 private actor MockYouTubeTools {
-    static var json: [String: Any] { ["id": "cwAkcsg7NCg", "title": "Test Audio", "channel": "Test Channel", "duration": 10,
+    static var json: [String: Any] { ["id": "cwAkcsg7NCg", "title": "Test Audio", "channel": "Test Channel", "uploader": "Test Uploader", "duration": 10,
+        "thumbnail": "https://i.ytimg.com/vi_webp/cwAkcsg7NCg/maxresdefault.webp",
         "vcodec": "none", "ext": "m4a", "protocol": "https", "url": "https://audio.googlevideo.com/audio?expire=123",
         "http_headers": ["User-Agent": "Test Agent"]] }
     var calls: [CompanionYouTubeAudio.Command] = []

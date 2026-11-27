@@ -53,7 +53,7 @@ import OSLog
            let episode = PodcastPlaybackController.shared.currentEpisode {
             let player = PodcastPlaybackController.shared
             let library = PodcastLibraryController.shared.state
-            let state = MusicActivityAttributes.ContentState(title: episode.title, artist: library.shows[episode.showID]?.title ?? "Podcast", nextTitle: (library.queue + library.continuation).first.flatMap { library.episodes[$0]?.title }, playlist: "Podcasts", isPlaying: player.isPlaying, elapsed: player.position, duration: player.duration, updatedAt: Date())
+            let state = MusicActivityAttributes.ContentState(title: episode.title, artist: episode.byline(show: library.shows[episode.showID]) ?? "Podcast", nextTitle: (library.queue + library.continuation).first.flatMap { library.episodes[$0]?.title }, playlist: "Podcasts", isPlaying: player.isPlaying, elapsed: player.position, duration: player.duration, updatedAt: Date())
             if let url = MusicWidgetSnapshot.storeURL, let data = try? JSONEncoder().encode(MusicWidgetSnapshot(state: state)) {
                 try? data.write(to: url, options: [.atomic]); WidgetCenter.shared.reloadTimelines(ofKind: MusicWidgetSnapshot.kind)
             }

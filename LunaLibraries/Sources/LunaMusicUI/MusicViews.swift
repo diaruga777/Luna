@@ -361,11 +361,14 @@ internal final class MusicMiniPlayer: UIVisualEffectView {
     func refresh() {
         if surface == .podcasts {
             let player = PodcastPlaybackController.shared
-            titleLabel.text = player.currentEpisode?.title ?? "Podcasts"
-            artistLabel.text = player.errorMessage ?? (player.isBuffering ? "Loading Audio…" : nil) ?? PodcastLibraryController.shared.state.shows[player.currentEpisode?.showID ?? ""]?.title ?? "Choose a podcast"
-            if podcastArtworkID != player.currentEpisode?.id || art.image == nil {
-                podcastArtworkID = player.currentEpisode?.id; artworkID = nil
-                PodcastUI.artwork(player.currentEpisode, into: art)
+            let episode = player.currentEpisode
+            let show = episode.flatMap { PodcastLibraryController.shared.state.shows[$0.showID] }
+            titleLabel.text = episode?.title ?? "Podcasts"
+            artistLabel.text = player.errorMessage ?? (player.isBuffering ? "Loading Audio…" : nil) ?? episode?.byline(show: show) ?? "Choose a podcast"
+            let coverID = episode?.artworkURL?.absoluteString ?? episode?.id
+            if podcastArtworkID != coverID || art.image == nil {
+                podcastArtworkID = coverID; artworkID = nil
+                PodcastUI.artwork(episode, into: art)
             }
             play.configuration?.image = UIImage(systemName: player.isPlaying || player.isBuffering ? "pause.fill" : "play.fill")
             play.configuration?.showsActivityIndicator = player.isBuffering

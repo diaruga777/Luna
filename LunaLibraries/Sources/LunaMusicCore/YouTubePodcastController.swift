@@ -97,7 +97,7 @@ struct YouTubeDownloadedAudio: Sendable {
             let episode: PodcastEpisode
             do {
                 episode = try enqueueResolved(video: video, title: metadata.title, author: metadata.author,
-                                              duration: metadata.duration, next: false)
+                                              duration: metadata.duration, next: false, thumbnailURL: metadata.thumbnailURL)
             } catch {
                 resolved[video] = nil; _ = try? await rpc(.init(.release, id: ticket)); throw error
             }
@@ -109,25 +109,42 @@ struct YouTubeDownloadedAudio: Sendable {
         return try await task.value
     }
     /// Shared transfers supply stable metadata without persisting their stream request.
-    func enqueueResolved(video: String, title: String, author: String, duration: Double, next: Bool) throws -> PodcastEpisode {
+    func enqueueResolved(video: String, title: String, author: String, duration: Double, next: Bool,
+                         thumbnailURL: URL? = nil) throws -> PodcastEpisode {
         guard YouTubeAudioURL.videoID(YouTubeAudioURL.canonical(video).absoluteString) == video else { throw PodcastError("This YouTube link is invalid.") }
         let id = PodcastIdentity.episode(showID: Self.showID, guid: video)
-        let episode: PodcastEpisode
-        if let existing = library.state.episodes[id] { episode = existing }
-        else {
-            var show = PodcastShow(feedURL: URL(string: "lunamusic://youtube")!, title: "YouTube", author: author, id: Self.showID)
-            show.followed = true; show.settings.automaticDownloadLimit = 0; show.settings.notifications = false
-            var value = PodcastEpisode(showID: Self.showID, guid: video, title: title, publishedAt: Date(), mediaURL: YouTubeAudioURL.canonical(video))
-            value.youtubeVideoID = video; value.duration = duration; value.mediaType = "audio/mp4"; value.websiteURL = value.mediaURL
-            try library.edit { state in
-                state.shows[show.id] = state.shows[show.id] ?? show
-                state.episodes[value.id] = value
+        let existing = library.state.episodes[id]
+        var episode = existing ?? PodcastEpisode(showID: Self.showID, guid: video, title: title, publishedAt: Date(),
+                                                 mediaURL: YouTubeAudioURL.canonical(video))
+        if existing == nil {
+            episode.youtubeVideoID = video; episode.duration = duration
+            episode.mediaType = "audio/mp4"; episode.websiteURL = episode.mediaURL
+        }
+        applyMetadata(to: &episode, video: video, author: author, thumbnailURL: thumbnailURL)
+        let existingShow = library.state.shows[Self.showID]
+        if episode != existing || existingShow == nil || existingShow?.author.isEmpty == false {
+            var show = existingShow ?? PodcastShow(feedURL: URL(string: "lunamusic://youtube")!, title: "YouTube", id: Self.showID)
+            if existingShow == nil {
+                show.followed = true; show.settings.automaticDownloadLimit = 0; show.settings.notifications = false
             }
-            episode = value
+            // The collection contains videos from many channels. Each episode owns its attribution.
+            show.author = ""
+            try library.edit { state in
+                state.shows[show.id] = show
+                state.episodes[episode.id] = episode
+            }
         }
         try library.requireStore().enqueue(episode.id, next: next); library.reloadState()
         return episode
     }
+
+    private func applyMetadata(to episode: inout PodcastEpisode, video: String, author: String, thumbnailURL: URL?) {
+        let channel = author.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !channel.isEmpty { episode.author = channel }
+        episode.artworkURL = YouTubeAudioURL.validatedThumbnail(thumbnailURL, videoID: video)
+            ?? episode.artworkURL ?? YouTubeAudioURL.defaultThumbnail(videoID: video)
+    }
+
     func download(_ episode: PodcastEpisode, maximumBytes: Int64,
                   progress: @escaping @Sendable (Double) -> Void, onMacDownload: () -> Void = {}, directDownload: YouTubeDirectDownload? = nil) async throws -> YouTubeDownloadedAudio {
         guard let video = episode.youtubeVideoID, YouTubeAudioURL.videoID(YouTubeAudioURL.canonical(video).absoluteString) == video else {
@@ -137,6 +154,14 @@ struct YouTubeDownloadedAudio: Sendable {
         if let cached = resolved.removeValue(forKey: video) { (ticket, metadata) = cached }
         else { (ticket, metadata) = try await resolve(video) }
         do {
+            try Task.checkCancellation()
+            // Retries can resolve episodes saved before channel and cover were stored.
+            // Commit before starting a request that can outlive the app process.
+            if let stored = library.state.episodes[episode.id] {
+                var updated = stored
+                applyMetadata(to: &updated, video: video, author: metadata.author, thumbnailURL: metadata.thumbnailURL)
+                if updated != stored { try? library.edit { $0.episodes[updated.id] = updated } }
+            }
             let audio = try await download(ticket: ticket, metadata: metadata, maximumBytes: maximumBytes, progress: progress,
                                            onMacDownload: onMacDownload, directDownload: directDownload ?? self.directDownload)
             _ = try? await rpc(.init(.release, id: ticket))

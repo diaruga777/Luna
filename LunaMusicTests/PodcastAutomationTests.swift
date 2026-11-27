@@ -192,7 +192,16 @@ import LunaMusicFiles
     }
 
     func testDownloadStatusFitsBelowMetadataAtCompactWidth() async throws {
-        let library = library(), episode = episode()
+        let library = library()
+        var episode = episode()
+        let cover = YouTubeAudioURL.defaultThumbnail(videoID: episode.guid)
+        episode.author = "Test Channel"; episode.artworkURL = cover
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
+        }
+        PodcastUI.images.setObject(image, forKey: cover as NSURL)
+        defer { PodcastUI.images.removeObject(forKey: cover as NSURL) }
         try library.edit { $0.episodes[episode.id] = episode; $0.queue = [episode.id] }
         let downloads = PodcastDownloads(directory: root.appendingPathComponent("Downloads"), library: library, sessionConfiguration: .ephemeral)
         defer { downloads.stop() }
@@ -211,6 +220,8 @@ import LunaMusicFiles
         cell.layoutIfNeeded()
         let status = cell.downloadStatus
         XCTAssertEqual(status.text, "Download Failed")
+        XCTAssertTrue(cell.detail.text?.hasPrefix("Test Channel") == true)
+        XCTAssertTrue(cell.artwork.image === image)
         let frame = status.convert(status.bounds, to: cell.contentView)
         let titleFrame = cell.heading.convert(cell.heading.bounds, to: cell.contentView)
         XCTAssertGreaterThanOrEqual(frame.minY, titleFrame.maxY)
@@ -219,12 +230,16 @@ import LunaMusicFiles
     }
 
     func testMediaRejectionDownloadsOnMacThenTransfersEveryByte() async throws {
-        let controller = YouTubePodcastController(library: library(), directDownload: { _, _, _ in throw YouTubeMediaRejection() }, validate: { _ in 10 })
+        let library = library(), episode = episode()
+        try library.edit { $0.episodes[episode.id] = episode }
+        let controller = YouTubePodcastController(library: library, directDownload: { _, _, _ in throw YouTubeMediaRejection() }, validate: { _ in 10 })
         let bytes = Data(repeating: 42, count: MusicFileProtocol.chunkSize * 2 + 19)
         let transport = YouTubeTestTransport(bytes: bytes); attach(transport, to: controller)
-        let result = try await controller.download(episode(), maximumBytes: Int64(bytes.count), progress: { _ in })
+        let result = try await controller.download(episode, maximumBytes: Int64(bytes.count), progress: { _ in })
         defer { try? FileManager.default.removeItem(at: result.url) }
         XCTAssertEqual(try Data(contentsOf: result.url), bytes)
+        XCTAssertEqual(library.state.episodes[episode.id]?.author, "Author")
+        XCTAssertEqual(library.state.episodes[episode.id]?.artworkURL, testYouTubeThumbnail)
         let actions = await transport.actions
         XCTAssertEqual(actions.filter { $0 == .download }.count, 1)
         XCTAssertEqual(actions.filter { $0 == .read }.count, 3)
@@ -389,6 +404,8 @@ import LunaMusicFiles
         let first = try await core.enqueue("https://youtu.be/cwAkcsg7NCg?si=shared")
         let second = try await core.enqueue("https://www.youtube.com/watch?v=cwAkcsg7NCg&t=12")
         XCTAssertEqual(first.id, second.id)
+        XCTAssertEqual(second.author, "Author")
+        XCTAssertEqual(second.artworkURL, testYouTubeThumbnail)
         XCTAssertEqual(library.state.queue, [first.id]); XCTAssertEqual(library.state.episodes.count, 1)
         let persisted = String(data: try Data(contentsOf: library.requireStore().url), encoding: .utf8)!
         XCTAssertFalse(persisted.contains("expire=")); XCTAssertFalse(persisted.contains("Test Agent"))
@@ -397,6 +414,30 @@ import LunaMusicFiles
         XCTAssertEqual(actions.filter { $0 == .resolve }.count, 1)
         XCTAssertFalse(actions.contains(.download))
     }
+    func testYouTubeEpisodesKeepTheirOwnChannelAndCoverWithinOneCollection() throws {
+        let library = library()
+        let controller = YouTubePodcastController(library: library)
+        let first = try controller.enqueueResolved(video: "cwAkcsg7NCg", title: "Custom Title", author: "Channel One",
+                                                   duration: 1, next: false, thumbnailURL: testYouTubeThumbnail)
+        let second = try controller.enqueueResolved(video: "abcdefghijk", title: "Second Video", author: "Channel Two",
+                                                    duration: 2, next: false, thumbnailURL: testYouTubeThumbnail)
+        let replayed = try controller.enqueueResolved(video: "cwAkcsg7NCg", title: "Original Title", author: "",
+                                                      duration: 1, next: true)
+        XCTAssertEqual(first.showID, second.showID)
+        let show = library.state.shows[first.showID]
+        XCTAssertEqual(show?.title, "YouTube")
+        XCTAssertEqual(show?.author, "")
+        XCTAssertEqual(replayed.byline(show: show), "Channel One")
+        XCTAssertEqual(replayed.title, "Custom Title")
+        XCTAssertEqual(replayed.artworkURL, testYouTubeThumbnail)
+        XCTAssertEqual(second.byline(show: show), "Channel Two")
+        let defaultCover = YouTubeAudioURL.defaultThumbnail(videoID: "abcdefghijk")
+        XCTAssertEqual(second.artworkURL, defaultCover)
+        let restored = PodcastLibraryController(url: try library.requireStore().url)
+        XCTAssertEqual(restored.state.episodes[second.id]?.author, "Channel Two")
+        XCTAssertEqual(restored.state.episodes[second.id]?.artworkURL, defaultCover)
+    }
+
     func testYouTubeAddIsOnlyOnHomeAndTracksMacAvailability() async throws {
         let core = YouTubePodcastController(library: library()), transport = YouTubeTestTransport()
         attach(transport, to: core)
@@ -444,6 +485,8 @@ import LunaMusicFiles
     }
 }
 
+private let testYouTubeThumbnail = URL(string: "https://i.ytimg.com/vi_webp/cwAkcsg7NCg/maxresdefault.webp")!
+
 private actor YouTubeTestTransport {
     private(set) var actions: [YouTubeAudioRequest.Action] = []
     private var downloading = false
@@ -464,7 +507,7 @@ private actor YouTubeTestTransport {
             response.size = Int64(bytes.count)
             response.metadata = .init(videoID: "cwAkcsg7NCg", title: "Title", author: "Author", duration: 10,
                 downloadURL: URL(string: "https://audio.googlevideo.com/audio?expire=123")!,
-                headers: ["User-Agent": "Test Agent", "Referer": "https://www.youtube.com/"])
+                headers: ["User-Agent": "Test Agent", "Referer": "https://www.youtube.com/"], thumbnailURL: testYouTubeThumbnail)
         case .download: downloading = true; response.state = .downloading
         case .read:
             response.state = .ready; response.size = Int64(bytes.count)
@@ -612,6 +655,7 @@ private final class YouTubeDownloadProtocol: URLProtocol, @unchecked Sendable {
         let transport = YouTubeTestTransport()
         let result = try await MusicYouTubeShare.resolve("https://youtu.be/cwAkcsg7NCg?si=tracking") { try await transport.respond($0) }
         XCTAssertEqual(result.metadata.videoID, "cwAkcsg7NCg")
+        XCTAssertEqual(result.metadata.thumbnailURL, testYouTubeThumbnail)
         let actions = await transport.actions
         XCTAssertEqual(actions, [.availability, .resolve, .status, .release])
     }
@@ -647,6 +691,10 @@ private final class YouTubeDownloadProtocol: URLProtocol, @unchecked Sendable {
         let original = CompanionShareCapture(kind: .podcast, filenames: ["0-Test.wav"])
         let decoded = try JSONDecoder().decode(CompanionShareCapture.self, from: JSONEncoder().encode(original))
         XCTAssertNil(decoded.youtube)
+        let legacyYouTube = try JSONDecoder().decode(CompanionShareCapture.YouTube.self,
+            from: Data(#"{"videoID":"cwAkcsg7NCg","author":"Creator","duration":1,"maximumBytes":1000}"#.utf8))
+        XCTAssertEqual(legacyYouTube.author, "Creator")
+        XCTAssertNil(legacyYouTube.thumbnailURL)
         let choices = try JSONDecoder().decode(CompanionShareChoices.self, from: Data("{\"playlists\":[],\"audioLists\":[]}".utf8))
         XCTAssertNil(choices.cellularDownloads); XCTAssertNil(choices.downloadBytesAvailable)
     }
@@ -656,6 +704,8 @@ private final class YouTubeDownloadProtocol: URLProtocol, @unchecked Sendable {
         try await downloads.importSharedYouTube(capture, inbox: inbox)
         let id = try XCTUnwrap(library.state.queue.first)
         XCTAssertEqual(library.state.episodes[id]?.youtubeVideoID, "cwAkcsg7NCg")
+        XCTAssertEqual(library.state.episodes[id]?.author, "Creator")
+        XCTAssertEqual(library.state.episodes[id]?.artworkURL, testYouTubeThumbnail)
         XCTAssertEqual(library.state.episodes[id]?.mediaURL.absoluteString, "https://www.youtube.com/watch?v=cwAkcsg7NCg")
         XCTAssertEqual(downloads.downloads[id]?.status, "downloaded")
         XCTAssertNotNil(downloads.localURL(id))
@@ -788,7 +838,7 @@ private final class YouTubeDownloadProtocol: URLProtocol, @unchecked Sendable {
     private func fixture(next: Bool = false) throws -> (CompanionShareCapture, CompanionShareInbox, PodcastLibraryController, PodcastDownloads) {
         let inbox = CompanionShareInbox(root: root.appendingPathComponent("Inbox"))
         let capture = CompanionShareCapture(kind: .podcast, text: "https://www.youtube.com/watch?v=cwAkcsg7NCg", title: "Shared Video", playNext: next,
-            youtube: .init(videoID: "cwAkcsg7NCg", author: "Creator", duration: 1, maximumBytes: 1_000_000))
+            youtube: .init(videoID: "cwAkcsg7NCg", author: "Creator", duration: 1, maximumBytes: 1_000_000, thumbnailURL: testYouTubeThumbnail))
         try inbox.save(capture)
         let url = inbox.directory(for: capture).appendingPathComponent("audio.m4a")
         let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1)!
@@ -800,7 +850,7 @@ private final class YouTubeDownloadProtocol: URLProtocol, @unchecked Sendable {
         try outcome(["mediaRejected": false], capture: capture, inbox: inbox)
         let library = PodcastLibraryController(url: root.appendingPathComponent("Library/library.json"))
         let downloads = PodcastDownloads(directory: root.appendingPathComponent("Downloads"), library: library, sessionConfiguration: .ephemeral)
-        return (capture, inbox, library, downloads)
+        return (try XCTUnwrap(inbox.pending().first), inbox, library, downloads)
     }
 }
 

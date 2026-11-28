@@ -160,6 +160,12 @@ import LunaMusicFiles
         XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 1, accuracy: 0.1)
         XCTAssertEqual(playback.duration, 1, accuracy: 0.1)
         XCTAssertEqual(try XCTUnwrap(downloads.cachedDuration(episode.id)), 1, accuracy: 0.1)
+        for _ in 0..<20 where !item.duration.isNumeric { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(item.duration.seconds, playback.duration, accuracy: 0.01)
+        XCTAssertTrue(playback.session.automaticallyPublishesNowPlayingInfo)
+        playback.pause()
+        try await playback.resume()
+        XCTAssertTrue(playback.player.currentItem === item)
         for _ in 0..<80 where library.state.progress[episode.id]?.listened != true {
             try await Task.sleep(for: .milliseconds(50))
         }

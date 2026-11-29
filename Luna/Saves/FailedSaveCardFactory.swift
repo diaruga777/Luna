@@ -52,12 +52,18 @@ enum FailedSaveCardFactory {
                 documentTitle: title)
         }
         let url = webURL(for: item)
+        let state = rescueState(for: item)
+        var note = refusalNote(for: item)
+        if note == nil, state == .offer,
+           SaveFailureStore.shared.record(for: item.id)?.reason == .unclassified {
+            note = SaveFailureReason.unclassified.headline
+        }
         return FailedSaveCardModel(
             itemID: item.id,
             url: url,
             urlText: FailedSaveCopy.displayURL(item.url, rawURLString: item.urlString),
-            rescueState: rescueState(for: item),
-            note: refusalNote(for: item))
+            rescueState: state,
+            note: note)
     }
 
     private static func webURL(for item: SavedItem) -> URL? {
@@ -123,19 +129,8 @@ enum FailedSaveCardFactory {
             url: item.url, itemTitle: item.title, resolvedTitle: record?.resolvedTitle)
     }
 
-    /// The long-press menu for a failed card, in one place because two decks show
-    /// one. Archiving an empty shell would only file it where the user can't act
-    /// on it, so sharing the link and getting rid of it are the only honest verbs
-    /// (`claudedocs/failed-saves.md`) — the same two the card's own chin offers.
-    ///
-    /// Both legs are supplied because each deck deletes on its own terms: the
-    /// Downloader drops the save row, the article deck also releases the
-    /// save's companion storage and picks the successor card to land on.
-    ///
-    /// A third verb appears only when the save left a trace behind: "Share
-    /// Diagnostics…" hands over the whole story of the attempt, which is the one
-    /// thing a user CAN do about a failure Luna can't explain
-    /// (`claudedocs/save-diagnostics.md`).
+    /// The shared long-press menu for failed cards. Each deck supplies its own
+    /// share and delete actions.
     static func makeMenu(
         for item: SavedItem, host: UIViewController,
         shareLink: @escaping () -> Void, delete: UIAction
@@ -160,6 +155,17 @@ enum FailedSaveCardFactory {
                 title: L10n.string("Common_shareLinkEllipsis"),
                 image: UIImage(systemName: "square.and.arrow.up")
             ) { _ in shareLink() })
+            children.append(UIAction(
+                title: L10n.string("Common_retry"),
+                image: UIImage(systemName: "arrow.clockwise")
+            ) { _ in
+                Task {
+                    await AppLaunchServices.shared.waitUntilReady()
+                    guard let current = SavesStore.shared.item(withID: item.id),
+                          current.state == .failed else { return }
+                    await SavesIngestor.shared.ingest(current)
+                }
+            })
         }
         if SaveDiagnosticsStore.shared.hasDiagnostics(for: item.id) {
             children.append(UIAction(

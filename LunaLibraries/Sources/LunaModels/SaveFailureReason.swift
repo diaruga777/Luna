@@ -53,6 +53,8 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
     case network(String)
     /// The page loaded but carried no article text and not even a usable title.
     case notReadable
+    /// No plugin classified the URL or produced content to save.
+    case unclassified
     /// The page isn't a piece of content at all — a search-results page, a site
     /// homepage, or a section index. Distinct from `.notReadable`: nothing was
     /// missed and nothing can be recovered, because there is no single item on
@@ -100,6 +102,8 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
             return detail
         case .notReadable:
             return L10n.string("SaveFailure_nothingReadable")
+        case .unclassified:
+            return L10n.string("SaveFailure_unclassified")
         case .notContent:
             return L10n.string("SaveFailure_nothingToSave")
         case .notHTML:
@@ -140,7 +144,7 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
             default:
                 return L10n.string("SaveFailure_pullToRetryHint")
             }
-        case .notReadable, .notHTML:
+        case .notReadable, .unclassified, .notHTML:
             return L10n.string("SaveFailure_appleIntelligenceHint")
         case .notContent:
             return L10n.string("SaveFailure_searchResultsHint")
@@ -160,7 +164,7 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
             return true
         case let .httpStatus(code):
             return code == 429 || (500...599).contains(code)
-        case .notReadable, .notContent, .notHTML, .tooLarge,
+        case .notReadable, .unclassified, .notContent, .notHTML, .tooLarge,
              .noMediaFound, .subscribeRedirect, .noTranscriptSource,
              .transcriptionFailed, .unknown:
             return false
@@ -201,7 +205,7 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
         switch self {
         case .notContent, .noTranscriptSource, .transcriptionFailed:
             return false
-        case .offline, .timedOut, .httpStatus, .network, .notReadable, .notHTML,
+        case .offline, .timedOut, .httpStatus, .network, .notReadable, .unclassified, .notHTML,
              .tooLarge, .noMediaFound, .couldNotSave, .subscribeRedirect, .unknown:
             return true
         }
@@ -252,6 +256,8 @@ extension SaveFailureReason {
             return "the connection failed: \(detail)"
         case .notReadable:
             return "the page loaded but carried no article text"
+        case .unclassified:
+            return "no installed plugin could identify or save content from the link"
         case .notContent:
             return "the page is a listing or index, not a single piece of content"
         case .notHTML:

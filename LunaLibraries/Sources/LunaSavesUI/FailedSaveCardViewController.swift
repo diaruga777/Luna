@@ -58,8 +58,7 @@ public struct FailedSaveCardModel {
     public var urlText: String
     public var documentTitle: String?
     public var rescueState: RescueState
-    /// One line under the row: why the last Luna file was refused. Nil unless
-    /// a file for this page has just failed to apply.
+    /// An explanation of the save failure or the last refused Luna file.
     public var note: String?
 
     public init(
@@ -616,8 +615,7 @@ public final class FailedSaveCardViewController: CardContentViewController {
         handoffRow.setHint(hintLine())
     }
 
-    /// What the row says under its buttons: why the last file was refused, the
-    /// waiting instruction, or nothing.
+    /// The failure explanation or the instruction for a pending hand-off.
     private func hintLine() -> String? {
         if let note = model.note { return note }
         if case .waiting = model.rescueState { return LLMHandoffRowView.waitingHint() }

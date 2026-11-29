@@ -376,7 +376,7 @@ enum CardKindPresenters {
     #endif
 }
 
-/// A bookmark needs no extractor and remains useful with an empty catalog.
+/// Presents legacy bookmarks while the launch sweep updates them.
 @MainActor
 private final class PlainLinkCardPresenter: CardKindPresenting {
     static let shared = PlainLinkCardPresenter()
@@ -402,8 +402,8 @@ private final class PlainLinkCardPresenter: CardKindPresenting {
             Task { [weak host] in
                 await AppLaunchServices.shared.waitUntilReady()
                 guard let current = SavesStore.shared.item(withID: item.id),
-                      current.state == .link else { return }
-                if current.pluginID == nil {
+                      current.state == .link || current.state == .failed else { return }
+                if current.state == .failed || current.pluginID == nil {
                     await SavesIngestor.shared.ingest(current)
                 } else if let host {
                     self.retryUnlock(current, host: host)

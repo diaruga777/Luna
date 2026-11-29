@@ -364,6 +364,16 @@ final class FailedSaveSurfacingTests: XCTestCase {
 @MainActor
 final class FailedSaveCardFactoryTests: XCTestCase {
 
+    func testUnclassifiedLinkExplainsWhyItFailed() {
+        let item = failedItem()
+        SaveFailureStore.shared.recordFailure(item.id, reason: .unclassified)
+        defer { SaveFailureStore.shared.clear(item.id) }
+
+        let model = FailedSaveCardFactory.makeModel(for: item)
+        XCTAssertEqual(model.rescueState, .offer)
+        XCTAssertEqual(model.note, SaveFailureReason.unclassified.headline)
+    }
+
     /// Every app builds the same card for the same failure.
     func testEverySurfaceBuildsTheSameCard() {
         for surface in [LunaApp.luna, .reader, .downloader, .priceTracker] {

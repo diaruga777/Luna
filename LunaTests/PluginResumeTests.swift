@@ -187,7 +187,7 @@ final class PluginResumeTests: XCTestCase {
         defer { URLBehaviorPolicy.pluginsOnly = originalPolicy }
         let item = lockedSave()
         let ingestor = SavesIngestor(store: saves, surfaceGate: ScriptedIngestGate.supported)
-        for outcome in [Outcome.link, .failed(.timedOut)] {
+        for outcome in [Outcome.failed(.unclassified), .failed(.timedOut)] {
             _ = await ingestor.applyRescued(IngestResult(url: item.url!, outcome: outcome),
                                           forItemID: item.id, interactive: true)
             let reopened = SavesStore(containerURL: directory)
@@ -250,6 +250,63 @@ final class PluginResumeTests: XCTestCase {
             saves.delete(recovered)
         }
         XCTAssertTrue(fixture.fetcher.requests.allSatisfy { $0.url.absoluteString == url })
+    }
+
+    func testLegacyUnclassifiedLinkBecomesFailedAndRetriesInPlace() async throws {
+        let fixture = PluginJSFixtureRunner()
+        let previousStage = IngestPipeline.pluginStage
+        let previousHandler = IngestorKindHandlers.article
+        let previousPolicy = URLBehaviorPolicy.pluginsOnly
+        let scope = PluginAdopterScope()
+        defer {
+            IngestPipeline.pluginStage = previousStage
+            IngestorKindHandlers.article = previousHandler
+            URLBehaviorPolicy.pluginsOnly = previousPolicy
+            scope.restore()
+            fixture.cleanUp()
+        }
+        URLBehaviorPolicy.pluginsOnly = true
+        IngestPipeline.pluginStage = PluginIngestStage(invoker: fixture.runtime, processKind: .app)
+        IngestorKindHandlers.article = RecoveryArticleHandler()
+        PluginModelAdopters.article = ArticleModelAdopter()
+
+        let address = "https://notes.example/posts/entry"
+        let item = saves.add(urlString: address, source: .shareSheet)
+        saves.markPlainLink(item.id)
+        let oldLock = lockedSave()
+        saves.markPlainLink(oldLock.id)
+        let ingestor = SavesIngestor(store: saves, surfaceGate: ScriptedIngestGate.supported)
+        let swept = expectation(description: "legacy links updated")
+        ingestor.ingestAllPending { swept.fulfill() }
+        await fulfillment(of: [swept], timeout: 5)
+
+        let failed = try XCTUnwrap(saves.item(withID: item.id))
+        XCTAssertEqual(failed.state, .failed)
+        XCTAssertEqual(failed.urlString, address)
+        XCTAssertEqual(failed.effectiveCaptureSource, .shareSheet)
+        XCTAssertEqual(SaveFailureStore.shared.record(for: item.id)?.reason, .unclassified)
+        XCTAssertEqual(saves.item(withID: oldLock.id)?.state, .link)
+        XCTAssertEqual(saves.item(withID: oldLock.id)?.pluginID, oldLock.pluginID)
+
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let webPlugin = root.appendingPathComponent("LunaLibraries/Sources/LunaBundledPlugins/Plugins/web.js")
+        try fixture.load(String(contentsOf: webPlugin, encoding: .utf8))
+        let paragraph = "<p>The article body has enough readable prose for extraction.</p>"
+        fixture.fetcher.respond(to: address, body: """
+        <div id="doc" class="markdown-body comment-enabled">
+          <h1>Fixture article</h1>
+          \(String(repeating: paragraph, count: 35))
+        </div>
+        """)
+
+        await ingestor.ingest(failed)
+        let recovered = try XCTUnwrap(saves.item(withID: item.id))
+        XCTAssertEqual(recovered.state, .ready)
+        XCTAssertEqual(recovered.title, "Fixture article")
+        XCTAssertEqual(recovered.pluginID, "app.luna.web")
+        XCTAssertTrue(saves.content(for: recovered)?.wholeText.contains("enough readable prose") == true)
+        XCTAssertNil(SaveFailureStore.shared.record(for: item.id))
+        XCTAssertEqual(saves.items().count, 2)
     }
 
     private struct RecoveryArticleHandler: IngestorArticleHandling {

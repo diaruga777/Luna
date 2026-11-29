@@ -16,9 +16,8 @@ import LunaPluginKit
 /// matches first, then priority, then id. The first `classify` claim wins and
 /// the walk calls that plugin's `ingest`. Anything short of a Model — a decline,
 /// a timeout, an exception, a Model of an undeclared kind — falls through to the
-/// next matched plugin. Core saves a plain link when the walk declines, or
-/// records a failure when a plugin identified an article and none recovered it.
-/// Sibling composition can continue into native classification.
+/// next matched plugin. Reader records a failure when the walk runs out of
+/// candidates. Native composition can continue into its own classifier.
 ///
 /// Every step writes a `SaveDiagnostics` line under the `plugin` category, so a
 /// save's exported trace shows which plugins were asked and what each answered.

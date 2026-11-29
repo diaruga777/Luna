@@ -185,9 +185,6 @@ public final class ShareSurfaceDriver {
         }
 
         switch outcome {
-        case .link:
-            if let item = store.item(forURLString: url.absoluteString) { store.markPlainLink(item.id) }
-            host.completeSilently()
         case let .article(content, html):
             guard let article = Self.requireArticlePresenter(host: host) else { return }
             persistArticle(content, html: html, url: url, presenter: article)
@@ -250,7 +247,7 @@ public final class ShareSurfaceDriver {
             // its next foreground. Both extensions show the failure card
             // so the user can act on the result before leaving the sheet.
             if let item = store.item(forURLString: url.absoluteString),
-               store.markFailed(item.id, unlessReady: true) {
+               store.markIngestFailed(item.id) {
                 SaveFailureStore.shared.recordFailure(item.id, reason: reason)
                 flushDiagnostics(itemID: item.id, reason: reason)
                 PendingRescueRequestStore.shared.append(PendingRescueRequest(

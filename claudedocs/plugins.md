@@ -91,13 +91,12 @@ custom settings headers restore the navigation bar before opening it.
 
 ## Core URL ownership migration (2026-10-04)
 
-Core now uses an explicit `URLBehaviorPolicy.pluginsOnly` boundary, independent
-of whether the runtime or any plugins are loaded. Its app/share/action pipeline
-preserves unmatched HTTP(S) URLs as `Outcome.link` / `SavedItem.State.link`.
-A link has a neutral bookmark card, opens in the browser, and supports sharing,
-deletion, and a manual retry from its menu.
-Existing database state is stored as text, so this adds no column migration.
-Sibling apps retain native ingestion and their existing stored content remains usable.
+Luna Reader uses `URLBehaviorPolicy.pluginsOnly` in the app, Share, and Read in
+Luna. If the plugin walk declines a valid HTTP(S) URL, ingestion returns
+`.failed(.unclassified)`. The failed card supports retrying the same save from
+its long-press menu. Launch and foreground convert legacy ownerless bookmarks
+to failed saves and restore bookmarks with a plugin owner to their browser lock.
+The existing database stores both states.
 
 The plugin walk can return `{rewriteURL: "https://…"}`. The pipeline validates
 HTTP(S), rejects cycles, limits rewrites to eight hops, drops the old page snapshot,

@@ -238,6 +238,7 @@
 "SaveFailure_serverError_Luna" = "The site had a server error (%lld)";
 "SaveFailure_httpStatus_Luna" = "The site had an error (%lld)";
 "SaveFailure_couldntLoadPage_Luna" = "Couldn't load this page.";
+"SaveFailure_unclassified_Luna" = "Luna couldn’t find content to save from this link";
 "SaveFailure_nothingReadable_Luna" = "Nothing readable was found on the page";
 "SaveFailure_nothingToSave_Luna" = "There's nothing on this page to save";
 "SaveFailure_notReadableWebPage_Luna" = "The link isn't a readable web page";

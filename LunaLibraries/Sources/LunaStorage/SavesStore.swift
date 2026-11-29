@@ -518,12 +518,30 @@ public final class SavesStore {
     // whole-item writes: callers hold stale copies, and overwriting the whole
     // item silently reverts fields written by other screens in the meantime.
 
-    /// Marks a download/extraction failure. Ingest preserves a ready save
-    /// if another process finished it while this attempt was running.
+    /// Marks a download/extraction failure.
     @discardableResult
-    public func markFailed(_ itemID: UUID, unlessReady: Bool = false) -> Bool {
+    public func markFailed(_ itemID: UUID) -> Bool {
         updateItem(itemID) { item in
-            guard !unlessReady || item.state != .ready else { return false }
+            item.state = .failed
+            return true
+        }
+    }
+
+    /// Preserves content or a plugin's browser step if another process advanced
+    /// the save during this ingest attempt.
+    public func markIngestFailed(_ itemID: UUID) -> Bool {
+        updateItem(itemID) { item in
+            guard item.state != .ready, !item.isPluginLocked,
+                  !(item.state == .link && item.pluginID != nil) else { return false }
+            item.state = .failed
+            return true
+        }
+    }
+
+    /// Converts a legacy URL fallback without touching its identity or a plugin lock.
+    public func markUnclassifiedLinkFailed(_ itemID: UUID) -> Bool {
+        updateItem(itemID) { item in
+            guard item.state == .link, item.pluginID == nil else { return false }
             item.state = .failed
             return true
         }
@@ -1112,9 +1130,7 @@ public final class SavesStore {
         return saved
     }
 
-    /// Titles a save that is still waiting for its content, so a parked row
-    /// reads as the thing it will become rather than as its URL. A readable
-    /// item keeps the title its content gave it.
+    /// Writes the legacy bookmark state.
     public func markPlainLink(_ itemID: UUID) {
         updateItem(itemID) { item in
             // A disabled plugin must never discard already-resolved content.
@@ -1126,6 +1142,7 @@ public final class SavesStore {
         Self.clearFailureRecords(itemID)
     }
 
+    /// Titles a save waiting for its content without replacing a ready save's title.
     public func setPendingTitle(_ itemID: UUID, title: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }

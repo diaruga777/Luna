@@ -68,8 +68,6 @@ public struct CurrentProcessIngestGate: IngestSurfaceGating {
 public final class SavesIngestor: PluginLockedSaveResuming {
     public static let shared = SavesIngestor()
 
-    public func persistPlainLink(_ item: SavedItem) { store.markPlainLink(item.id) }
-
     private let store: SavesStore
     private let fetcher = ArticleFetcher()
     /// The per-app content gate over a classified outcome (`SurfaceSupport`).
@@ -249,14 +247,10 @@ public final class SavesIngestor: PluginLockedSaveResuming {
         _ result: IngestResult, for item: SavedItem, forceArticle: Bool,
         allowsInteractivePrompt: Bool
     ) async -> SurfaceSupport.Decision {
-        // Retrying a lock is allowed to replace it with content, never with a
-        // bookmark or failure after a cancelled/expired browser invocation.
-        if item.isPluginLocked || store.item(withID: item.id)?.isPluginLocked == true {
-            switch result.outcome {
-            case .link, .failed:
-                return .supported
-            default: break
-            }
+        // A cancelled or failed browser retry leaves the lock and its URL intact.
+        if case .failed = result.outcome,
+           item.isPluginLocked || store.item(withID: item.id)?.isPluginLocked == true {
+            return .supported
         }
         var item = item
         let resolvedURL = result.url
@@ -470,7 +464,7 @@ public final class SavesIngestor: PluginLockedSaveResuming {
     /// failed card can explain itself instead of showing one generic
     /// sentence.
     fileprivate func markFailed(for item: SavedItem, reason: SaveFailureReason? = nil) async {
-        guard store.markFailed(item.id, unlessReady: true) else { return }
+        guard store.markIngestFailed(item.id) else { return }
         SaveFailureStore.shared.recordFailure(item.id, reason: reason)
     }
 
@@ -565,6 +559,15 @@ public final class SavesIngestor: PluginLockedSaveResuming {
             // leftovers are discarded silently, while email/friend-share
             // items stay exempt.
             let items = self.store.items()
+            // Older Reader versions counted an unmatched URL as a bookmark.
+            // Surface those rows as failures so the user can recover them.
+            if URLBehaviorPolicy.pluginsOnly {
+                for item in items where item.state == .link && item.pluginID == nil {
+                    if self.store.markUnclassifiedLinkFailed(item.id) {
+                        SaveFailureStore.shared.recordFailure(item.id, reason: .unclassified)
+                    }
+                }
+            }
             // A save with a transcription job is finished by the runner, not by
             // a re-walk: re-ingesting it would queue a second job, and a failed
             // one would lose its transcribe intent to a media plugin.
@@ -905,8 +908,6 @@ public struct IngestorOutcomePresenter: OutcomePresenter {
 
     public func present(_ outcome: Outcome, for item: SavedItem) async {
         switch outcome {
-        case .link:
-            ingestor.persistPlainLink(item)
         case let .article(content, html):
             await ingestor.persistArticle(content, html: html, for: item, url: url)
         case let .product(product, _):

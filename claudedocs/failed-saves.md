@@ -142,9 +142,9 @@ than a second one that could disagree with it.
 
 Either way the item leaves `.failed` for somewhere the user can still act.
 
-**No Archive.** Filing an empty shell away where the user can't act on it is worse
-than nothing, so the card menus on both roots offer only **Share Link**,
-**Share Diagnostics…** when a trace exists, and destructive **Delete**.
+The long-press menu for a failed web save offers **Retry** to run ingestion
+again for the same row, **Share Link**, **Share Diagnostics…** when a trace
+exists, plugin recovery when available, and **Delete**.
 
 ## One design across every error surface
 

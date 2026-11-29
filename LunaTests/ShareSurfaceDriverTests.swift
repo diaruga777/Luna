@@ -388,6 +388,42 @@ final class ShareSurfaceDriverTests: LegacyURLBehaviorTestCase {
         XCTAssertTrue(host.presented.contains { $0 is RescueFailureViewController })
     }
 
+    func testUnclassifiedIngestKeepsBothExtensionsOpenWithARescueCard() async {
+        let previousPolicy = URLBehaviorPolicy.pluginsOnly
+        let previousStage = IngestPipeline.pluginStage
+        URLBehaviorPolicy.pluginsOnly = true
+        IngestPipeline.pluginStage = nil
+        defer {
+            URLBehaviorPolicy.pluginsOnly = previousPolicy
+            IngestPipeline.pluginStage = previousStage
+        }
+        for isActionExtension in [false, true] {
+            let address = url("https://example.test/unclassified-\(isActionExtension)")
+            let item = store.add(urlString: address.absoluteString)
+            let (driver, host) = makeDriver(isActionExtension: isActionExtension)
+            await driver.ingestAndPresent(originalURL: address)
+
+            XCTAssertEqual(store.item(withID: item.id)?.state, .failed)
+            XCTAssertEqual(SaveFailureStore.shared.record(for: item.id)?.reason, .unclassified)
+            XCTAssertTrue(host.presented.contains { $0 is RescueFailureViewController })
+            XCTAssertFalse(host.confirmedSaved)
+            XCTAssertFalse(host.completedSilently)
+            store.delete(item)
+        }
+    }
+
+    func testUnclassifiedResharePreservesAnExistingPluginLock() {
+        let address = url("https://example.test/locked")
+        let item = store.add(urlString: address.absoluteString)
+        store.markPluginLocked(item.id, pluginID: "app.luna.web", title: "Waiting")
+        let (driver, host) = makeDriver(isActionExtension: false)
+        driver.present(.failed(.unclassified), url: address)
+
+        XCTAssertEqual(store.item(withID: item.id)?.isPluginLocked, true)
+        XCTAssertNil(SaveFailureStore.shared.record(for: item.id))
+        XCTAssertFalse(host.confirmedSaved)
+    }
+
     func testFailedKeepsBothExtensionsOpenWithARescueCard() {
         let urlString = "https://example.com/dead"
 

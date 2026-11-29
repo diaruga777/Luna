@@ -376,7 +376,7 @@ final class PluginIngestStageTests: XCTestCase {
         _ = await run(invoker)
         XCTAssertEqual(invoker.ingestReasons, ["save"])
     }
-    func testCoreEmptyCatalogPreservesPlainLinksWithoutNativeFetches() async {
+    func testCoreEmptyCatalogFailsUnclassifiedLinksWithoutNativeFetches() async {
         let savedStage = IngestPipeline.pluginStage
         let savedPolicy = URLBehaviorPolicy.pluginsOnly
         defer { IngestPipeline.pluginStage = savedStage; URLBehaviorPolicy.pluginsOnly = savedPolicy }
@@ -391,7 +391,7 @@ final class PluginIngestStageTests: XCTestCase {
                     "https://tiktok.com/@a/video/123", "https://cdn.example.com/file.mp4"] {
             let url = URL(string: raw)!
             let result = await IngestPipeline.processResolved(IngestInput(url: url, source: .manual), fetcher: fetcher)
-            XCTAssertEqual(result.outcome, .link)
+            XCTAssertEqual(result.outcome, .failed(.unclassified))
             XCTAssertEqual(result.url, url)
         }
         XCTAssertTrue(fetcher.calls.isEmpty)

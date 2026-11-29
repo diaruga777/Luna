@@ -391,14 +391,17 @@ final class SaveDiagnosticsShareUITests: XCTestCase {
 
         let without = FailedSaveCardFactory.makeMenu(
             for: item, host: host, shareLink: {}, delete: delete)
-        XCTAssertEqual(without.children.count, 2)
+        XCTAssertEqual(without.children.count, 3)
+        XCTAssertTrue(without.children.contains {
+            ($0 as? UIAction)?.title == L10n.string("Common_retry")
+        })
 
         SaveDiagnosticsStore.shared.appendLine("a story", for: item.id)
         let with = FailedSaveCardFactory.makeMenu(
             for: item, host: host, shareLink: {}, delete: delete)
-        XCTAssertEqual(with.children.count, 3)
+        XCTAssertEqual(with.children.count, 4)
         XCTAssertEqual(
-            (with.children[1] as? UIAction)?.title,
+            (with.children[2] as? UIAction)?.title,
             L10n.string("CardDeck_failedSave_shareDiagnostics"))
     }
 

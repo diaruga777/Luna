@@ -54,7 +54,7 @@ final class CorePluginOwnershipTests: XCTestCase {
             for raw in urls {
                 let url = URL(string: raw)!
                 let result = await IngestPipeline.processResolved(IngestInput(url: url, source: .manual), fetcher: fetcher)
-                XCTAssertEqual(result.outcome, .link)
+                XCTAssertEqual(result.outcome, .failed(.unclassified))
                 XCTAssertEqual(result.url, url)
             }
             XCTAssertTrue(fetcher.calls.isEmpty)
@@ -63,16 +63,18 @@ final class CorePluginOwnershipTests: XCTestCase {
             let unknown = URL(string: "https://unfamiliar.test/custom-shape?preserve=1")!
             let enabled = await IngestPipeline.processResolved(IngestInput(url: unknown, source: .manual), fetcher: fetcher)
             XCTAssertEqual(enabled.pluginID, "test.ownership")
-            XCTAssertNotEqual(enabled.outcome, .link)
+            guard case .video = enabled.outcome else {
+                return XCTFail("An enabled media plugin should produce video")
+            }
             runner.store.setEnabled(false, pluginID: "test.ownership", isBundled: false)
             runner.runtime.loadAll()
             let disabled = await IngestPipeline.process(IngestInput(url: unknown, source: .manual), fetcher: fetcher)
-            XCTAssertEqual(disabled, .link)
+            XCTAssertEqual(disabled, .failed(.unclassified))
             try runner.store.delete(pluginID: "test.ownership")
             runner.runtime.loadAll()
             XCTAssertTrue(runner.runtime.loadedPlugins.isEmpty)
             let removed = await IngestPipeline.process(IngestInput(url: unknown, source: .manual), fetcher: fetcher)
-            XCTAssertEqual(removed, .link)
+            XCTAssertEqual(removed, .failed(.unclassified))
         }
     }
 
@@ -91,7 +93,7 @@ final class CorePluginOwnershipTests: XCTestCase {
         let fetcher = MockArticleFetcher()
         for raw in urls {
             let result = await IngestPipeline.process(IngestInput(url: URL(string:raw)!, source:.manual), fetcher:fetcher)
-            XCTAssertEqual(result, .link)
+            XCTAssertEqual(result, .failed(.unclassified))
         }
         XCTAssertTrue(fetcher.calls.isEmpty)
     }
@@ -139,7 +141,7 @@ final class CorePluginOwnershipTests: XCTestCase {
         XCTAssertTrue(native.requestedURLs.isEmpty)
     }
 
-    func testDeclinesMalformedErrorsAndTimeoutsKeepTheBaseline() async {
+    func testDeclinesMalformedErrorsAndTimeoutsFailAsUnclassified() async {
         for answer: FakePluginInvoker.Answer in [.json("null"), .json("{}"), .failure(.timedOut),
                 .failure(.exception(message: "fixture", stack: nil))] {
             let invoker = FakePluginInvoker()
@@ -150,7 +152,7 @@ final class CorePluginOwnershipTests: XCTestCase {
             let native = MockArticleFetcher()
             let url = URL(string: urls[0])!
             let ordinary = await IngestPipeline.process(IngestInput(url: url, source: .manual), fetcher: native)
-            XCTAssertEqual(ordinary, .link)
+            XCTAssertEqual(ordinary, .failed(.unclassified))
             let transcript = await IngestPipeline.process(IngestInput(url: url, source: .manual, intent: .transcribe), fetcher: native)
             XCTAssertEqual(transcript, .failed(.noTranscriptSource))
             XCTAssertTrue(native.calls.isEmpty)

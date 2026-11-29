@@ -186,7 +186,7 @@ public final class PluginBrowserBridge: PluginCapabilityInstalling {
             guard box.isOperationValid else { return }
             guard let result else {
                 // The walk already understands this resumable outcome. Do not
-                // fall through to another plugin and save a plain bookmark.
+                // fall through to another plugin while this browser step is pending.
                 box.fail("the browser step is unfinished", code: LunaPluginRuntime.PluginBrowserDeferral.code)
                 return
             }

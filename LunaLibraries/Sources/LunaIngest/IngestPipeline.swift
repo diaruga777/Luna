@@ -67,8 +67,6 @@ public enum IngestIntent: String, Equatable, Sendable {
 /// or leave a spinner. Invalid states are unrepresentable, since each case
 /// carries exactly what its presenter needs.
 public enum Outcome: Equatable {
-    /// A stored bookmark; no article, product or media content was inferred.
-    case link
     /// A readable article was obtained. Carries the extracted content and the
     /// winning source HTML, for cover-image extraction.
     case article(ArticleContent, html: String)
@@ -112,7 +110,6 @@ public enum Outcome: Equatable {
 
     public static func == (lhs: Outcome, rhs: Outcome) -> Bool {
         switch (lhs, rhs) {
-        case (.link, .link): return true
         case let (.article(lc, lh), .article(rc, rh)):
             return lc.title == rc.title && lc.bodyTextLength == rc.bodyTextLength && lh == rh
         case let (.product(lp, lh), .product(rp, rh)): return lp == rp && lh == rh
@@ -280,8 +277,8 @@ public enum IngestPipeline {
         }
 
         // (1b) Plugins run before the Swift classifier and may claim a host
-        // Swift already knows. Core retains an unmatched URL as a plain link;
-        // only sibling composition can continue into native classification.
+        // Swift already knows. Only the native composition can classify a URL
+        // after the plugin walk declines it.
         if let pluginStage = pluginStage {
             switch await pluginStage.run(
                 IngestInput(
@@ -325,7 +322,7 @@ public enum IngestPipeline {
             let valid = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
                 && !(url.host ?? "").isEmpty
             let outcome: Outcome = input.intent == .transcribe ? .failed(.noTranscriptSource)
-                : (valid ? .link : .failed(.notContent))
+                : .failed(valid ? .unclassified : .notContent)
             return IngestResult(url: url, outcome: outcome)
         }
         // (2) Classify deterministically, from the URL only. Platform, video,

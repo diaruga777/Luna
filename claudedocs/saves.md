@@ -5,8 +5,10 @@ in-app are downloaded, stripped to readable text, and read in two reader modes.
 Every save from every surface lands in ONE store, `saves.sqlite` in the shared App
 Group container, and each app shows the kinds it owns.
 
-Core's unmatched URLs are plain `link` saves; only installed plugins interpret remote
-content. Schema 17 adds nullable `saves.original_url_string` and
+Only installed plugins interpret remote content in Luna Reader. When the plugin
+walk produces no classification or content, the save ends in `.failed(.unclassified)`.
+The launch and foreground sweep also converts older ownerless `.link` rows to
+failed saves so the user can retry the original URL. Schema 17 adds nullable `saves.original_url_string` and
 `pending_plugin_models.original_url`. Rewrites preserve the first input for provenance
 while `url_string` holds the final identity; unchanged/legacy saves leave it null.
 The migration adds columns in place and retains existing files and observations.

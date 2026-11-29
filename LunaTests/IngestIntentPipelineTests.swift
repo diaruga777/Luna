@@ -79,11 +79,11 @@ final class IngestIntentPipelineTests: XCTestCase {
             return XCTFail("expected the Swift floor's .video, got \(outcome)")
         }
     }
-    func testPluginOnlyReaderKeepsPlainSavesAsLinksWhenPluginsDecline() async {
+    func testPluginOnlyReaderFailsUnclassifiedSavesWhenPluginsDecline() async {
         URLBehaviorPolicy.pluginsOnly = true
         _ = installDecliningStage()
         let outcome = await process(intent: nil)
-        XCTAssertEqual(outcome, .link)
+        XCTAssertEqual(outcome, .failed(.unclassified))
     }
 
     func testPluginOnlyReaderCannotUseNativeDownloadAsTranscriptionFallback() async {

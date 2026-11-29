@@ -73,47 +73,79 @@ final class WebPluginMigrationTests: XCTestCase {
         XCTAssertEqual(words, saved.wholeText.split(whereSeparator: \.isWhitespace).map(String.init))
     }
 
-    func testVitalikPostExtractsPastLargeInlineImagesWithoutUnhidingCommentsOnOtherSites() async throws {
-        let url = "https://vitalik.eth.limo/general/2026/11/28/contra_scott_on_sura.html"
-        let otherSite = "https://example.com/general/2026/11/28/contra_scott_on_sura.html"
+    func testCommentEnabledMarkdownBodyRefetchesAndExtractsAcrossHostsAndPaths() async throws {
+        let urls = ["https://notes.example/article", "https://mirror.example/posts/entry?edition=print"]
         let html = """
-        <!doctype html><html><meta charset="UTF-8">
-        <div id="doc" class="container-fluid markdown-body comment-enabled">
+        <!doctype html><html><head>
+        <title>Fixture article</title>
+        <meta name="twitter:card" content="summary"><meta name="twitter:image" content="/thumbnail.png">
+        </head><body><div id="doc" class="container-fluid markdown-body comment-enabled">
           <div id="color-mode-switch"><label>Dark Mode Toggle</label></div>
-          <h1>Fixture article</h1><title>Fixture article</title>
+          <h1>Fixture article</h1>
           <p>Opening paragraph. \(String(repeating: "The opening is part of the article. ", count: 15))</p>
           <center><img src="data:image/png;base64,\(String(repeating: "A", count: 250_000))"></center>
           <h2>Next section</h2><p>The ending follows the large inline image.</p>
-          <div class="comments"><p>Discussion unrelated to the article.</p></div>
-        </div>
+          <div class="comments"><p>\(String(repeating: "Discussion unrelated to the article. ", count: 150))</p></div>
+        </div></body></html>
         """
         for (plugin, name) in [("app.luna.web", "web"), ("app.luna.publisher-access", "publisher-access")] {
             try load(name)
-            runner.fetcher.respond(to: url, body: html)
-            let truncatedPage = PluginPageSnapshot(url: url, html: html, source: "browser")
-            let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: plugin,
-                argument: PluginIngestHookInput(url: url, claim: .init(kind: .article, itemID: nil),
-                    page: truncatedPage, reason: .save, context: .action), as: PluginIngestAnswer.self)
-            guard case let .model(.article(article)) = answer else { return XCTFail("No article from \(name)") }
-            XCTAssertEqual(article.title, "Fixture article")
-            XCTAssertTrue(article.html.contains("Opening paragraph"))
-            XCTAssertTrue(article.html.contains("The ending follows"))
-            XCTAssertFalse(article.html.contains("Discussion unrelated"))
-            XCTAssertFalse(article.html.contains("Dark Mode Toggle"))
-            XCTAssertFalse(article.html.contains("<h1>"))
+            for url in urls {
+                runner.fetcher.respond(to: url, body: html)
+                let truncatedPage = PluginPageSnapshot(url: url, html: html, source: "browser")
+                XCTAssertTrue(truncatedPage.truncated)
+                let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: plugin,
+                    argument: PluginIngestHookInput(url: url, claim: .init(kind: .article, itemID: nil),
+                        page: truncatedPage, reason: .save, context: .action), as: PluginIngestAnswer.self)
+                guard case let .model(.article(article)) = answer else {
+                    XCTFail("No article from \(name) on \(url)")
+                    continue
+                }
+                XCTAssertEqual(article.title, "Fixture article")
+                XCTAssertNil(article.leadImageURL)
+                XCTAssertTrue(article.html.contains("Opening paragraph"))
+                XCTAssertTrue(article.html.contains("The ending follows"))
+                XCTAssertFalse(article.html.contains("Discussion unrelated"))
+                XCTAssertFalse(article.html.contains("Dark Mode Toggle"))
+                XCTAssertFalse(article.html.contains("<h1>"))
+            }
         }
+        XCTAssertEqual(runner.fetcher.requests.map { $0.url.absoluteString }, urls + urls)
+    }
 
-        let nonPost = "https://vitalik.eth.limo/index.html"
-        for unrelated in [otherSite, nonPost] {
-            runner.fetcher.respond(to: unrelated, body: html)
+    func testCommentThreadsNeverSupplyAnArticleBody() async throws {
+        try load("web")
+        let url = "https://example.test/thread/42"
+        let reply = String(repeating: "A reader reply is long enough on its own to look like article prose. ", count: 30)
+        let eligibleArticle = "<article><p>" + String(repeating: "This is reported article prose. ", count: 30) + "</p>"
+        let discussion = "<section class='comments-section'><p>\(reply)</p></section>"
+        let articlePage = "<html><body>\(eligibleArticle)\(discussion)</article></body></html>"
+        let article: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: "app.luna.web",
+            argument: PluginIngestHookInput(url: url, claim: .init(kind: .article, itemID: nil),
+                page: .init(url: url, html: articlePage, source: "fetch"), reason: .save, context: .app),
+            as: PluginIngestAnswer.self)
+        guard case let .model(.article(model)) = article else { return XCTFail("Expected the reported article") }
+        XCTAssertTrue(model.html.contains("reported article prose"))
+        XCTAssertFalse(model.html.contains("reader reply"))
+
+        for (index, thread) in [
+            discussion,
+            "<div id='doc' class='comment-enabled'><h1>Discussion</h1><p>\(reply)</p></div>",
+            "<div id='doc' class='markdown-body comment-enabled comments-section'><h1>Discussion</h1><p>\(reply)</p></div>"
+        ].enumerated() {
+            let html = "<html><body>\(thread)</body></html>"
             let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: "app.luna.web",
-                argument: PluginIngestHookInput(url: unrelated, claim: .init(kind: .article, itemID: nil),
-                    page: nil, reason: .save, context: .action), as: PluginIngestAnswer.self)
-            guard case .declined = answer else { return XCTFail("Expected a normal decline for \(unrelated)") }
+                argument: PluginIngestHookInput(url: url, claim: .init(kind: .article, itemID: nil),
+                    page: .init(url: url, html: html, source: "fetch"), reason: .save, context: .app),
+                as: PluginIngestAnswer.self)
+            guard case .declined = answer else {
+                XCTFail("Expected a normal decline for comment thread \(index)")
+                continue
+            }
         }
     }
 
-    func testRecognizedVitalikPostWithNoBodyIsAnExtractionFailure() async throws {
+    func testRecognizedMarkdownArticleWithNoBodyIsAnExtractionFailure() async throws {
         try load("web")
         try load("publisher-access")
         let previousStage = IngestPipeline.pluginStage
@@ -124,7 +156,7 @@ final class WebPluginMigrationTests: XCTestCase {
         }
         IngestPipeline.pluginStage = PluginIngestStage(invoker: runner.runtime, processKind: .action)
         URLBehaviorPolicy.pluginsOnly = true
-        let url = try XCTUnwrap(URL(string: "https://vitalik.eth.limo/general/2026/11/28/contra_scott_on_sura.html"))
+        let url = try XCTUnwrap(URL(string: "https://notes.example/an-article"))
         runner.fetcher.respond(to: url.absoluteString, body: """
         <div id="doc" class="markdown-body comment-enabled">
           <h1>Fixture article</h1><div class="comments"><p>Only discussion is available.</p></div>

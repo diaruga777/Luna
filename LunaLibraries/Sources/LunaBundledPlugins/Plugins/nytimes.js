@@ -54,7 +54,7 @@ const LunaWeb = (function () {
     /// OpenGraph, Twitter cards, plain `<meta name>`, `<link rel=canonical>`,
     /// `<title>`, `<html lang>` and JSON-LD, in that order per key. The rules
     /// are `PluginHTMLMetadata.swift`'s, case for case.
-    function htmlMeta(doc) {
+    function htmlMeta(doc, ignoreSummaryImage = false) {
         var linked = jsonLD(doc).filter(function (object) {
             if (!object || typeof object !== "object") { return false; }
             var raw = object["@type"];
@@ -122,8 +122,10 @@ const LunaWeb = (function () {
             description: property("og:description") || property("twitter:description")
                 || named("description"),
             canonical: absolute(property("og:url") || attribute('link[rel="canonical"]', "href")),
+            // A Markdown page's summary card thumbnail can be site artwork.
             image: absolute(property("og:image") || property("og:image:url")
-                || property("twitter:image") || property("twitter:image:src") || linkedImage()),
+                || (ignoreSummaryImage && property("twitter:card") === "summary" ? null
+                    : property("twitter:image") || property("twitter:image:src")) || linkedImage()),
             author: named("author") || property("article:author") || linkedNamed("author"),
             published: property("article:published_time") || named("date") || named("pubdate")
                 || attribute('meta[itemprop="datePublished"]', "content")
@@ -313,37 +315,46 @@ const LunaWeb = (function () {
         return !!parsed && parsed.pathname.toLowerCase().split('/').some(p =>
             ['subscribe','subscribes','subscription','subscriptions','paywall','signin','sign-in','login','log-in','register','checkout','check_cookie.html'].includes(p));
     }
-    function isVitalikPostURL(url) {
-        const parsed = luna.parseURL(url);
-        return !!parsed && parsed.hostname === 'vitalik.eth.limo' &&
-            /^\/[^/]+\/\d{4}\/\d{2}\/\d{2}\/[^/]+\.html$/.test(parsed.pathname);
+    // A Markdown page can enable comments on the document wrapper itself.
+    // Keep the exception on that wrapper and leave comment subtrees to the
+    // usual noise filter.
+    function commentEnabledMarkdownLabel(node) {
+        if (node.tagName !== 'DIV' || node.getAttribute('id') !== 'doc') return null;
+        const classes = (node.getAttribute('class') || '').split(/\s+/);
+        if (!classes.includes('markdown-body') || !classes.includes('comment-enabled')) return null;
+        const label = classes.filter(token => token !== 'comment-enabled').join(' ');
+        if (noise.test(label) || !node.children.some(child => child.tagName === 'H1' && child.textContent.trim())) return null;
+        return label;
     }
-    function isVitalikPost(doc, url) {
-        return isVitalikPostURL(url) &&
-            !!doc.querySelector('body > div#doc.markdown-body.comment-enabled > h1');
+    function hasCommentEnabledMarkdownBody(doc) {
+        return !!doc.body && doc.body.children.some(commentEnabledMarkdownLabel);
+    }
+    function reusableHTML(page, url) {
+        if (!page || page.url !== url || !page.html) return null;
+        // An inline image can consume the snapshot before the body ends.
+        if (page.truncated && page.html.includes('comment-enabled') &&
+            hasCommentEnabledMarkdownBody(luna.html.parse(page.html, url))) return null;
+        return page.html;
     }
     // Keep identity, ancestry and document order in JavaScript. Comparing outerHTML
     // loses repeated paragraphs and repeatedly serializes entire article subtrees.
-    function articleTree(node, parent, entries, vitalikPost) {
+    function articleTree(node, parent, entries) {
         const value={node,parent,index:entries.length,tag:node.tagName,children:[]};
         entries.push(value);
         value.label=(node.getAttribute('class')||'')+' '+(node.getAttribute('id')||'');
         value.hidden=node.hasAttribute('hidden') || node.getAttribute('aria-hidden')==='true'
             || /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(node.getAttribute('style')||'');
         value.marker=node.getAttribute('itemprop')==='articleBody' || /(?:^|\s)(article-body|entry-content|post-content)(?:\s|$)/.test(value.label);
-        // This template enables comments on the article wrapper itself.
-        value.vitalikWrapper = vitalikPost && parent && parent.tag === 'BODY' &&
-            value.tag === 'DIV' && node.getAttribute('id') === 'doc';
-        for(const child of node.children) value.children.push(articleTree(child,value,entries,vitalikPost));
+        const markdownLabel = parent && parent.tag === 'BODY' ? commentEnabledMarkdownLabel(node) : null;
+        value.commentEnabledMarkdown = markdownLabel !== null;
+        for(const child of node.children) value.children.push(articleTree(child,value,entries));
         value.text=node.textContent;
         value.prose=value.tag==='P' ? value.text.length : value.children.reduce((n,c)=>n+c.prose,0);
-        const noiseLabel = value.vitalikWrapper
-            ? value.label.replace(/(?:^|\s)comment-enabled(?=\s|$)/g, '') : value.label;
-        const vitalikHeader = parent && parent.vitalikWrapper &&
+        const markdownHeader = parent && parent.commentEnabledMarkdown &&
             (node.getAttribute('id') === 'color-mode-switch' ||
                 (value.tag === 'H1' && !parent.children.some(child => child.tag === 'H1')));
-        value.skip=value.hidden || vitalikHeader || structural.has(value.tag) ||
-            (!['HTML','BODY'].includes(value.tag) && noise.test(noiseLabel)) ||
+        value.skip=value.hidden || markdownHeader || structural.has(value.tag) ||
+            (!['HTML','BODY'].includes(value.tag) && noise.test(markdownLabel ?? value.label)) ||
             (gateName.test(value.label) && value.prose<800);
         return value;
     }
@@ -367,11 +378,11 @@ const LunaWeb = (function () {
     function article(source, base, parsedDocument) {
         const parsedURL=luna.parseURL(base);
         if(isInterstitial(base) || (parsedURL && /\/(search|category|tag|topics|archive)(\/|$)/i.test(parsedURL.pathname)))return null;
-        const doc=parsedDocument || luna.html.parse(source,base), meta=htmlMeta(doc), entries=[];
+        const doc=parsedDocument || luna.html.parse(source,base), entries=[];
         if(hasAccessGate(doc))return null;
-        const vitalikPost = isVitalikPost(doc,base);
-        const root=doc.body && articleTree(doc.body,null,entries,vitalikPost);
+        const root=doc.body && articleTree(doc.body,null,entries);
         if(!root)return null;
+        const meta=htmlMeta(doc, root.children.some(child => child.commentEnabledMarkdown));
         const linked=jsonLD(doc).find(entry=>entry && /Article|BlogPosting/.test(String(entry['@type'])));
         // A publisher explicitly withholding the body is stronger than page length.
         if(doc.querySelector('script[data-component-name="Article"]') && luna.html.jsonScripts(doc,'application/json').some(v=>v && v.article && v.article.access==='locked' && v.article.fullText===null))return null;
@@ -425,15 +436,13 @@ const LunaWeb = (function () {
         const heading=winner && winner.node.querySelector('h1');
         const result={title:meta.title || (heading && heading.textContent) || base,html,text:body};
         if(meta.author)result.author=meta.author;
-        if(meta.image && !(vitalikPost && /^https?:\/\/vitalik\.ca\/images\/icon\.png$/.test(meta.image))) {
-            result.leadImageURL=meta.image;
-        }
+        if(meta.image)result.leadImageURL=meta.image;
         if(meta.description)result.excerpt=meta.description.slice(0,1000);
         if(meta.published)result.publishedAt=textDate(meta.published)||undefined;
         return result;
     }
     return {article: article, meta: htmlMeta, jsonLD: jsonLD, price: textPrice,
-        isInterstitial: isInterstitial, isVitalikPostURL, isVitalikPost, hasAccessGate: hasAccessGate, date: textDate, clean: textClean, escape: escape, absoluteURL: absoluteURL};
+        isInterstitial: isInterstitial, hasCommentEnabledMarkdownBody, reusableHTML, hasAccessGate: hasAccessGate, date: textDate, clean: textClean, escape: escape, absoluteURL: absoluteURL};
 })();
 // END BUNDLED WEB HELPER
 

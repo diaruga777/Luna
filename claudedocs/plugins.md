@@ -458,7 +458,8 @@ composition's fallback. An article plugin can report `articleUnavailable` when
 the page positively identifies an article whose body could not be extracted.
 The walk still lets later plugins recover it. If they all decline, Reader
 records a `.notReadable` failure with recovery controls. The bundled Web plugin
-uses this signal for confirmed posts on `vitalik.eth.limo`.
+uses this signal for pages with a recognized Markdown article wrapper that
+enables comments on the wrapper itself.
 
 The pipeline has a 30 s idle watchdog. Bridge calls reset it so a plugin can
 continue while it is doing work.

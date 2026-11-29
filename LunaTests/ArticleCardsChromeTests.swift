@@ -425,6 +425,25 @@ final class ArticleCardsChromeTests: XCTestCase {
             "the footer veil should be mounted above the carousel")
     }
 
+    @MainActor
+    func testSaveChangeDuringPageRefreshesTheCardThatActuallySettles() throws {
+        let controller = try makePagedArticleController(seed: "swipe-refresh")
+        let carousel = controller.carousel
+        let target = carousel.currentIndex + 1
+        var updated = try XCTUnwrap(SavesStore.shared.items().first)
+        updated.title = "Updated while paging"
+        let settled = expectation(description: "page and pending refresh settled")
+
+        carousel.page(by: 1) { settled.fulfill() }
+        XCTAssertNotEqual(carousel.currentIndex, target)
+        SavesStore.shared.upsertForTesting([updated])
+        NotificationCenter.default.post(name: .savesChanged, object: nil)
+
+        wait(for: [settled], timeout: 4)
+        XCTAssertEqual(carousel.currentIndex, target)
+        XCTAssertTrue(controller.slots.contains { $0.fingerprint.contains("Updated while paging") })
+    }
+
     /// A deck with room to page, in a window — the eclipse runs only on screen.
     @MainActor
     private func makePagedArticleController(

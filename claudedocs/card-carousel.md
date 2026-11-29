@@ -516,7 +516,9 @@ single monotonic phase makes cancellation idempotent: interruption before zenith
 restores the old page; interruption after zenith settles the new one; both paths
 remove dimmer, corona, flare, whitening, and the opposite veil exactly once.
 
-A reload arriving mid-transition is deferred until the transition settles
+Store notifications during a page gesture or its animation coalesce. The host reads the
+latest snapshot after the page settles and resolves the parked save by its settled identity.
+A direct carousel reload arriving mid-transition is deferred until the transition settles
 (`pendingReload` in the carousel) — tearing slots down under a running transition
 would strand its captured card views as duplicates — and `removeOrphanCardViews`
 structurally guarantees no card view outlives its slot.
@@ -677,10 +679,9 @@ The article kind's own answers:
   vertical wobble of the rest of the swipe scrolled the article while the deck
   paged it away. Most visible starting on a peeking side card, whose reader is
   live too: the finger arrived at the newly centered card already scrolled off
-  its first line. `pagePan`'s `.began` now cancels every scroll view inside
-  `cardArea` that is tracking that touch (`CardCarouselScrollViews.nested`;
-  toggling `isEnabled` is the only mid-sequence cancel, and the state check
-  leaves a card decelerating from an earlier flick alone), and
+  its first line. When `pagePan` begins, it checks the scroll ancestors of the
+  original touch. It toggles `isEnabled` on pans already tracking that touch.
+  A card decelerating from an earlier flick keeps its momentum, and
   `CardCarouselPagePanSimultaneityPolicy` refuses a scroll view that asks to
   start *after* the pan is already tracking. The reverse case is untouched: a
   drag that starts vertical fails the horizontal gate, so `pagePan` never

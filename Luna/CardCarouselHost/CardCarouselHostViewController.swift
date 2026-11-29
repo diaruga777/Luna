@@ -720,20 +720,24 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
     private func observeStoreChanges() {
         let center = NotificationCenter.default
         center.addObserver(
-            self, selector: #selector(reload), name: .savesChanged, object: nil)
+            self, selector: #selector(storeDidChange), name: .savesChanged, object: nil)
         for name in deckProvider?.deckChangeNotificationNames ?? [] {
-            center.addObserver(self, selector: #selector(reload), name: name, object: nil)
+            center.addObserver(self, selector: #selector(storeDidChange), name: name, object: nil)
         }
         // A save can be committed by an extension or an App Intent while this app
         // is suspended, so no in-process notification ever reaches this
         // controller. Foregrounding is therefore a reload trigger in its own
         // right, and the ladder below makes whatever turned up take the center.
         center.addObserver(
-            self, selector: #selector(reload),
+            self, selector: #selector(storeDidChange),
             name: UIApplication.willEnterForegroundNotification, object: nil)
         for name in deckProvider?.deckActivationNotificationNames ?? [] {
-            center.addObserver(self, selector: #selector(reload), name: name, object: nil)
+            center.addObserver(self, selector: #selector(storeDidChange), name: name, object: nil)
         }
+    }
+
+    @objc private func storeDidChange() {
+        carousel.requestDataSourceRefresh { [weak self] in self?.reload() }
     }
 
     // MARK: - Reload
@@ -772,9 +776,7 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
     /// The deck's one reload, in six phases: read, guard, remember where the user
     /// was, adopt, resolve the center, hand the carousel the result.
     ///
-    /// It is `@objc` because every store notification lands here directly, and
-    /// `final` because there is exactly one of it — a deck with something extra
-    /// to do hooks `deckWillReload` / `deckWillApplyReload` / `deckDidApplyReload`
+    /// Deck-specific work hooks `deckWillReload` / `deckWillApplyReload` / `deckDidApplyReload`
     /// rather than growing a second copy of the algorithm.
     @objc final func reload() {
         deckWillReload()
@@ -1428,8 +1430,12 @@ extension CardCarouselHostViewController: CardCarouselDelegate {
         _ carousel: CardCarouselViewController,
         navigationTargetDidChangeTo index: Int
     ) {
-        updateArchivePullAvailability(
-            forTargetIndex: index, cardCount: cardCount, animated: true)
+        if index == carousel.currentIndex {
+            // A cancelled page returns to its original card, including its archive tab.
+            refreshArchivePullAvailability(animated: true)
+        } else {
+            updateArchivePullAvailability(forTargetIndex: index, cardCount: cardCount, animated: true)
+        }
     }
 
     func carousel(_ carousel: CardCarouselViewController, didCenterCardAt index: Int) {

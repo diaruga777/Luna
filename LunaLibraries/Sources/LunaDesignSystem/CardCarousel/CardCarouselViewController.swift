@@ -316,20 +316,15 @@ enum CardCarouselPagePanSimultaneityPolicy {
 }
 
 enum CardCarouselScrollViews {
-    /// Every scroll view inside `root`'s subtree, outermost first. A mounted
-    /// reader card nests several (the article's own, a web frame's inside it),
-    /// so the search cannot stop at the first hit.
-    static func nested(in root: UIView) -> [UIScrollView] {
-        var found: [UIScrollView] = []
-        var frontier = [root]
-        var next = 0
-        while next < frontier.count {
-            let view = frontier[next]
-            next += 1
-            if let scrollView = view as? UIScrollView { found.append(scrollView) }
-            frontier.append(contentsOf: view.subviews)
+    /// Only ancestors of the original hit view receive a pan's touches.
+    static func trackingPath(from hit: UIView?, in cardArea: UIView) -> [UIScrollView] {
+        var scrollViews: [UIScrollView] = []
+        var view = hit
+        while let current = view, current !== cardArea {
+            if let scrollView = current as? UIScrollView { scrollViews.append(scrollView) }
+            view = current.superview
         }
-        return found
+        return view === cardArea ? scrollViews : []
     }
 }
 
@@ -441,6 +436,7 @@ public final class CardCarouselViewController: UIViewController {
         case pending(centerIndex: Int?)
     }
     private var pendingReload: PendingReload = .none
+    private var pendingSourceRefresh: (() -> Void)?
 
     private let cardArea = UIView()
     private let pullTabHint = CardCarouselPullTabHintView()
@@ -458,6 +454,8 @@ public final class CardCarouselViewController: UIViewController {
 
     private var playbackScrubPan: UIPanGestureRecognizer!
     private var pagePan: UIPanGestureRecognizer!
+    private weak var pageTouchView: UIView?
+    private var pageTouchOrigin: CGPoint = .zero
     private lazy var cardContextMenuInteraction = UIContextMenuInteraction(delegate: self)
     /// The in-flight eclipse, and whether the inset pan is driving it
     /// interactively. The carousel must retain the transition for its whole
@@ -571,6 +569,7 @@ public final class CardCarouselViewController: UIViewController {
         playbackScrubProgress.addGestureRecognizer(playbackScrubPan)
 
         pagePan = UIPanGestureRecognizer(target: self, action: #selector(handlePagePan(_:)))
+        pagePan.maximumNumberOfTouches = 1
         pagePan.delegate = self
         cardArea.addGestureRecognizer(pagePan)
 
@@ -631,13 +630,29 @@ public final class CardCarouselViewController: UIViewController {
         // the next appearance. `cancel()` settles according to whether totality
         // already committed the page turn.
         finishInterruptedImmersion()
+        isPagingGesture = false
+        reducedMotionPageStep = nil
         pagingTransition.transition?.cancel()
+        flushSourceRefreshIfIdle()
         slots[currentIndex]?.content.cardDidLeaveCenter()
         updatePlaybackControls()
         updatePullTabHint()
     }
 
     // MARK: - Public surface
+
+    /// Read the latest store snapshot once paging releases its card identities.
+    /// Multiple notifications during one gesture need only the latest refresh.
+    public func requestDataSourceRefresh(_ refresh: @escaping () -> Void) {
+        pendingSourceRefresh = refresh
+        flushSourceRefreshIfIdle()
+    }
+
+    private func flushSourceRefreshIfIdle() {
+        guard !isPagingGesture, !isTransitioning, let refresh = pendingSourceRefresh else { return }
+        pendingSourceRefresh = nil
+        refresh()
+    }
 
     /// Rebuilds every slot from the data source. Pass the index to center;
     /// otherwise the current index is kept (clamped to the new count). Arriving
@@ -1270,7 +1285,8 @@ public final class CardCarouselViewController: UIViewController {
         // the peeks would land underneath that column.
         slot.card.alpha = isImmersed || isShowingScrubPreview
             || (isColumnAside && offset != 0) ? 0 : 1
-        updateMuteUI()
+        slot.card.setMuteButtonVisible(offset == 0 && showsMuteButton(for: slot.content))
+        slot.card.updateMuteIcon(muted: audioSession.isMuted)
     }
 
     /// The resting geometry of the card `offset` slots from center — shared by
@@ -1613,7 +1629,6 @@ public final class CardCarouselViewController: UIViewController {
         }
         mountWindow()
         for slot in slots.values { slot.card.isHidden = false }
-        for slot in slots.values { applyRestingLayout(to: slot) }
         removeOrphanCardViews()
         // Restores target-dependent chrome when an interactive page reverses,
         // and confirms the new target after a successful transition.
@@ -1626,11 +1641,16 @@ public final class CardCarouselViewController: UIViewController {
         }
         updatePlaybackControls()
         updatePullTabHint()
+        applyPendingReload()
+        flushSourceRefreshIfIdle()
+        completion?()
+    }
+
+    private func applyPendingReload() {
         if case .pending(let centerIndex) = pendingReload {
             pendingReload = .none
             reloadData(centeringAt: centerIndex)
         }
-        completion?()
     }
 
     /// Behind the eclipse's total-coverage veil: retire the far peek, move the
@@ -1670,6 +1690,7 @@ public final class CardCarouselViewController: UIViewController {
             completion?()
             return
         }
+        isTransitioning = true
         slots[currentIndex]?.content.cardDidLeaveCenter()
         currentIndex = target
         resetGridOffset()
@@ -1685,7 +1706,13 @@ public final class CardCarouselViewController: UIViewController {
                 self.slots[slot.index] = nil
             }
             self.mountWindow()
-        } completion: { _ in completion?() }
+        } completion: { _ in
+            self.isTransitioning = false
+            self.updatePlaybackControls()
+            self.applyPendingReload()
+            self.flushSourceRefreshIfIdle()
+            completion?()
+        }
         applyMuteState()
         if isViewVisible { slots[currentIndex]?.content.cardDidBecomeCentered() }
         updatePlaybackControls()
@@ -1910,6 +1937,7 @@ public final class CardCarouselViewController: UIViewController {
             updateInteractivePage(translation: translation)
         case .ended, .cancelled, .failed:
             isPagingGesture = false
+            defer { flushSourceRefreshIfIdle() }
             // Keep progress signed relative to the original target. Reversing
             // past the touch origin must cancel, never advance the same card.
             let fraction = min(max(translation * interactiveDirection / interactiveTravel, 0), 1)
@@ -1945,7 +1973,7 @@ public final class CardCarouselViewController: UIViewController {
     /// it ends the scroll where it stands (no deceleration) and the scroll view
     /// takes part again on the next touch down.
     private func relinquishScrollingClaimedByPagePan() {
-        for scrollView in CardCarouselScrollViews.nested(in: cardArea) {
+        for scrollView in CardCarouselScrollViews.trackingPath(from: pageTouchView, in: cardArea) {
             let pan = scrollView.panGestureRecognizer
             // Only recognizers actually tracking this touch — a card
             // decelerating from an earlier flick keeps its momentum.
@@ -2109,9 +2137,16 @@ extension CardCarouselViewController: PlaybackSpeedPillDelegate {
 }
 
 extension CardCarouselViewController: UIGestureRecognizerDelegate {
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gestureRecognizer === pagePan {
+            pageTouchView = touch.view
+            pageTouchOrigin = touch.location(in: cardArea)
+        }
+        return true
+    }
+
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let location = gestureRecognizer.location(in: cardArea)
-        let insideCenter = centeredCardFrame().contains(location)
         if gestureRecognizer === readerActivationPan {
             let velocity = readerActivationPan.velocity(in: cardArea)
             return usesReaderGrid && !isImmersed && !isColumnAside && !isTransitioning
@@ -2127,7 +2162,8 @@ extension CardCarouselViewController: UIGestureRecognizerDelegate {
             return playbackScrubProgress.isPointInsideKnob(point)
         }
         if gestureRecognizer === pagePan {
-            if usesReaderGrid { return false }
+            guard !usesReaderGrid, !isColumnAside, !isShowingScrubPreview else { return false }
+            let insideCenter = centeredCardFrame().contains(pageTouchOrigin)
             // A new touch sequence: whatever the last one claimed is over.
             isPagingGesture = false
             // A horizontal control under the finger — the RSVP scrubber, any
@@ -2135,14 +2171,14 @@ extension CardCarouselViewController: UIGestureRecognizerDelegate {
             // toward either end of the track reads exactly like a page-worthy
             // swipe, and paging mid-scrub yanks the card out from under the
             // thumb, so the pan must refuse rather than merely coexist.
-            if let hit = cardArea.hitTest(gestureRecognizer.location(in: cardArea), with: nil),
+            if let hit = pageTouchView,
                sequence(first: hit, next: { $0.superview }).contains(where: {
                    $0 is UISlider || $0 === playbackScrubProgress
                }) {
                 return false
             }
             if insideCenter, let content = slots[currentIndex]?.content {
-                let point = content.view.convert(location, from: cardArea)
+                let point = content.view.convert(pageTouchOrigin, from: cardArea)
                 if content.ownsHorizontalDrag(at: point) { return false }
             }
             let velocity = pagePan.velocity(in: cardArea)

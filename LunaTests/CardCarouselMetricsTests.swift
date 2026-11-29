@@ -373,7 +373,7 @@ final class CardCarouselPagePanSimultaneityPolicyTests: XCTestCase {
 @MainActor
 final class CardCarouselScrollViewSearchTests: XCTestCase {
 
-    func testEveryNestedScrollViewIsFoundOutermostFirst() {
+    func testOnlyScrollViewsAlongTheOriginalTouchPathParticipate() {
         // A mounted reader card: the article scroller, with a web frame's own
         // scroll view inside it.
         let cardArea = UIView()
@@ -385,18 +385,21 @@ final class CardCarouselScrollViewSearchTests: XCTestCase {
         article.addSubview(UIView())
         article.addSubview(webFrame)
 
-        let found = CardCarouselScrollViews.nested(in: cardArea)
+        cardArea.addSubview(UIScrollView()) // An unrelated neighboring card.
+        let hit = UIView()
+        webFrame.addSubview(hit)
+        let found = CardCarouselScrollViews.trackingPath(from: hit, in: cardArea)
 
         XCTAssertEqual(found.count, 2)
-        XCTAssertTrue(found.first === article)
-        XCTAssertTrue(found.last === webFrame)
+        XCTAssertTrue(found.first === webFrame)
+        XCTAssertTrue(found.last === article)
     }
 
     func testACardAreaWithNoScrollingContentFindsNothing() {
         let cardArea = UIView()
         cardArea.addSubview(UIView())
 
-        XCTAssertTrue(CardCarouselScrollViews.nested(in: cardArea).isEmpty)
+        XCTAssertTrue(CardCarouselScrollViews.trackingPath(from: cardArea, in: cardArea).isEmpty)
     }
 }
 

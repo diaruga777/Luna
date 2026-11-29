@@ -95,7 +95,11 @@ public final class CarouselCardView: CardSurfaceView {
         set { dimOverlay.alpha = newValue }
     }
 
+    private var displayedMuteState: Bool?
+
     public func updateMuteIcon(muted: Bool) {
+        guard displayedMuteState != muted else { return }
+        displayedMuteState = muted
         let name = muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
         muteButton.setImage(
             UIImage(systemName: name,

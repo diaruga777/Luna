@@ -1548,6 +1548,21 @@ final class ArticleCardsChromeTests: XCTestCase {
         XCTAssertFalse(menu.children.map(\.title).contains("Recover with AI"))
     }
 
+    @MainActor
+    func testArchiveOnlyChangeKeepsCenteredReaderMounted() throws {
+        let controller = makeArticleController(seed: "archive-only", title: "Keep reading")
+        let index = controller.carousel.currentIndex
+        let reader = try XCTUnwrap(controller.carousel.contentController(at: index))
+
+        let item = SavesStore.shared.add(urlString: "https://example.com/archived-change")
+        _ = SavesStore.shared.saveContent(UITestFixtures.sampleArticleContent(title: "Archived"), for: item)
+        SavesStore.shared.setArchived(true, for: item.id)
+        controller.reload()
+
+        XCTAssertIdentical(controller.carousel.contentController(at: index), reader)
+        XCTAssertEqual(controller.deckProvider?.deckArchiveTrayItems().map(\.id), [item.id])
+    }
+
     func testReaderArchiveTrayOffersDeleteAndDeletesCompleteSave() throws {
         var item = SavedItem(
             seed: "reader-archive-delete",

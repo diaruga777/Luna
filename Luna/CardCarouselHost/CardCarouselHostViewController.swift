@@ -519,10 +519,8 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
     /// a provider's own typed arrays are committed in the same breath and stay
     /// in step with it by construction.
     private(set) var slots: [CardDeckSlot] = []
-    private var appliedFingerprint: [String] = []
-    /// An empty deck fingerprints as an empty array, which is also
-    /// `appliedFingerprint`'s initial value — without this the very first reload
-    /// would be abandoned and the carousel would never unhide.
+    private var archiveFingerprint: [String] = []
+    /// Even a first snapshot with no saves has to mount the utility card.
     private var hasAppliedSnapshot = false
     private var pendingCenteringRequest: CardDeckCenteringRequest?
 
@@ -615,7 +613,6 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
         mountArchiveTray()
         deckProvider?.deckWillBeginObservingStores()
         observeStoreChanges()
-        SavedLibrarySearchIndex.shared.install()
         reload()
     }
 
@@ -790,18 +787,26 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
             }
         }
         let snapshot = provider.deckPreparedSnapshot()
-        let fingerprint = snapshot.slots.map(\.fingerprint) + snapshot.offstageFingerprint
         // Runs on the abandoned path too: a reload that changes nothing is
         // exactly when a deck wants to notice something that has gone missing
         // behind its back.
         defer { provider.deckDidSettleReload() }
-        guard !hasAppliedSnapshot
-            || fingerprint != appliedFingerprint
-            || pendingCenteringRequest != nil
+        let archiveChanged = !hasAppliedSnapshot || archiveFingerprint != snapshot.offstageFingerprint
+        let rebuildCards = !hasAppliedSnapshot || pendingCenteringRequest != nil
             || pendingTransitionCenteredID != nil
-        else { return }
+            || !slots.elementsEqual(snapshot.slots, by: { $0.fingerprint == $1.fingerprint })
+        guard rebuildCards || archiveChanged else { return }
+        archiveFingerprint = snapshot.offstageFingerprint
         hasAppliedSnapshot = true
-        appliedFingerprint = fingerprint
+        if !rebuildCards {
+            // A thumbnail arriving for an archived save must not replace the
+            // live reader, reset its scroll position, or dismiss an inline link.
+            provider.deckCommitPreparedSnapshot()
+            _ = newSaveItemIndex(cardIDs: slots.map(\.id), offstageIDs: snapshot.offstageIDs)
+            archiveTray?.setItems(provider.deckArchiveTrayItems())
+            archiveDownloadProgressDidChange()
+            return
+        }
 
         deckWillApplyReload()
 
@@ -849,7 +854,7 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
             prepareUtilCardSaveDestination(carousel.cardView(at: index + cardOffset))
         }
         carousel.view.isHidden = false
-        archiveTray?.setItems(provider.deckArchiveTrayItems())
+        if archiveChanged { archiveTray?.setItems(provider.deckArchiveTrayItems()) }
         // The tray's own in-cell download bars, refreshed alongside its rows.
         archiveDownloadProgressDidChange()
         deckDidApplyReload()

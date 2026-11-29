@@ -262,3 +262,25 @@ launches under the LaunchPerf plan. Relative standard deviations were 4.7% and
 images, and a saved position at word 500 with a 5,000-point offset. Screenshots
 of the centered card showed the same passage in both builds. Hardware launch
 time and libraries with different content can vary.
+
+### Resuming an article in a mixed library, 30 November 2026
+
+On an iPhone 17 Pro simulator running iOS 26.2, the Release LaunchPerf plan
+measured ten cold-process launches for each metric and build. The fixture
+contained 70 articles of 18,577 words with 20 inline images each, and 30 local
+videos. Eighty of the 100 saves were archived. The front article resumed at
+word 500 with a saved 5,000-point offset.
+
+| Mean launch time | Before | After |
+| --- | ---: | ---: |
+| First frame | 1.060 s | 1.018 s |
+| Responsive to interaction | 1.237 s | 1.212 s |
+
+The 25 ms difference in interaction time is within run-to-run variation
+(relative standard deviation 3.5% before and 4.4% after). These measurements
+cover the populated simulator fixture. Physical-device timing is unmeasured.
+
+The initial library read overlaps window construction. Thumbnail and web archive
+backfills now select candidates on a utility thread. The hidden archive tray
+waits to request cells until it can peek, and archive-only changes preserve the
+mounted reader and its reading position.

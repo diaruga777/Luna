@@ -57,6 +57,28 @@ final class ArchiveTrayControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testHiddenArchiveDoesNotLoadThumbnailsAndDistantRowsDoNotWrapIntoView() {
+        let host = UIViewController()
+        host.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let deck = TrayHost()
+        let tray = ArchiveTrayController(host: host, delegate: deck)
+        var loaded = Set<Int>()
+        tray.setItems((0..<500).map { index in
+            ArchiveTrayItem(id: UUID(), title: nil, footer: nil, showsMetadata: false,
+                            isAvailable: true, loadImage: { loaded.insert(index); $0(nil) },
+                            tap: {}, share: { _ in }, unarchive: { _ in }, delete: nil)
+        })
+        tray.layout(in: host.view.bounds, safeAreaInsets: .zero)
+        host.view.layoutIfNeeded()
+        XCTAssertTrue(loaded.isEmpty)
+        deck.canPull = true
+        tray.refreshPullAvailability(animated: false)
+        XCTAssertNotNil(tray.cellForTesting(itemAt: 0))
+        XCTAssertTrue(loaded.contains(0))
+        XCTAssertLessThan(loaded.max() ?? 500, 16)
+    }
+
+    @MainActor
     func testClosedArcPeeksOnlyWhenArchiveHasItems() {
         let host = UIViewController()
         host.loadViewIfNeeded()

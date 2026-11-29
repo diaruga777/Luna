@@ -73,28 +73,23 @@ final class ArchiveArcLayout: UICollectionViewLayout {
     /// Distance from every cell to the offscreen pivot. Larger = flatter arc.
     var radius: CGFloat = 1_000
 
-    /// Arc-length position of each item's center, top to bottom.
-    private var arcCenters: [CGFloat] = []
+    private var itemCount = 0
     private var contentHeight: CGFloat = 0
+    private var top: CGFloat = 0
 
     override func prepare() {
         super.prepare()
         guard let collectionView else { return }
-        arcCenters.removeAll()
-        var y = topInset
-        for index in 0..<collectionView.numberOfItems(inSection: 0) {
-            let height = index == 0 ? headerHeight : itemSize.height
-            arcCenters.append(y + height / 2)
-            y += height + spacing
-        }
-        contentHeight = arcCenters.isEmpty ? 0 : y - spacing + bottomInset
-        // Content shorter than the viewport centers on the apex. Pinned to the
-        // top it would ride the arc's upper sweep, drifting right — away from
-        // the screen edge whose closed-state peek depends on it.
-        let centering = (collectionView.bounds.height - contentHeight) / 2
-        if centering > 0 {
-            arcCenters = arcCenters.map { $0 + centering }
-        }
+        itemCount = collectionView.numberOfItems(inSection: 0)
+        contentHeight = itemCount == 0 ? 0 : topInset + headerHeight
+            + CGFloat(itemCount - 1) * (spacing + itemSize.height) + bottomInset
+        top = topInset + max(0, (collectionView.bounds.height - contentHeight) / 2)
+    }
+
+    private func arcCenter(at index: Int) -> CGFloat {
+        if index == 0 { return top + headerHeight / 2 }
+        return top + headerHeight + spacing + itemSize.height / 2
+            + CGFloat(index - 1) * (itemSize.height + spacing)
     }
 
     override var collectionViewContentSize: CGSize {
@@ -108,22 +103,39 @@ final class ArchiveArcLayout: UICollectionViewLayout {
     override func layoutAttributesForElements(
         in rect: CGRect
     ) -> [UICollectionViewLayoutAttributes]? {
-        (0..<arcCenters.count)
-            .compactMap { layoutAttributesForItem(at: IndexPath(item: $0, section: 0)) }
-            .filter { $0.frame.intersects(rect) }
+        guard itemCount > 0, let collectionView else { return [] }
+        // Only the near half of the circle belongs to this scroll position.
+        // More distant rows would wrap around the pivot and overlap visible cells.
+        let midpoint = collectionView.bounds.midY
+        let halfArc = max(radius, 1) * .pi / 2
+        let stride = itemSize.height + spacing
+        let first = max(1, 1 + Int(ceil((midpoint - halfArc - arcCenter(at: 1)) / stride)))
+        let end = min(itemCount, 2 + Int(floor((midpoint + halfArc - arcCenter(at: 1)) / stride)))
+        var attributes: [UICollectionViewLayoutAttributes] = []
+        func appendIfVisible(_ index: Int) {
+            if let item = layoutAttributesForItem(at: IndexPath(item: index, section: 0)),
+               item.frame.intersects(rect) {
+                attributes.append(item)
+            }
+        }
+        appendIfVisible(0)
+        if first < end {
+            for index in first..<end { appendIfVisible(index) }
+        }
+        return attributes
     }
 
     override func layoutAttributesForItem(
         at indexPath: IndexPath
     ) -> UICollectionViewLayoutAttributes? {
-        guard let collectionView, arcCenters.indices.contains(indexPath.item) else { return nil }
+        guard let collectionView, (0..<itemCount).contains(indexPath.item) else { return nil }
+        let viewportMid = collectionView.bounds.midY
+        let angle = (arcCenter(at: indexPath.item) - viewportMid) / max(radius, 1)
+        guard abs(angle) <= .pi / 2 else { return nil }
         let attributes = UICollectionViewLayoutAttributes(forCellWith: indexPath)
         attributes.size = indexPath.item == 0
             ? CGSize(width: itemSize.width, height: headerHeight)
             : itemSize
-        // The item's sweep angle away from the viewport midline (the apex).
-        let viewportMid = collectionView.contentOffset.y + collectionView.bounds.height / 2
-        let angle = (arcCenters[indexPath.item] - viewportMid) / max(radius, 1)
         let apexCenterX = leadingInset + itemSize.width / 2
         attributes.center = CGPoint(
             x: apexCenterX + radius * (1 - cos(angle)),
@@ -211,7 +223,6 @@ final class ArchiveTrayController: NSObject {
         collection.register(ArchiveTrayCell.self, forCellWithReuseIdentifier: ArchiveTrayCell.reuseID)
         collection.register(
             ArchiveArcHeaderCell.self, forCellWithReuseIdentifier: ArchiveArcHeaderCell.reuseID)
-        tray.addSubview(collection)
 
         pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
@@ -220,7 +231,7 @@ final class ArchiveTrayController: NSObject {
 
     func setItems(_ items: [ArchiveTrayItem]) {
         self.items = items
-        collection.reloadData()
+        if collection.superview != nil { collection.reloadData() }
         // The closed peek exists only when there are cells to peek, so a
         // change in emptiness repositions the closed arc.
         applyProgress()
@@ -346,6 +357,10 @@ final class ArchiveTrayController: NSObject {
         // Closed, the arc is wholly offscreen — unless the rightmost card is
         // centered AND the archive has items, when the apex cells peek in
         // at the tray's pull affordance.
+        if pullAvailable, !items.isEmpty, collection.superview == nil {
+            tray.addSubview(collection)
+            collection.reloadData()
+        }
         let closedX = pullAvailable && !items.isEmpty
             ? laidOutSize.width - Self.peek
             : laidOutSize.width

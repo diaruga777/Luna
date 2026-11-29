@@ -73,6 +73,98 @@ final class WebPluginMigrationTests: XCTestCase {
         XCTAssertEqual(words, saved.wholeText.split(whereSeparator: \.isWhitespace).map(String.init))
     }
 
+    func testVitalikPostExtractsPastLargeInlineImagesWithoutUnhidingCommentsOnOtherSites() async throws {
+        let url = "https://vitalik.eth.limo/general/2026/11/28/contra_scott_on_sura.html"
+        let otherSite = "https://example.com/general/2026/11/28/contra_scott_on_sura.html"
+        let html = """
+        <!doctype html><html><meta charset="UTF-8">
+        <div id="doc" class="container-fluid markdown-body comment-enabled">
+          <div id="color-mode-switch"><label>Dark Mode Toggle</label></div>
+          <h1>Fixture article</h1><title>Fixture article</title>
+          <p>Opening paragraph. \(String(repeating: "The opening is part of the article. ", count: 15))</p>
+          <center><img src="data:image/png;base64,\(String(repeating: "A", count: 250_000))"></center>
+          <h2>Next section</h2><p>The ending follows the large inline image.</p>
+          <div class="comments"><p>Discussion unrelated to the article.</p></div>
+        </div>
+        """
+        for (plugin, name) in [("app.luna.web", "web"), ("app.luna.publisher-access", "publisher-access")] {
+            try load(name)
+            runner.fetcher.respond(to: url, body: html)
+            let truncatedPage = PluginPageSnapshot(url: url, html: html, source: "browser")
+            let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: plugin,
+                argument: PluginIngestHookInput(url: url, claim: .init(kind: .article, itemID: nil),
+                    page: truncatedPage, reason: .save, context: .action), as: PluginIngestAnswer.self)
+            guard case let .model(.article(article)) = answer else { return XCTFail("No article from \(name)") }
+            XCTAssertEqual(article.title, "Fixture article")
+            XCTAssertTrue(article.html.contains("Opening paragraph"))
+            XCTAssertTrue(article.html.contains("The ending follows"))
+            XCTAssertFalse(article.html.contains("Discussion unrelated"))
+            XCTAssertFalse(article.html.contains("Dark Mode Toggle"))
+            XCTAssertFalse(article.html.contains("<h1>"))
+        }
+
+        let nonPost = "https://vitalik.eth.limo/index.html"
+        for unrelated in [otherSite, nonPost] {
+            runner.fetcher.respond(to: unrelated, body: html)
+            let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: "app.luna.web",
+                argument: PluginIngestHookInput(url: unrelated, claim: .init(kind: .article, itemID: nil),
+                    page: nil, reason: .save, context: .action), as: PluginIngestAnswer.self)
+            guard case .declined = answer else { return XCTFail("Expected a normal decline for \(unrelated)") }
+        }
+    }
+
+    func testRecognizedVitalikPostWithNoBodyIsAnExtractionFailure() async throws {
+        try load("web")
+        try load("publisher-access")
+        let previousStage = IngestPipeline.pluginStage
+        let previousPolicy = URLBehaviorPolicy.pluginsOnly
+        defer {
+            IngestPipeline.pluginStage = previousStage
+            URLBehaviorPolicy.pluginsOnly = previousPolicy
+        }
+        IngestPipeline.pluginStage = PluginIngestStage(invoker: runner.runtime, processKind: .action)
+        URLBehaviorPolicy.pluginsOnly = true
+        let url = try XCTUnwrap(URL(string: "https://vitalik.eth.limo/general/2026/11/28/contra_scott_on_sura.html"))
+        runner.fetcher.respond(to: url.absoluteString, body: """
+        <div id="doc" class="markdown-body comment-enabled">
+          <h1>Fixture article</h1><div class="comments"><p>Only discussion is available.</p></div>
+        </div>
+        """)
+        let result = await IngestPipeline.processResolved(
+            IngestInput(url: url, source: .shareSheet), fetcher: MockArticleFetcher())
+        XCTAssertEqual(result.outcome, .failed(.notReadable))
+    }
+
+    func testVitalikLiveCaptureSavesAReadableArticle() async throws {
+        let fixture = "/tmp/luna-vitalik-live.html"
+        guard FileManager.default.fileExists(atPath: fixture) else {
+            throw XCTSkip("Optional live capture")
+        }
+        let scope = PluginAdopterScope()
+        defer { scope.restore() }
+        PluginModelAdopters.article = ArticleModelAdopter()
+        try load("web")
+        try load("publisher-access")
+        let url = try XCTUnwrap(URL(string: "https://vitalik.eth.limo/general/2026/11/28/contra_scott_on_sura.html"))
+        runner.fetcher.respond(to: url.absoluteString, body: try String(contentsOfFile: fixture, encoding: .utf8))
+        let stage = PluginIngestStage(invoker: runner.runtime, processKind: .action)
+        let result = await stage.run(IngestInput(url: url, source: .shareSheet), fetcher: MockArticleFetcher())
+        guard case let .outcome(.article(content, _), owner) = result else { return XCTFail("No article from the live capture") }
+        XCTAssertEqual(owner, "app.luna.web")
+        let saves = SavesStore(containerURL: runner.containerURL.appendingPathComponent("vitalik"))
+        let saved = saves.saveContent(content, for: saves.add(urlString: url.absoluteString))
+        let stored = try XCTUnwrap(saves.content(for: saved))
+        XCTAssertEqual(saved.state, .ready)
+        XCTAssertEqual(stored.title, "Contra Scott on SURA")
+        XCTAssertTrue(stored.wholeText.contains("Epistemic status"))
+        XCTAssertTrue(stored.wholeText.contains("okay to SU____"))
+        XCTAssertFalse(stored.wholeText.contains("Dark Mode Toggle"))
+        XCTAssertFalse(stored.blocks.contains { $0.text == stored.title })
+        XCTAssertFalse(stored.blocks.contains { $0.imageURLString?.hasSuffix("/images/icon.png") == true })
+        XCTAssertGreaterThan(stored.bodyTextLength, 20_000)
+        XCTAssertEqual(runner.fetcher.requests.count, 1)
+    }
+
     func testRetailAndShoppingFixturesUseTheShippingPluginInJSC() async throws {
         try load("web")
         for (fixture,url,expected,currency) in [

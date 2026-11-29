@@ -150,14 +150,24 @@ public struct PluginIngestHookInput: Encodable, Sendable {
 /// walk decodes this instead of `PluginModel?`.
 public enum PluginIngestAnswer: Decodable {
     case declined
+    case articleUnavailable
     case model(PluginModel)
     case rewrite(URL)
 
-    private enum CodingKeys: String, CodingKey { case rewriteURL, kind }
+    private enum CodingKeys: String, CodingKey { case rewriteURL, kind, articleUnavailable }
 
     public init(from decoder: Decoder) throws {
         if let single = try? decoder.singleValueContainer(), single.decodeNil() {
             self = .declined
+            return
+        }
+        if let container = try? decoder.container(keyedBy: CodingKeys.self),
+           container.contains(.articleUnavailable) {
+            guard try container.decode(Bool.self, forKey: .articleUnavailable),
+                  !container.contains(.kind), !container.contains(.rewriteURL) else {
+                throw PluginModelValidationError.missingField("return articleUnavailable by itself")
+            }
+            self = .articleUnavailable
             return
         }
         if let container = try? decoder.container(keyedBy: CodingKeys.self),

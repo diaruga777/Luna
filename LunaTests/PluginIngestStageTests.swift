@@ -65,6 +65,27 @@ final class PluginIngestStageTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(PluginIngestAnswer.self, from: data))
     }
 
+    func testUnavailableArticleStillLetsAnotherPluginRecoverTheSave() async {
+        let invoker = FakePluginInvoker()
+        invoker.loadedPlugins = [
+            .fake(id: "a", priority: 10, produces: [.article]),
+            .fake(id: "b", produces: [.article])
+        ]
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
+        invoker.classifyAnswers["b"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["a"] = .json(#"{"articleUnavailable":true}"#)
+        invoker.ingestAnswers["b"] = .json(#"{"kind":"article","title":"Recovered","html":"<p>Recovered body</p>"}"#)
+        let articleAdopter = FakeArticleModelAdopter()
+        articleAdopter.outcome = .article(ArticleContent(title: "Recovered", blocks: []), sourceHTML: "")
+        PluginModelAdopters.article = articleAdopter
+
+        guard case let .outcome(.article(content, _), owner) = await run(invoker) else {
+            return XCTFail("Expected the later plugin to recover the article")
+        }
+        XCTAssertEqual(owner, "b")
+        XCTAssertEqual(content.title, "Recovered")
+    }
+
     func testNoMatchedPluginPassesToTheSwiftClassifier() async {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "a", hosts: ["other.test"])]

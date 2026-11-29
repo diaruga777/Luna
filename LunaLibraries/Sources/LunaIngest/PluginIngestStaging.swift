@@ -9,11 +9,13 @@ import Foundation
 /// What the plugin walk decided for one URL.
 ///
 /// `passed` is the ordinary answer: no plugin matched the host, every matched
-/// plugin declined, or a plugin broke. The pipeline then runs the Swift
-/// `Classifier`, which is the floor under every plugin.
+/// plugin declined, or a plugin broke. The pipeline uses the fallback for the
+/// active composition.
 public enum PluginIngestVerdict {
-    /// Nothing was claimed. Continue with `Classifier.classify`.
+    /// No plugin produced a usable result.
     case passed
+    /// An article was identified, and no plugin recovered readable content.
+    case articleUnavailable
     /// Plugin-selected destination; the pipeline validates and redispatches it.
     case rewrite(URL)
     /// A plugin produced a Model and its kind module adopted it. `pluginID` is

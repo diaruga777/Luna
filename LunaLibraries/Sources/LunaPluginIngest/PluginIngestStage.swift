@@ -16,8 +16,9 @@ import LunaPluginKit
 /// matches first, then priority, then id. The first `classify` claim wins and
 /// the walk calls that plugin's `ingest`. Anything short of a Model — a decline,
 /// a timeout, an exception, a Model of an undeclared kind — falls through to the
-/// next matched plugin. Core then saves a plain link; sibling composition may
-/// use native classification. Declining never enables native extraction in Core.
+/// next matched plugin. Core saves a plain link when the walk declines, or
+/// records a failure when a plugin identified an article and none recovered it.
+/// Sibling composition can continue into native classification.
 ///
 /// Every step writes a `SaveDiagnostics` line under the `plugin` category, so a
 /// save's exported trace shows which plugins were asked and what each answered.
@@ -45,6 +46,7 @@ public final class PluginIngestStage: PluginIngestStaging {
             category: "plugin")
 
         let snapshot = Self.snapshot(of: input)
+        var articleUnavailable = false
         for plugin in matched {
             guard !Task.isCancelled else { return .passed }
             switch await claim(plugin, url: input.url, page: snapshot, intent: input.intent) {
@@ -54,6 +56,8 @@ public final class PluginIngestStage: PluginIngestStaging {
                 switch await ingest(plugin, claim: claim, input: input, page: snapshot) {
                 case .continueWalk:
                     continue
+                case .articleUnavailable:
+                    articleUnavailable = true
                 case let .rewrite(url):
                     return .rewrite(url)
                 case let .locked(pluginID):
@@ -63,6 +67,7 @@ public final class PluginIngestStage: PluginIngestStaging {
                 }
             }
         }
+        if articleUnavailable { return .articleUnavailable }
         SaveDiagnostics.record(
             "plugins: every matched plugin passed — composition selects the fallback",
             category: "plugin")
@@ -115,6 +120,7 @@ public final class PluginIngestStage: PluginIngestStaging {
 
     private enum IngestStep {
         case continueWalk
+        case articleUnavailable
         case locked(pluginID: String)
         case produced(Outcome)
         case rewrite(URL)
@@ -162,6 +168,12 @@ public final class PluginIngestStage: PluginIngestStaging {
             SaveDiagnostics.record(
                 "plugin \(plugin.id): ingest declined after reading the page", category: "plugin")
             return .continueWalk
+        case .success(.articleUnavailable):
+            guard claim.kind == PluginModelKind.article.rawValue else { return .continueWalk }
+            SaveDiagnostics.record(
+                "plugin \(plugin.id): recognized an article but could not extract its body",
+                category: "plugin")
+            return .articleUnavailable
         case let .success(.rewrite(url)):
             return .rewrite(url)
         case let .success(.model(model)):

@@ -108,7 +108,7 @@ final class MediaPluginHarness {
         case .failure(let failure):
             XCTFail("ingest failed: \(failure)", file: file, line: line)
             return []
-        case .success(.declined), .success(.rewrite):
+        case .success(.declined), .success(.articleUnavailable), .success(.rewrite):
             return []
         case .success(.model(let model)):
             guard let source = URL(string: url),

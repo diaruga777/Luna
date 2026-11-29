@@ -82,7 +82,7 @@ final class TranscriptPluginHarness {
         case .failure(let failure):
             XCTFail("ingest failed: \(failure)", file: file, line: line)
             return nil
-        case .success(.declined), .success(.rewrite):
+        case .success(.declined), .success(.articleUnavailable), .success(.rewrite):
             return nil
         case .success(.model(let model)):
             guard let source = URL(string: url),

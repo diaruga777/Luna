@@ -180,7 +180,7 @@ and line, as the prior branch's `ModuleManifestParser` did.
 ```ts
 interface PluginHooks {
   classify?(input: ClassifyInput): ClassifyResult | Promise<ClassifyResult>;
-  ingest?(input: IngestInput): Promise<Model | null>;
+  ingest?(input: IngestInput): Promise<Model | {rewriteURL: string} | {articleUnavailable: true} | null>;
   export?(input: ExportInput): Promise<ExportResult>;
   onBluetooth?(event: BluetoothEvent, session: BluetoothSession | null): Promise<void>;
   onSettingsChanged?(changes: Record<string, unknown>): Promise<void>;

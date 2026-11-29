@@ -204,7 +204,8 @@ const LunaAccess = (() => {
         })()`;
     }
     async function resolve({url,page,reason,context,saveId}) {
-        let html=page&&page.url===url&&page.html;
+        let html=page&&page.url===url&&
+            !(page.truncated&&LunaWeb.isVitalikPostURL(url))&&page.html;
         if(!html){try{const r=await luna.fetch({url,userAgent:'safari',timeout:5});html=r.text;}catch(_){}}
         const readable=html&&article(html,url); if(readable)return readable;
         if(!eligible(url,html))return null;

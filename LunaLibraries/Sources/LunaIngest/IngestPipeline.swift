@@ -301,7 +301,9 @@ public enum IngestPipeline {
                     session: session, fetcher: fetcher, productDetector: productDetector,
                     articleProcessor: articleProcessor, productProcessor: productProcessor,
                     socialTextProcessor: socialTextProcessor, visited: visited.union([url]))
-            case .passed:
+            case .articleUnavailable where URLBehaviorPolicy.pluginsOnly && input.intent == nil:
+                return IngestResult(url: url, outcome: .failed(.notReadable))
+            case .passed, .articleUnavailable:
                 // A transcribe request only a plugin can serve. The Swift
                 // classifier would turn it into a download, which is the one
                 // outcome the user did not ask for.

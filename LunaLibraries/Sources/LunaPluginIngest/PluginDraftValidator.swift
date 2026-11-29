@@ -140,7 +140,7 @@ public enum PluginDraftValidator {
             return failed(
                 describe(error), phase: "ingest", attempts: attempts, warnings: warnings,
                 registeredHooks: registered)
-        case .success(.declined), .success(.rewrite):
+        case .success(.declined), .success(.articleUnavailable), .success(.rewrite):
             return failed(
                 "The plugin couldn’t save anything from this page.",
                 phase: "ingest", attempts: attempts, warnings: warnings,

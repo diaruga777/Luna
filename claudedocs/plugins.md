@@ -94,8 +94,8 @@ custom settings headers restore the navigation bar before opening it.
 Core now uses an explicit `URLBehaviorPolicy.pluginsOnly` boundary, independent
 of whether the runtime or any plugins are loaded. Its app/share/action pipeline
 preserves unmatched HTTP(S) URLs as `Outcome.link` / `SavedItem.State.link`.
-A link has a neutral bookmark card, opens in the browser, and supports ordinary
-sharing/deletion; it is neither a resolved article nor pending extraction.
+A link has a neutral bookmark card, opens in the browser, and supports sharing,
+deletion, and a manual retry from its menu.
 Existing database state is stored as text, so this adds no column migration.
 Sibling apps retain native ingestion and their existing stored content remains usable.
 
@@ -436,7 +436,7 @@ decodes `false`/`null`/absent as `.declined`; `true` is a decoder error
 (`malformedResult`), not a claim — the contract is `false` or an object
 naming `kind`. Budget: 8 s wall (`PluginIngestStage.classifyTimeout`).
 
-### 3.2 `ingest(input: IngestInput): Promise<Model | null>`
+### 3.2 `ingest(input: IngestInput)`
 
 ```ts
 interface IngestInput {
@@ -452,12 +452,16 @@ interface IngestInput {
 plugins claim regardless (`claudedocs/transcription.md`). Safari and the
 extensions never set it.
 
-`null` means "declined after reading the page": the walk continues with the
-next matched plugin, then the Swift classifier — this is the "claimed, then
-declined" case the prior module platform could not express. Budget: the
-pipeline's 30 s **idle** watchdog; every bridge call (`notePluginActivity`)
-resets it, so a slow server does not time out a plugin that is still doing
-work.
+Return a Model, `{rewriteURL: "https://…"}`, `{articleUnavailable: true}`, or
+`null`. A decline (`null`) leaves the URL to the remaining plugins and then the
+composition's fallback. An article plugin can report `articleUnavailable` when
+the page positively identifies an article whose body could not be extracted.
+The walk still lets later plugins recover it. If they all decline, Reader
+records a `.notReadable` failure with recovery controls. The bundled Web plugin
+uses this signal for confirmed posts on `vitalik.eth.limo`.
+
+The pipeline has a 30 s idle watchdog. Bridge calls reset it so a plugin can
+continue while it is doing work.
 
 ### 3.3 `export(input: ExportInput): Promise<ExportResult>`
 

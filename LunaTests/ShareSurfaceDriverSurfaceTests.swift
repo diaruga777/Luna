@@ -11,13 +11,9 @@ import UIKit
 import XCTest
 @testable import LunaShareSurface
 
-/// The per-app content gate inside `ShareSurfaceDriver.present`
-/// (`SurfaceSupport`): an
-/// unsupported cross-app save deletes the pending row (and any copied document
-/// file) and presents `UnsupportedSaveCardViewController`; a same-app outcome and
-/// `.failed` are byte-identical to today. Uses a fake host + scratch store —
-/// same seams the driver was built around (the real `NSExtensionContext` has
-/// none).
+/// The per-app content gate routes unsupported saves, admitted saves, and
+/// recovery through the driver's host. A fake host and scratch store exercise
+/// the routes without an extension context.
 @MainActor
 final class ShareSurfaceDriverSurfaceTests: LegacyURLBehaviorTestCase {
 
@@ -152,12 +148,11 @@ final class ShareSurfaceDriverSurfaceTests: LegacyURLBehaviorTestCase {
         XCTAssertTrue(host.presented.first is UnsupportedSaveCardViewController)
     }
 
-    // MARK: - The negative control: a passed save is byte-identical to today
+    // MARK: - Admitted outcomes and save failures
 
-    /// The gate's other half at this call site — an admitted outcome reaches the
-    /// same terminals it always did, and `.failed` (which belongs to nobody) is
-    /// never gated at all.
-    func testSupportedAndFailedOutcomesAreUntouchedByTheGate() {
+    /// The surface gate admits matching saves and lets a genuine failure reach
+    /// the recovery card on the same surface.
+    func testSupportedSaveAndRecoveryPassThroughTheGate() {
         _ = store.add(urlString: socialURL.absoluteString, source: .shareSheet)
         let downloader = makeDriver(current: .downloader)
         downloader.present(.social(.bluesky, itemID: "123"), url: socialURL)
@@ -171,12 +166,14 @@ final class ShareSurfaceDriverSurfaceTests: LegacyURLBehaviorTestCase {
 
         let brokenURL = URL(string: "https://example.com/broken")!
         let broken = store.add(urlString: brokenURL.absoluteString, source: .shareSheet)
+        touchedFailureIDs.append(broken.id)
         let reader = makeDriver(current: .reader)
-        reader.present(.failed(nil), url: brokenURL)
+        reader.present(.failed(.notReadable), url: brokenURL)
 
-        XCTAssertEqual(store.item(withID: broken.id)?.state, .failed, "marked failed as today")
-        XCTAssertEqual(host.completedSilently, 1)
-        XCTAssertTrue(host.presented.isEmpty, "a genuine failure is nobody's kind — never dropped")
+        XCTAssertEqual(store.item(withID: broken.id)?.state, .failed)
+        XCTAssertEqual(host.completedSilently, 0)
+        XCTAssertEqual(host.presented.count, 1)
+        XCTAssertTrue(host.presented.first is RescueFailureViewController)
     }
 
     // MARK: - An unsupported outcome that gets past the gate

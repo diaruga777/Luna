@@ -30,6 +30,7 @@
 
 import LunaDesignSystem
 import LunaModels
+import LunaSaves
 import LunaSavesUI
 import LunaStorage
 import UIKit
@@ -395,12 +396,20 @@ private final class PlainLinkCardPresenter: CardKindPresenting {
                 _ = self.share(item, host: host, sourceView: host.presentingController.view)
             },
         ]
-        if item.pluginID != nil {
-            actions.append(UIAction(title: L10n.string("Common_retry"), image: UIImage(systemName: "arrow.clockwise")) { [weak host] _ in
-                guard let host else { return }
-                self.retryUnlock(item, host: host)
-            })
-        }
+        actions.append(UIAction(
+            title: L10n.string("Common_retry"), image: UIImage(systemName: "arrow.clockwise")
+        ) { [weak host] _ in
+            Task { [weak host] in
+                await AppLaunchServices.shared.waitUntilReady()
+                guard let current = SavesStore.shared.item(withID: item.id),
+                      current.state == .link else { return }
+                if current.pluginID == nil {
+                    await SavesIngestor.shared.ingest(current)
+                } else if let host {
+                    self.retryUnlock(current, host: host)
+                }
+            }
+        })
         return actions
     }
 

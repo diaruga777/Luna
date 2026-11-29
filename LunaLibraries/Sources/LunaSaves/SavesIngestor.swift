@@ -470,7 +470,7 @@ public final class SavesIngestor: PluginLockedSaveResuming {
     /// failed card can explain itself instead of showing one generic
     /// sentence.
     fileprivate func markFailed(for item: SavedItem, reason: SaveFailureReason? = nil) async {
-        store.markFailed(item.id)
+        guard store.markFailed(item.id, unlessReady: true) else { return }
         SaveFailureStore.shared.recordFailure(item.id, reason: reason)
     }
 

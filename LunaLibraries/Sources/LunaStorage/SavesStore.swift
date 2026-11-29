@@ -518,9 +518,12 @@ public final class SavesStore {
     // whole-item writes: callers hold stale copies, and overwriting the whole
     // item silently reverts fields written by other screens in the meantime.
 
-    /// Marks a download/extraction failure.
-    public func markFailed(_ itemID: UUID) {
+    /// Marks a download/extraction failure. Ingest preserves a ready save
+    /// if another process finished it while this attempt was running.
+    @discardableResult
+    public func markFailed(_ itemID: UUID, unlessReady: Bool = false) -> Bool {
         updateItem(itemID) { item in
+            guard !unlessReady || item.state != .ready else { return false }
             item.state = .failed
             return true
         }

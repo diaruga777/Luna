@@ -374,11 +374,21 @@ final class ShareSurfaceDriverTests: LegacyURLBehaviorTestCase {
         XCTAssertTrue(shareHost.presented.isEmpty)
     }
 
-    /// `.failed` now presents the URL-rescue hand-off card in the action extension
-    /// (never a misleading "Saved") and completes without UI in the share extension
-    /// — both marking the item failed for retry. (See `claudedocs/url-rescue.md`;
-    /// the dedicated `ShareSurfaceDriverRescueTests` assert the card details.)
-    func testFailedPresentsRescueCardInActionAndQuietCompleteInShare() {
+    func testFailedResharePreservesAnAlreadyReadableSave() {
+        let urlString = "https://example.com/resolved"
+        let item = store.add(urlString: urlString)
+        let content = sampleContent()
+        XCTAssertEqual(store.saveContent(content, for: item).state, .ready)
+
+        let (driver, host) = makeDriver(isActionExtension: true)
+        driver.present(.failed(.notReadable), url: url(urlString))
+
+        XCTAssertEqual(store.item(withID: item.id)?.state, .ready)
+        XCTAssertNil(SaveFailureStore.shared.record(for: item.id))
+        XCTAssertTrue(host.presented.contains { $0 is RescueFailureViewController })
+    }
+
+    func testFailedKeepsBothExtensionsOpenWithARescueCard() {
         let urlString = "https://example.com/dead"
 
         _ = store.add(urlString: urlString)
@@ -387,16 +397,16 @@ final class ShareSurfaceDriverTests: LegacyURLBehaviorTestCase {
         XCTAssertTrue(actionHost.presented.contains { $0 is RescueFailureViewController },
                       "action ext presents the rescue hand-off card on failure")
         XCTAssertFalse(actionHost.confirmedSaved, "never a misleading Saved on failure")
+        XCTAssertFalse(actionHost.completedSilently)
         XCTAssertEqual(store.item(forURLString: urlString)?.state, .failed)
 
         store.delete(store.item(forURLString: urlString)!)
         _ = store.add(urlString: urlString)
         let (shareDriver, shareHost) = makeDriver(isActionExtension: false)
         shareDriver.present(.failed(nil), url: url(urlString))
-        XCTAssertTrue(shareHost.completedSilently)
+        XCTAssertFalse(shareHost.completedSilently)
         XCTAssertFalse(shareHost.confirmedSaved)
-        XCTAssertFalse(shareHost.presented.contains { $0 is RescueFailureViewController },
-                       "share ext must never present the rescue hand-off card")
+        XCTAssertTrue(shareHost.presented.contains { $0 is RescueFailureViewController })
         XCTAssertEqual(store.item(forURLString: urlString)?.state, .failed)
     }
 }

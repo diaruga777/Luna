@@ -192,8 +192,7 @@ final class SaveDiagnosticsCaptureTests: LegacyURLBehaviorTestCase {
         XCTAssertFalse(SaveDiagnosticsStore.shared.hasDiagnostics(for: item.id))
     }
 
-    /// The zero-UI share extension has no chance to present anything, so the
-    /// flush is the only thing carrying the failure forward.
+    /// Persistence is exercised independently of the extension's failure UI.
     private final class FakeExtensionHost: ExtensionHost {
         var readerMode: ExtensionReaderMode?
         func presentModally(_ viewController: UIViewController) {}

@@ -511,11 +511,9 @@ affordance.
   `Outcome` from the shared `IngestPipeline` and, on `.needsArchive`, marks
   `.needsCaptcha` and presents the SAME `ArchiveWebReaderViewController` directly
   (enforced by `SurfaceParityTests`). The action ext swaps to the in-sheet native
-  reader on extract; the share ext confirms. On `.failed` → the action ext shows
-  an ERROR (never a misleading "Saved"), the share ext marks the item failed +
-  completes quietly for the app to retry. Done completes the extension. The whole
-  call is bounded by the pipeline's overall timeout, so the action extension can
-  never spin forever.
+  reader on extract and the share extension confirms. On `.failed`, both
+  extensions keep the recovery card open and record the failure for the app.
+  Done completes the extension. The ingest pipeline bounds the wait for a result.
 - `LunaShare/` — share extension (`com.hsanabria.luna.share`,
   `NSExtensionPointIdentifier` = `com.apple.share-services`, activation: 1 web URL
   or 1 file).

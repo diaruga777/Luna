@@ -13,10 +13,9 @@ import Intents
 import UIKit
 import UniformTypeIdentifiers
 
-/// Zero-UI share extension: receives a web URL or a document (PDF, text,
-/// Markdown, or RTF) from the share sheet, appends it to the shared saves
-/// list, and completes immediately. The main app downloads and parses it on
-/// its next launch.
+/// Receives a web URL or document from the share sheet and adds it to the
+/// shared saves list. Ordinary successful shares dismiss; the action opens
+/// the reader and either surface can show a recovery card for a failed save.
 ///
 /// When launched by tapping a Luna friend in the share sheet's people row,
 /// this queues the shared URL as an outgoing friend-share for the main app
@@ -1069,10 +1068,9 @@ open class ShareViewController: UIViewController {
 extension ShareViewController: ExtensionHost {
 
     /// The reader mode to present, or nil to save silently. This is fixed
-    /// behavior, with no in-app setting: the share extension always saves
-    /// and dismisses, while the "Read in Luna" action extension always
-    /// opens the reader, in whichever mode it was last used in (state
-    /// local to the extension).
+    /// behavior, with no in-app setting: the share extension skips the
+    /// reader, while the "Read in Luna" action opens it in the last-used
+    /// mode (state local to the extension).
     public var readerMode: ExtensionReaderMode? {
         isActionExtension ? ActionReaderMode.last : nil
     }

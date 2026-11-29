@@ -247,22 +247,17 @@ public final class ShareSurfaceDriver {
             // them. The rescue hand-off is queued here rather than on a tap:
             // Apple Intelligence runs once, automatically, for every failure
             // (`claudedocs/url-rescue.md`), and the app drains this queue on
-            // its next foreground. The action extension (which has UI) then
-            // shows the failure card, which offers the chat hand-off; the
-            // zero-UI share extension completes quietly.
-            if let item = store.item(forURLString: url.absoluteString) {
-                store.markFailed(item.id)
+            // its next foreground. Both extensions show the failure card
+            // so the user can act on the result before leaving the sheet.
+            if let item = store.item(forURLString: url.absoluteString),
+               store.markFailed(item.id, unlessReady: true) {
                 SaveFailureStore.shared.recordFailure(item.id, reason: reason)
                 flushDiagnostics(itemID: item.id, reason: reason)
+                PendingRescueRequestStore.shared.append(PendingRescueRequest(
+                    urlString: url.absoluteString, dateWritten: Date(),
+                    sourceSurface: currentApp.storageIdentifier))
             }
-            PendingRescueRequestStore.shared.append(PendingRescueRequest(
-                urlString: url.absoluteString, dateWritten: Date(),
-                sourceSurface: currentApp.storageIdentifier))
-            if host.readerMode != nil {
-                presentRescueFailure(url: url)
-            } else {
-                host.completeSilently()
-            }
+            presentRescueFailure(url: url)
 
         case let .unsupported(owner):
             // The surface gate above discards an unsupported outcome

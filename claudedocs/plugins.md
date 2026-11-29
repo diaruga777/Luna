@@ -1526,6 +1526,21 @@ hierarchy.
 | Safari | Handler dispatch, content-script bridge | `SafariPluginHostTests`, `SafariPluginHandlerSourceTests` |
 | Schema/composition parity | Store shape and composition-root discipline | `SavesSchemaPluginColumnsTests`, `PluginStoreSchemaParityTests`, `PluginPlatformBootTests`, `KindCompositionRootTests` |
 
+`WebPluginMigrationTests` runs synthetic publisher fixtures by default. The
+live-capture checks can be enabled for the same tests with the
+`TEST_RUNNER_` environment variable prefix on `xcodebuild test`. Capture
+the pages before running a live check.
+
+| Setting | Captures under `/tmp` |
+| --- | --- |
+| `TEST_RUNNER_LUNA_NEWYORKER_LIVE_FIXTURE=1` | `luna-newyorker-cookie.html` |
+| `TEST_RUNNER_LUNA_WSJ_LIVE_FIXTURES=1` | `luna-wsj-original.html`, `luna-wsj-index.html`, `luna-wsj-copy.html` |
+| `TEST_RUNNER_LUNA_WSJ_DEMIS_LIVE_FIXTURES=1` | `luna-wsj-live.html`, `luna-wsj-mint-index.html`, `luna-wsj-mint.html` |
+| `TEST_RUNNER_LUNA_MARKDOWN_LIVE_FIXTURE=1` | `luna-vitalik-live.html` |
+
+Each WSJ index capture needs the matching syndicated listing. The publisher's
+index only lists recent stories, so use a capture from when the story appeared.
+
 ### 13.3 Node dev harness
 
 `node tools/plugin-sim/run.mjs <plugin.js> <url> [--fixture dir]` runs

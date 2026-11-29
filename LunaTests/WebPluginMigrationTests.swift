@@ -167,29 +167,44 @@ final class WebPluginMigrationTests: XCTestCase {
         XCTAssertEqual(result.outcome, .failed(.notReadable))
     }
 
-    func testVitalikLiveCaptureSavesAReadableArticle() async throws {
-        let fixture = "/tmp/luna-vitalik-live.html"
-        guard FileManager.default.fileExists(atPath: fixture) else {
-            throw XCTSkip("Optional live capture")
-        }
+    func testCommentEnabledMarkdownPersistsCompleteBody() async throws {
+        let useLiveCapture = ProcessInfo.processInfo.environment["LUNA_MARKDOWN_LIVE_FIXTURE"] == "1"
+        let url = try XCTUnwrap(URL(string: useLiveCapture
+            ? "https://vitalik.eth.limo/general/2026/11/28/contra_scott_on_sura.html"
+            : "https://notes.example/posts/entry"))
+        let title = useLiveCapture ? "Contra Scott on SURA" : "Markdown fixture"
+        let opening = useLiveCapture ? "Epistemic status" : "Opening paragraph."
+        let ending = useLiveCapture ? "okay to SU____" : "Closing paragraph."
+        let html = useLiveCapture
+            ? try String(contentsOfFile: "/tmp/luna-vitalik-live.html", encoding: .utf8)
+            : """
+            <!doctype html><html><head><title>\(title)</title>
+            <meta name="twitter:card" content="summary"><meta name="twitter:image" content="/images/icon.png">
+            </head><body><div id="doc" class="markdown-body comment-enabled">
+            <div id="color-mode-switch"><label>Dark Mode Toggle</label></div><h1>\(title)</h1>
+            <p>\(opening)</p>
+            \(String(repeating: "<p>Substantial prose between the article's opening and closing paragraphs.</p>", count: 320))
+            <p>\(ending)</p><section class="comments"><p>Reader reply must stay out.</p></section>
+            </div></body></html>
+            """
         let scope = PluginAdopterScope()
         defer { scope.restore() }
         PluginModelAdopters.article = ArticleModelAdopter()
         try load("web")
         try load("publisher-access")
-        let url = try XCTUnwrap(URL(string: "https://vitalik.eth.limo/general/2026/11/28/contra_scott_on_sura.html"))
-        runner.fetcher.respond(to: url.absoluteString, body: try String(contentsOfFile: fixture, encoding: .utf8))
+        runner.fetcher.respond(to: url.absoluteString, body: html)
         let stage = PluginIngestStage(invoker: runner.runtime, processKind: .action)
         let result = await stage.run(IngestInput(url: url, source: .shareSheet), fetcher: MockArticleFetcher())
-        guard case let .outcome(.article(content, _), owner) = result else { return XCTFail("No article from the live capture") }
+        guard case let .outcome(.article(content, _), owner) = result else { return XCTFail("No article from the Markdown page") }
         XCTAssertEqual(owner, "app.luna.web")
-        let saves = SavesStore(containerURL: runner.containerURL.appendingPathComponent("vitalik"))
+        let saves = SavesStore(containerURL: runner.containerURL.appendingPathComponent("markdown"))
         let saved = saves.saveContent(content, for: saves.add(urlString: url.absoluteString))
         let stored = try XCTUnwrap(saves.content(for: saved))
         XCTAssertEqual(saved.state, .ready)
-        XCTAssertEqual(stored.title, "Contra Scott on SURA")
-        XCTAssertTrue(stored.wholeText.contains("Epistemic status"))
-        XCTAssertTrue(stored.wholeText.contains("okay to SU____"))
+        XCTAssertEqual(stored.title, title)
+        XCTAssertTrue(stored.wholeText.contains(opening))
+        XCTAssertTrue(stored.wholeText.contains(ending))
+        XCTAssertFalse(stored.wholeText.contains("Reader reply must stay out"))
         XCTAssertFalse(stored.wholeText.contains("Dark Mode Toggle"))
         XCTAssertFalse(stored.blocks.contains { $0.text == stored.title })
         XCTAssertFalse(stored.blocks.contains { $0.imageURLString?.hasSuffix("/images/icon.png") == true })
@@ -347,20 +362,21 @@ final class WebPluginMigrationTests: XCTestCase {
         XCTAssertEqual(runner.fetcher.requests.map { $0.url.absoluteString }, [url])
     }
 
-    func testNewYorkerCapturedLivePage() async throws {
-        guard ProcessInfo.processInfo.environment["LUNA_NEWYORKER_LIVE_FIXTURE"] == "1" else {
-            throw XCTSkip("Opt-in verification against the freshly fetched New Yorker page")
-        }
+    func testWebPluginExtractsCompleteNewYorkerArticle() async throws {
+        let useLiveCapture = ProcessInfo.processInfo.environment["LUNA_NEWYORKER_LIVE_FIXTURE"] == "1"
         try load("web")
         let url = "https://www.newyorker.com/magazine/2026/10/05/cookie-monster-tries-to-meet-his-ai-mandate"
-        runner.fetcher.respond(to: url, body: try String(contentsOfFile: "/tmp/luna-newyorker-cookie.html", encoding: .utf8))
+        let fixture = useLiveCapture ? URL(fileURLWithPath: "/tmp/luna-newyorker-cookie.html")
+            : root.appendingPathComponent("LunaTests/Fixtures/Plugins/newyorker-paywall-paragraphs.html")
+        runner.fetcher.respond(to: url, body: try String(contentsOf: fixture, encoding: .utf8))
         let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: "app.luna.web",
             argument: PluginIngestHookInput(url: url, claim: .init(kind: .article, itemID: nil),
                 page: nil, reason: .save, context: .app), as: PluginIngestAnswer.self)
-        guard case let .model(.article(article)) = answer else { return XCTFail("Live page did not produce an article") }
+        guard case let .model(.article(article)) = answer else { return XCTFail("New Yorker page did not produce an article") }
         XCTAssertTrue(article.html.hasPrefix("<p class=\"has-dropcap body dropcap has-dropcap__lead-standard-heading\">Me resident cookie expert"))
         XCTAssertEqual(article.html.components(separatedBy: "<p ").count - 1, 22)
-        XCTAssertTrue(article.html.contains("not actual monster"), "The ending must also survive")
+        XCTAssertTrue(article.html.contains(useLiveCapture ? "not actual monster" : "Paragraph 22."),
+                      "The ending must also survive")
         XCTAssertEqual(runner.fetcher.requests.count, 1)
     }
 
@@ -414,6 +430,9 @@ final class WebPluginMigrationTests: XCTestCase {
 
     func testWSJRecoversCanonicalSyndicationWhenArchiveCapturedOnlyBotGate() async throws {
         try await assertWSJSyndication(canonicalMatches: true)
+        if ProcessInfo.processInfo.environment["LUNA_WSJ_LIVE_FIXTURES"] == "1" {
+            try await assertWSJCapturedLivePublisherPages()
+        }
     }
 
     func testWSJRejectsSyndicationForADifferentCanonicalStory() async throws {
@@ -422,6 +441,9 @@ final class WebPluginMigrationTests: XCTestCase {
 
     func testWSJDiscoversRenamedSyndicationFromIndexSummary() async throws {
         try await assertWSJSyndication(canonicalMatches: true, renamed: true)
+        if ProcessInfo.processInfo.environment["LUNA_WSJ_DEMIS_LIVE_FIXTURES"] == "1" {
+            try await assertWSJDemisHassabisCapturedLivePublisherPages()
+        }
     }
 
     func testWSJRejectsRenamedSyndicationForADifferentCanonicalStory() async throws {
@@ -454,7 +476,10 @@ final class WebPluginMigrationTests: XCTestCase {
             <html><head><title>Syndicated reporting</title><link rel="canonical" href="\(canonical)">
             <script type="application/ld+json">{"@type":"NewsArticle","articleBody":"\(String(repeating: "Opening paragraph. ", count: 20))"}</script></head>
             <body><div id="mainArea"><div class="storyParagraph"><p>Opening paragraph.</p></div>
-            <div class="paywall-slot"><div class="storyParagraph"><p>\(String(repeating: "Complete syndicated reporting. ", count: 150))</p></div></div></div></body></html>
+            <div class="paywall-slot">
+            <div class="storyParagraph"><p>\(String(repeating: "Complete syndicated reporting. ", count: 150))</p></div>
+            <div class="storyParagraph"><p>Closing paragraph of the syndicated story.</p></div>
+            </div></div></body></html>
             """)
         let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: "app.luna.publisher-access",
             argument: PluginIngestHookInput(url: url, claim: .init(kind: .article, itemID: nil),
@@ -463,18 +488,16 @@ final class WebPluginMigrationTests: XCTestCase {
         XCTAssertFalse(runner.fetcher.requests.contains { $0.url.absoluteString.contains("unrelated-story") })
         if canonicalMatches {
             guard case let .model(.article(article)) = answer else { return XCTFail("No syndicated article") }
+            XCTAssertTrue(article.html.contains("Opening paragraph."))
             XCTAssertTrue(article.html.contains("Complete syndicated reporting"))
+            XCTAssertTrue(article.html.contains("Closing paragraph of the syndicated story."))
             XCTAssertEqual(article.baseURL?.absoluteString, copy)
         } else {
             guard case .declined = answer else { return XCTFail("Unrelated canonical accepted") }
         }
     }
 
-    func testWSJCapturedLivePublisherPages() async throws {
-        guard ProcessInfo.processInfo.environment["LUNA_WSJ_LIVE_FIXTURES"] == "1" else {
-            throw XCTSkip("Opt-in verification against freshly fetched publisher pages")
-        }
-        try load("publisher-access")
+    private func assertWSJCapturedLivePublisherPages() async throws {
         let url = "https://www.wsj.com/tech/ai/ai-companies-play-cat-and-mouse-with-secret-stealing-spies-160eec6b"
         let copy = "https://www.livemint.com/ai/ai-companies-play-cat-and-mouse-with-secret-stealing-spies-11792030183031.html"
         for (address, file) in [(url, "original"), ("https://www.livemint.com/wsj", "index"), (copy, "copy")] {
@@ -489,11 +512,7 @@ final class WebPluginMigrationTests: XCTestCase {
         XCTAssertEqual(article.baseURL?.absoluteString, copy)
     }
 
-    func testWSJDemisHassabisCapturedLivePublisherPages() async throws {
-        guard ProcessInfo.processInfo.environment["LUNA_WSJ_DEMIS_LIVE_FIXTURES"] == "1" else {
-            throw XCTSkip("Opt-in verification against freshly fetched publisher pages")
-        }
-        try load("publisher-access")
+    private func assertWSJDemisHassabisCapturedLivePublisherPages() async throws {
         let url = "https://www.wsj.com/tech/ai/demis-hassabis-ai-deepmind-google-isomorphic-2b4e3153"
         let copy = "https://www.livemint.com/global/why-ai-s-deepest-mind-believes-the-world-is-about-to-change-radically-11792584394493.html"
         for (address, file) in [(url, "live"), ("https://www.livemint.com/wsj", "mint-index"), (copy, "mint")] {

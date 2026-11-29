@@ -1588,6 +1588,11 @@ final class UtilURLRowGlassBorder: UIVisualEffectView {
     private func applyGeometry() {
         let corner = cornerRadius
         let rim: CGFloat = 1.5
+        guard bounds.width > 2 * rim, bounds.height > 2 * rim else {
+            maskLayer.path = nil
+            highlight.path = nil
+            return
+        }
         let path = UIBezierPath(roundedRect: bounds, cornerRadius: corner)
         path.append(UIBezierPath(
             roundedRect: bounds.insetBy(dx: rim, dy: rim),

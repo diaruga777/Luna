@@ -10,7 +10,7 @@ public enum ArticleBanner {
     public static func prepare(content: ArticleContent, item: SavedItem, store: SavesStore)
         -> (content: ArticleContent, imageURL: URL?) {
         let resolved = ArticleImageDownloader.resolveLocalImages(content, store: store)
-        let directory = store.articlesDirectory
+        lazy var directory = store.articlesDirectory
         let lead = resolved.blocks.firstIndex { $0.kind == .image && $0.imageFileName != nil }
         let leadURL = lead.flatMap { resolved.blocks[$0].imageFileName }.map { directory.appendingPathComponent($0) }
         let coverURL = item.thumbnailFileName.map { directory.appendingPathComponent($0) }
@@ -23,17 +23,17 @@ public enum ArticleBanner {
         }
         guard let imageURL else { return (resolved, nil) }
         var displayed = resolved
-        let bannerSample = sample(imageURL)
-        if let bannerBytes = try? Data(contentsOf: imageURL),
-           let match = displayed.blocks.firstIndex(where: { block in
+        lazy var bannerBytes = try? Data(contentsOf: imageURL)
+        if let match = displayed.blocks.firstIndex(where: { block in
                guard block.kind == .image, let name = block.imageFileName else { return false }
                let url = directory.appendingPathComponent(name)
-               if url == imageURL || (try? Data(contentsOf: url)) == bannerBytes { return true }
+               if url == imageURL { return true }
+               if let bannerBytes, (try? Data(contentsOf: url)) == bannerBytes { return true }
                // Inline images are resized/re-encoded at ingest. Compare the
                // lead's small pixel sample so a JPEG copy of the same cover
                // does not remain duplicated in the body.
                guard let lead, block == resolved.blocks[lead],
-                     let bannerSample, let inlineSample = sample(url)
+                     let bannerSample = sample(imageURL), let inlineSample = sample(url)
                else { return false }
                return sameImage(bannerSample, inlineSample)
            }) {

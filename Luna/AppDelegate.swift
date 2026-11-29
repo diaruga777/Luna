@@ -250,6 +250,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
             return
         }
         hasStartedLaunchMaintenance = true
+        SavedLibrarySearchIndex.shared.install()
         NightlyArticleAudioBackgroundTask.schedule()
         if let launchRevealObserver {
             NotificationCenter.default.removeObserver(launchRevealObserver)

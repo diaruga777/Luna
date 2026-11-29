@@ -159,15 +159,16 @@ public final class ArticleIngestHandler {
 
             await repairBostonGlobeSubscriptionSaves(store: store)
 
-            let candidates = store.items().filter { item in
-                item.state == .ready
-                    && item.sanitizedDocumentType == nil          // documents already have a source file
-                    && store.webArchiveURL(for: item) == nil
-                    && !archiveBackfillAttempted.contains(item.id)  // don't retry a failed page forever
-                    && (URL(string: item.urlString)?.scheme?.hasPrefix("http") ?? false)  // excludes lunamail://
-            }
-            // Cap per pass so a large backlog doesn't tie up a web view indefinitely.
-            for item in candidates.prefix(8) {
+            let attempted = archiveBackfillAttempted
+            let candidates = await Task.detached(priority: .utility) {
+                Array(store.items().lazy.filter { item in
+                    item.state == .ready && item.sanitizedDocumentType == nil
+                        && !attempted.contains(item.id)
+                        && item.url?.scheme?.hasPrefix("http") == true
+                        && store.webArchiveURL(for: item) == nil
+                }.prefix(8))
+            }.value
+            for item in candidates {
                 guard let url = URL(string: item.urlString) else { continue }
                 archiveBackfillAttempted.insert(item.id)
                 await captureWebArchiveIfPossible(for: item, url: url, html: nil, store: store)
@@ -273,17 +274,18 @@ public final class ArticleIngestHandler {
             isBackfillingThumbnails = true
             defer { isBackfillingThumbnails = false }
 
-            let candidates = store.items().filter { item in
-                (item.state == .ready || item.state == .needsCaptcha)
-                    && item.thumbnailFileName == nil
-                    && item.platform == nil                       // videos/platforms own their thumbnail
-                    && item.priceTracker == nil                   // trackers own their image
-                    && item.sanitizedDocumentType == nil          // documents have no cover
-                    && !thumbnailBackfillAttempted.contains(item.id)
-                    && (item.url?.scheme?.hasPrefix("http") ?? false)  // excludes lunamail:// / lunadoc://
-            }
-            // Cap per pass so a large backlog can't fire a burst of cover fetches.
-            for item in candidates.prefix(12) {
+            let attempted = thumbnailBackfillAttempted
+            let candidates = await Task.detached(priority: .utility) {
+                Array(store.items().lazy.filter { item in
+                    (item.state == .ready || item.state == .needsCaptcha)
+                        && item.thumbnailFileName == nil
+                        && item.platform == nil && item.priceTracker == nil
+                        && item.sanitizedDocumentType == nil
+                        && !attempted.contains(item.id)
+                        && item.url?.scheme?.hasPrefix("http") == true
+                }.prefix(12))
+            }.value
+            for item in candidates {
                 thumbnailBackfillAttempted.insert(item.id)
                 await ArticleCoverThumbnail.backfillThumbnail(for: item, store: store)
             }

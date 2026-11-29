@@ -169,9 +169,13 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
     /// nil for the whole lifetime of a main-app reader, where `center` is
     /// always installed and this path never runs.
     private var extensionAudioScriptResolver: ExtensionAudioScriptResolver?
-    private let footer = UIVisualEffectView(effect: GlassStyle.barEffect())
-    private let footerPlayButton = UIButton(type: .system)
-    private let footerRateButton = UIButton(type: .system)
+    private var footer: UIVisualEffectView?
+    private var visibleFooterHeight: CGFloat {
+        guard let footer, !footer.isHidden else { return 0 }
+        return footer.bounds.height
+    }
+    private lazy var footerPlayButton = UIButton(type: .system)
+    private lazy var footerRateButton = UIButton(type: .system)
     private var highlightedRange: NSRange?
     private var followPlayback = true
 
@@ -367,7 +371,7 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
                 textView.contentOffset = .zero
             }
             textView.alpha = 1
-            footer.isHidden = true
+            footer?.isHidden = true
         }
         installAnimatedImageViews()
         fetchMissingImagesIfNeeded()
@@ -596,7 +600,7 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
         finishedBadge.frame = CGRect(
             x: 0, y: articleContentBottom,
             width: width, height: Self.completionAreaHeight)
-        let footerSpace = footer.isHidden ? 0 : footer.bounds.height
+        let footerSpace = visibleFooterHeight
         // Add the bottom safe area so the last lines clear the home indicator
         // instead of sitting under it.
         let bottomInset = Self.completionAreaHeight + footerSpace
@@ -618,7 +622,7 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
     /// reserves the completion lane as well.
     private func updateScrollIndicatorTrack() {
         guard let scrollIndicator, scrollIndicator.superview != nil else { return }
-        let footerSpace = footer.isHidden ? 0 : footer.bounds.height
+        let footerSpace = visibleFooterHeight
         let insets = UIEdgeInsets(
             top: textView.adjustedContentInset.top, left: 0,
             bottom: view.safeAreaInsets.bottom + footerSpace, right: 0)
@@ -632,7 +636,6 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
         configureTextView()
         installFinishedBadge()
         configureGestures()
-        configureFooter()
 
         // In-app (seam installed) the center drives read-aloud: subscribe to its
         // word events for highlighting — applied only while the DISPLAYED article
@@ -1401,9 +1404,14 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
 
     // MARK: - Playback UI
 
-    private func configureFooter() {
+    private func showPlaybackFooter() {
+        if let footer {
+            footer.isHidden = false
+            return
+        }
+        let footer = UIVisualEffectView(effect: GlassStyle.barEffect())
+        self.footer = footer
         footer.translatesAutoresizingMaskIntoConstraints = false
-        footer.isHidden = true
         view.addSubview(footer)
 
         func footerButton(_ symbol: String, action: Selector, pointSize: CGFloat = 20) -> UIButton {
@@ -1578,7 +1586,7 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
             controller.delegate = self
             speech = controller
         }
-        footer.isHidden = false
+        showPlaybackFooter()
         layoutCompletionArea()
         ReaderPlaybackArbiter.claim(self)
         speech?.play(fromWordIndex: resumeWordIndex)

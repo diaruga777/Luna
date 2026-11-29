@@ -76,6 +76,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         #endif
 
+        // Overlap the first SQLite metadata read with UIKit construction. The
+        // deck still checks the store version when it takes its own snapshot.
+        DispatchQueue.global(qos: .userInitiated).async { _ = SavesStore.shared.items() }
         window.rootViewController = KindWiring.makeRootViewController()
         self.window = window
         window.makeKeyAndVisible()

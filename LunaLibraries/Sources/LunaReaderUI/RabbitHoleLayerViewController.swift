@@ -101,13 +101,13 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
 
     // Chrome (focused header + ancestor lips).
     private let header = UIView()
-    private let backButton = UIButton(type: .system)
-    private let modeControl = LunaSegmentedControl()
-    private let audioButton = UIButton(type: .system)
+    private lazy var backButton = UIButton(type: .system)
+    private lazy var modeControl = LunaSegmentedControl()
+    private lazy var audioButton = UIButton(type: .system)
     /// Trailing header slot: "Save" while the article isn't in the library, "Share"
     /// once it is (always Share on the root, which is already a saved item).
-    private let saveButton = UIButton(type: .system)
-    private let shareButton = UIButton(type: .system)
+    private lazy var saveButton = UIButton(type: .system)
+    private lazy var shareButton = UIButton(type: .system)
     private let topLip = UIButton(type: .system)
     private let bottomLip = UIButton(type: .system)
     private let topLipLabel = UILabel()
@@ -133,6 +133,7 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
     /// URL this re-derives the set so web-URL saves regain the Original segment. Layout
     /// (segment widths) is refreshed by the caller's `updateLipTitles`/layout pass.
     private func rebuildModeSegments() {
+        guard showsHeaderChrome else { return }
         let modes = orderedModes
         modeControl.removeAllSegments()
         for (index, mode) in modes.enumerated() {
@@ -353,6 +354,38 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
         header.backgroundColor = .clear
         view.addSubview(header)
 
+        if showsHeaderChrome { configureHeaderControls() }
+
+        // Lips: opaque bars covering this card's top/bottom edges once it's an ancestor.
+        for (lip, label, action) in [
+            (topLip, topLipLabel, #selector(lipTapped)),
+            (bottomLip, bottomLipLabel, #selector(lipTapped)),
+        ] {
+            lip.backgroundColor = .clear
+            lip.addTarget(self, action: action, for: .touchUpInside)
+            label.font = .systemFont(ofSize: 14, weight: .semibold)
+            label.textColor = LunaColors.primaryText
+            label.lineBreakMode = .byTruncatingTail
+            lip.addSubview(label)   // framed manually in layoutChrome
+            view.addSubview(lip)
+        }
+        bottomLipLabel.font = .systemFont(ofSize: 14, weight: .regular)
+        bottomLipLabel.textColor = LunaColors.secondaryText
+
+        indentView.isUserInteractionEnabled = false   // tapping the indent never pops
+        indentView.backgroundColor = .clear
+        view.addSubview(indentView)
+
+        // Lips + indent become opaque (matching this card's colour) once the layer is an
+        // ancestor, so they hide its occluded content. Because each ancestor card carries
+        // its own depth tint, the strip the user sees to the leading side of the focused
+        // layer shows the outer layer's colour — the indent the spec calls for.
+        updateLipTitles()
+        header.isHidden = !showsHeaderChrome
+        setChrome(role: .focused, alpha: 0)
+    }
+
+    private func configureHeaderControls() {
         backButton.configuration = GlassStyle.circularButtonConfiguration(symbol: "chevron.backward", padding: 8)
         backButton.tintColor = GlassStyle.readingAccent
         backButton.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
@@ -388,34 +421,6 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
             header.addSubview(shareButton)
             updateSaveSlot()
         }
-
-        // Lips: opaque bars covering this card's top/bottom edges once it's an ancestor.
-        for (lip, label, action) in [
-            (topLip, topLipLabel, #selector(lipTapped)),
-            (bottomLip, bottomLipLabel, #selector(lipTapped)),
-        ] {
-            lip.backgroundColor = .clear
-            lip.addTarget(self, action: action, for: .touchUpInside)
-            label.font = .systemFont(ofSize: 14, weight: .semibold)
-            label.textColor = LunaColors.primaryText
-            label.lineBreakMode = .byTruncatingTail
-            lip.addSubview(label)   // framed manually in layoutChrome
-            view.addSubview(lip)
-        }
-        bottomLipLabel.font = .systemFont(ofSize: 14, weight: .regular)
-        bottomLipLabel.textColor = LunaColors.secondaryText
-
-        indentView.isUserInteractionEnabled = false   // tapping the indent never pops
-        indentView.backgroundColor = .clear
-        view.addSubview(indentView)
-
-        // Lips + indent become opaque (matching this card's colour) once the layer is an
-        // ancestor, so they hide its occluded content. Because each ancestor card carries
-        // its own depth tint, the strip the user sees to the leading side of the focused
-        // layer shows the outer layer's colour — the indent the spec calls for.
-        updateLipTitles()
-        header.isHidden = !showsHeaderChrome
-        setChrome(role: .focused, alpha: 0)
     }
 
     private func layoutChrome() {
@@ -424,6 +429,23 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
         let lip = layout.lipHeight
         let indent = layout.indentWidth
 
+        if showsHeaderChrome { layoutHeader(width: w) }
+
+        // Lips span from the indent's trailing edge to the card's trailing edge, so a
+        // lip tap and the indent exclusion zone never overlap.
+        topLip.frame = CGRect(x: indent, y: 0, width: max(w - indent, 0), height: lip)
+        bottomLip.frame = CGRect(x: indent, y: max(h - lip, 0), width: max(w - indent, 0), height: lip)
+        indentView.frame = CGRect(x: 0, y: 0, width: indent, height: h)
+
+        // Lip labels: inset 4pt leading / 16pt trailing within their lip, full height
+        // (the label centres its single line of text vertically). Manual frames — no
+        // autolayout in this experimental viewer.
+        let labelWidth = max(topLip.bounds.width - 20, 0)
+        topLipLabel.frame = CGRect(x: 4, y: 0, width: labelWidth, height: topLip.bounds.height)
+        bottomLipLabel.frame = CGRect(x: 4, y: 0, width: labelWidth, height: bottomLip.bounds.height)
+    }
+
+    private func layoutHeader(width w: CGFloat) {
         header.frame = CGRect(x: 0, y: 0, width: w, height: Self.headerHeight)
         let s: CGFloat = 38
         let y = (Self.headerHeight - s) / 2
@@ -449,19 +471,6 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
         let modeW = min(modeFit.width, w - reserve * 2)
         modeControl.frame = CGRect(x: (w - modeW) / 2, y: (Self.headerHeight - 32) / 2,
                                    width: modeW, height: 32)
-
-        // Lips span from the indent's trailing edge to the card's trailing edge, so a
-        // lip tap and the indent exclusion zone never overlap.
-        topLip.frame = CGRect(x: indent, y: 0, width: max(w - indent, 0), height: lip)
-        bottomLip.frame = CGRect(x: indent, y: max(h - lip, 0), width: max(w - indent, 0), height: lip)
-        indentView.frame = CGRect(x: 0, y: 0, width: indent, height: h)
-
-        // Lip labels: inset 4pt leading / 16pt trailing within their lip, full height
-        // (the label centres its single line of text vertically). Manual frames — no
-        // autolayout in this experimental viewer.
-        let labelWidth = max(topLip.bounds.width - 20, 0)
-        topLipLabel.frame = CGRect(x: 4, y: 0, width: labelWidth, height: topLip.bounds.height)
-        bottomLipLabel.frame = CGRect(x: 4, y: 0, width: labelWidth, height: bottomLip.bounds.height)
     }
 
     /// Show/hide chrome for this layer's role. `alpha` is the layout's `chromeAlpha`
@@ -506,7 +515,7 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
     /// permanently-embedded reader (a carousel card), where there is nothing to
     /// pop to; deeper layers and pushed fullscreen readers keep it.
     public func setBackButtonHidden(_ hidden: Bool) {
-        guard backButton.isHidden != hidden else { return }
+        guard showsHeaderChrome, backButton.isHidden != hidden else { return }
         backButton.isHidden = hidden
         view.setNeedsLayout()
     }
@@ -521,7 +530,7 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
     /// Show Share when the article is already saved, Save when it isn't. No-op when
     /// there's no share provider (the slot stays empty).
     private func updateSaveSlot() {
-        guard shareProvider != nil else { return }
+        guard showsHeaderChrome, shareProvider != nil else { return }
         let saved = isAlreadySaved
         saveButton.isHidden = saved
         shareButton.isHidden = !saved
@@ -550,8 +559,10 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
 
     @objc private func audioToggled() {
         audioOn.toggle()
-        audioButton.configuration?.image = UIImage(
-            systemName: audioOn ? "speaker.wave.2.fill" : "speaker.slash")
+        if showsHeaderChrome {
+            audioButton.configuration?.image = UIImage(
+                systemName: audioOn ? "speaker.wave.2.fill" : "speaker.slash")
+        }
         // Toggling OFF while the app-wide center is voicing THIS layer's page
         // pauses it (the re-embed below renders silently); other articles'
         // playback is untouched. No-op on the legacy (extension-less) path.
@@ -578,7 +589,7 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
         // crossfade embeds synchronously, before any persist runs) so the incoming
         // mode resumes from it.
         syncReadingPosition()
-        if let index = orderedModes.firstIndex(of: mode) {
+        if showsHeaderChrome, let index = orderedModes.firstIndex(of: mode) {
             modeControl.selectedSegmentIndex = index
         }
         embedReader(mode: mode)
@@ -674,7 +685,7 @@ public final class RabbitHoleLayerViewController: UIViewController, WKNavigation
         finishLoading()
         // The mode switcher applies only to article-rendered pages — reveal it now, at
         // every nesting level (not just the root).
-        modeControl.isHidden = false
+        if showsHeaderChrome { modeControl.isHidden = false }
         updateSaveSlot()
         embedReader(mode: readerMode)
         delegate?.layerDidBecomeArticle(self)

@@ -172,8 +172,9 @@ Intent routes are retained until a cold-start scene has installed observers.
 
 ## System surfaces
 
-Siri handles spoken music requests through SiriKit. The **Play Library Music**
-shortcut shares its playback path for songs, albums, artists and playlists. A playlist starts in shuffle; a song
+Siri can find playlists by name in the Apple and Vault library. Say “Play my
+Christmas playlist in Luna Music.” Siri and the **Play Library Music** shortcut
+share the playback path for songs, albums, artists and playlists. A playlist starts in shuffle. A song
 starts first and continues with a shuffled containing playlist selected by the same
 recency and playlist eligibility rules as in-app playback. See
 [music-system-integrations.md](music-system-integrations.md) for Siri, Shortcuts,

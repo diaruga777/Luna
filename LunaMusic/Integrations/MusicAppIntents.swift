@@ -41,9 +41,7 @@ struct LibraryMusicQuery: EntityStringQuery {
     @MainActor static func entities(in library: MusicLibraryController) -> [LibraryMusicEntity] {
         var entities: [LibraryMusicEntity] = []
         entities.reserveCapacity(library.playlists.count + library.albums.count + library.artists.count + library.songs.count)
-        for playlist in library.playlists {
-            entities.append(LibraryMusicEntity(id: "playlist:\(playlist.persistentID)", name: playlist.name ?? "Playlist", detail: "Playlist"))
-        }
+        entities.append(contentsOf: library.playlists.map(LibraryMusicEntity.init(playlist:)))
         for collection in library.albums {
             guard let item = collection.representativeItem else { continue }
             entities.append(LibraryMusicEntity(id: "album:\(item.albumPersistentID)", name: item.albumTitle ?? "Untitled Album", detail: "Album · \(item.albumArtist ?? item.artist ?? "Unknown Artist")", artist: item.albumArtist ?? item.artist, album: item.albumTitle))
@@ -58,7 +56,7 @@ struct LibraryMusicQuery: EntityStringQuery {
         return entities
     }
     func entities(for identifiers: [String]) async throws -> [LibraryMusicEntity] {
-        let entities = Dictionary(uniqueKeysWithValues: await library().map { ($0.id, $0) })
+        let entities = Dictionary(await library().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return identifiers.compactMap { entities[$0] }
     }
     func entities(matching string: String) async throws -> [LibraryMusicEntity] {
@@ -75,6 +73,12 @@ struct LibraryMusicQuery: EntityStringQuery {
     }
 }
 
+extension LibraryMusicEntity {
+    init(playlist: MusicPlaylist) {
+        self.init(id: "playlist:\(playlist.persistentID)", name: playlist.name ?? "Playlist", detail: "Playlist")
+    }
+}
+
 @MainActor enum MusicEntityIndexing {
     private static let index = CSSearchableIndex(name: "LunaMusic.Library")
     private static var isRefreshing = false
@@ -82,12 +86,18 @@ struct LibraryMusicQuery: EntityStringQuery {
 
     static func refresh() async {
         let library = MusicLibraryController.shared
-        guard library.hasLoaded else { return }
+        guard library.hasLoaded, !library.isLoading else { return }
         guard !isRefreshing else { needsRefresh = true; return }
         isRefreshing = true
         repeat {
             needsRefresh = false
             let entities = await LibraryMusicQuery().allEntities()
+            MusicSiriPlaylistVocabulary.refresh(titles: library.playlists.compactMap(\.name))
+            #if canImport(MediaIntents)
+            if #available(iOS 27, *) {
+                await MusicSiriPlaylistIndex.refresh(playlists: library.playlists, in: index)
+            }
+            #endif
             do {
                 try await index.deleteAppEntities(ofType: LibraryMusicEntity.self)
                 try await index.indexAppEntities(entities, priority: 10)
@@ -99,12 +109,13 @@ struct LibraryMusicQuery: EntityStringQuery {
     }
 }
 
-private enum MusicIntentError: LocalizedError {
-    case permission, missing
+enum MusicIntentError: LocalizedError {
+    case permission, missing, unsupportedQueueLocation
     var errorDescription: String? {
         switch self {
         case .permission: return "Allow access to your music library in Luna Music first."
         case .missing: return "This item is no longer in your music library."
+        case .unsupportedQueueLocation: return "To add this to the queue, use Luna Music."
         }
     }
 }

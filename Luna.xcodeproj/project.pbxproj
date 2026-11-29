@@ -146,6 +146,7 @@
 		E36CA239EEBD6F4468BDC028 /* MusicLaunchRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C95D8FD22E1F923BCB06E3 /* MusicLaunchRoute.swift */; };
 		E3FCE933D8BCAF5607D469A2 /* MusicAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74B0259E128466C14EF8AA28 /* MusicAppIntents.swift */; };
 		4D2F937AD0B24BD5A26CF5A7 /* MusicSiriPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60A415747F6149178F72168E /* MusicSiriPlayback.swift */; };
+		9A037A6D30664C0D9913C127 /* MusicSiriAudioIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A037A6D30664C0D9913C128 /* MusicSiriAudioIntents.swift */; };
 		E5966901D2BFC8317B975EBE /* LunaVaultSetup in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1000000000000000000016 /* LunaVaultSetup */; };
 		EBB21C610F3BBEC4F3F44CF5 /* LunaWriterVoice in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000015 /* LunaWriterVoice */; };
 		F10C825E0000000000000001 /* VaultIncomingQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000003 /* VaultIncomingQueue.swift */; };
@@ -430,6 +431,7 @@
 		746380049BFBCA632316E778 /* VaultShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultShareViewController.swift; sourceTree = "<group>"; };
 		74B0259E128466C14EF8AA28 /* MusicAppIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MusicAppIntents.swift; path = Integrations/MusicAppIntents.swift; sourceTree = "<group>"; };
 		60A415747F6149178F72168E /* MusicSiriPlayback.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MusicSiriPlayback.swift; path = Integrations/MusicSiriPlayback.swift; sourceTree = "<group>"; };
+		9A037A6D30664C0D9913C128 /* MusicSiriAudioIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicSiriAudioIntents.swift; path = Integrations/MusicSiriAudioIntents.swift; sourceTree = "<group>"; };
 		74CD6EE98F165406B6FB1A7D /* MusicQueueSnapshotTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicQueueSnapshotTests.swift; sourceTree = "<group>"; };
 		75FE42BE0F1D02815923EBEE /* streaming.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = streaming.mp4; path = LunaMusicTests/Fixtures/streaming.mp4; sourceTree = "<group>"; };
 		2F90749AB04F7B8F94D7DA23 /* overlong-audio.m4a */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = overlong-audio.m4a; path = LunaMusicTests/Fixtures/overlong-audio.m4a; sourceTree = "<group>"; };
@@ -971,6 +973,7 @@
 			children = (
 				74B0259E128466C14EF8AA28 /* MusicAppIntents.swift */,
 				60A415747F6149178F72168E /* MusicSiriPlayback.swift */,
+				9A037A6D30664C0D9913C128 /* MusicSiriAudioIntents.swift */,
 				E459B44FC08543F90F313429 /* MusicAppDelegate.swift */,
 				C7C95D8FD22E1F923BCB06E3 /* MusicLaunchRoute.swift */,
 				A547025C57FFBE1A744CA00A /* MusicSceneDelegate.swift */,
@@ -2246,6 +2249,7 @@
 				664624AA7FA41421CC667518 /* AutomationAppIntents.swift in Sources */,
 				E3FCE933D8BCAF5607D469A2 /* MusicAppIntents.swift in Sources */,
 				4D2F937AD0B24BD5A26CF5A7 /* MusicSiriPlayback.swift in Sources */,
+				9A037A6D30664C0D9913C127 /* MusicSiriAudioIntents.swift in Sources */,
 				9B55D77523AF18E81E55292A /* MusicAppDelegate.swift in Sources */,
 				E36CA239EEBD6F4468BDC028 /* MusicLaunchRoute.swift in Sources */,
 				87F1A6430D0543F2EC6EA1D6 /* MusicSceneDelegate.swift in Sources */,

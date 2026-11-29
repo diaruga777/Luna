@@ -2,7 +2,8 @@
 
 ## Implemented
 
-- Spoken requests such as “Play ABBA in Luna Music” use SiriKit’s music category and the app delegate’s in-app `INPlayMediaIntent` handler. Luna resolves songs, albums, artists and playlists from its Apple and Vault library, prefers exact titles and uses Siri’s artist and album qualifiers. Siri can ask which item to play when names match. The music library screen requests Siri access in the foreground.
+- Spoken requests such as “Play my Christmas playlist in Luna Music” resolve against the Apple and Vault library. Luna registers playlist titles with SiriKit and handles `INPlayMediaIntent` in the app. Playlist requests search playlists, including when Siri sends a playlist container or an Apple catalog ID. Siri can ask which item to play when names match. The music library screen requests Siri access in the foreground.
+- Builds made with the iOS 27 SDK also expose the system audio playback action and audio entities for playlists, songs, albums and artists. Luna indexes the typed playlists in Spotlight and supports a live library query for spoken names. Older SDK builds and older iOS versions use SiriKit and the existing App Shortcuts.
 - SiriKit and the **Play Library Music** shortcut start playback in the background with the same queue rules as the app. Songs continue in a containing playlist, albums play in order, and artists and playlists shuffle by default. SiriKit also passes an explicit shuffle preference to collection playback.
 - Apple-library music uses `MPMusicPlayerController.applicationQueuePlayer` for Now Playing metadata and remote commands. Vault music supplies track metadata and cover art on its `AVPlayerItem`. Its `MPNowPlayingSession` publishes that information with the live playback state to the Lock Screen, Control Center and CarPlay.
 - Luna does not create a separate playback Live Activity. At launch it dismisses queue activities left by older builds, leaving the system media controls as the playback surface.
@@ -13,6 +14,8 @@
 ## Lifecycle and freshness
 
 `MusicSystemIntegration.shared.start()` observes playback and foreground changes and coalesces widget snapshot writes. It ends Live Activities from older builds once at launch. System Now Playing remains responsible for live playback controls.
+
+When a loaded library is published, Luna replaces its SiriKit playlist vocabulary if the titles changed. On iOS 27, it updates typed Spotlight entries for added, renamed and deleted playlists. Both surfaces use the same playlist IDs as library playback.
 
 Widget snapshots are written atomically to `music-widget.json` in the configured App Group. Timelines include a future empty entry at snapshot expiration, so they do not continue presenting an old track as currently playing. Paused snapshots expire after a day. WidgetKit decides when reload requests are serviced. No library contents are exported beyond the small current-playback snapshot.
 

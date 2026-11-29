@@ -399,11 +399,15 @@ public final class MusicPlaybackController: ObservableObject {
     }
     public func cycleRepeat() {
         switch repeatMode {
-        case .none, .default: repeatMode = .all
-        case .all: repeatMode = .one
-        case .one: repeatMode = .none
-        @unknown default: repeatMode = .none
+        case .none, .default: setRepeat(.all)
+        case .all: setRepeat(.one)
+        case .one: setRepeat(.none)
+        @unknown default: setRepeat(.none)
         }
+    }
+
+    public func setRepeat(_ mode: MPMusicRepeatMode) {
+        repeatMode = mode
         if !needsPreparation && !usesFileQueue { systemPlayer?.repeatMode = systemRepeatMode }
         changed()
     }

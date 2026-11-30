@@ -531,9 +531,12 @@ affordance.
   `NSExtensionJavaScriptPreprocessingFile`**: a `com.apple.ui-services` action
   extension gets no usable web URL from Safari without it — the URL arrives as the
   JS result in a `UTType.propertyList` attachment
-  (`NSExtensionJavaScriptPreprocessingResultsKey` → `{URL,title}`), which
-  `ShareViewController.handleJavaScriptResult` reads. `public.url`/file branches
-  still cover non-Safari hosts.
+  (`NSExtensionJavaScriptPreprocessingResultsKey`), which
+  `ShareViewController.handleJavaScriptResult` reads. For NYT gift links,
+  preprocessing also includes a bounded text snapshot when the story is visible
+  in Safari. The NYT plugin uses that snapshot first, then tries the original
+  publisher URL and a short browser step. Gift URLs stay out of archive lookups.
+  `public.url`/file branches still cover non-Safari hosts.
   - **Which attachment either extension consumes** is decided by the pure
     `ShareAttachmentRouter` (`LunaShareSurface`, unit-tested by
     `ShareAttachmentRouterTests` — the live share sheet has no test seam), from

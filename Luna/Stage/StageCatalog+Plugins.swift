@@ -86,12 +86,10 @@ enum PluginStageCatalog {
                 make: {
                     let request = PluginBrowserRequest(
                         url: URL(string: "https://example.com/gate")!,
-                        detect: "'challenge'",
-                        title: "Example needs a moment")
+                        detect: "'challenge'")
                     return UINavigationController(
                         rootViewController: PluginBrowserViewController(
                             request: request,
-                            title: "Finishing the Save",
                             page: StagePluginBrowserPage(stage: "challenge")))
                 }),
             StageDescriptor(

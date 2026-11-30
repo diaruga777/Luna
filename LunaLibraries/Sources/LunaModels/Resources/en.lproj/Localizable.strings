@@ -1180,7 +1180,6 @@
 "ShareExtension_rescueFailure_manualInstructionMessage_Luna" = "Open Luna to finish saving this.";
 
 /* ===== PluginBrowser — the plugin browser step and the lock it leaves behind (LunaPluginUI) ===== */
-"PluginBrowser_defaultTitle_Luna" = "Finishing the Save";
 "PluginBrowser_failedMessage_Luna" = "Couldn’t open this page. Try opening it in Safari and saving again.";
 "PluginBrowser_timedOutMessage_Luna" = "This is taking too long. Open the page in Safari and try the save again.";
 "PluginBrowser_workingStatus_Luna" = "Working on it…";

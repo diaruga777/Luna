@@ -333,7 +333,7 @@ final class PluginResumeTests: XCTestCase {
             made.append(Made(
                 page: page,
                 controller: PluginBrowserViewController(
-                    request: request, title: "Finishing", page: page,
+                    request: request, page: page,
                     poller: DOMProbePoller(interval: 3_600))))
             return page
         }

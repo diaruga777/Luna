@@ -4,6 +4,7 @@
 //
 
 import LunaArchiveReader
+import LunaModels
 @testable import LunaPluginUI
 import UIKit
 import XCTest
@@ -74,9 +75,10 @@ final class PluginBrowserViewControllerTests: XCTestCase {
     /// states each tick.
     private func makeController(timeout: TimeInterval = 300) -> PluginBrowserViewController {
         let request = PluginBrowserRequest(
-            url: URL(string: "https://gate.test/x")!, detect: "probe()", timeout: timeout)
+            url: URL(string: "https://gate.test/x")!, detect: "probe()",
+            title: "Publisher title", timeout: timeout)
         let controller = PluginBrowserViewController(
-            request: request, title: "Finishing", page: page,
+            request: request, page: page,
             poller: DOMProbePoller(interval: 3_600), clock: { self.now })
         controller.delegate = legs
         controller.loadViewIfNeeded()
@@ -92,18 +94,21 @@ final class PluginBrowserViewControllerTests: XCTestCase {
     }
 
     func testPreparingModalAddsPageUnderSameCoverAndNavigationItems() {
-        let controller = PluginBrowserViewController(title: "Unlocking")
+        let controller = PluginBrowserViewController()
         controller.delegate = legs
         controller.loadViewIfNeeded()
         let originalCover = cover(of: controller)
         let cancel = controller.navigationItem.leftBarButtonItem
         let safari = controller.navigationItem.rightBarButtonItem
+        XCTAssertNil(controller.navigationItem.title)
         XCTAssertNotNil(originalCover)
+        XCTAssertEqual(originalCover?.label.text, L10n.string("PluginBrowser_workingStatus"))
         XCTAssertEqual(controller.view.subviews.count, 1, "no web view before it is needed")
         XCTAssertEqual(safari?.isEnabled, false)
         XCTAssertEqual(cancel?.isEnabled, true, "cancellation is available during silent work")
         controller.start(PluginBrowserRequest(url: URL(string: "https://gate.test/x")!, detect: "probe()"), page: page)
         XCTAssertTrue(cover(of: controller) === originalCover)
+        XCTAssertNil(controller.navigationItem.title)
         XCTAssertTrue(controller.navigationItem.rightBarButtonItem === safari)
         XCTAssertTrue(controller.navigationItem.leftBarButtonItem === cancel)
         XCTAssertEqual(safari?.isEnabled, true)
@@ -113,7 +118,7 @@ final class PluginBrowserViewControllerTests: XCTestCase {
     }
 
     func testPreparingModalCanBeCancelledBeforeBrowserExists() {
-        let controller = PluginBrowserViewController(title: "Unlocking")
+        let controller = PluginBrowserViewController()
         controller.delegate = legs
         controller.loadViewIfNeeded()
         controller.navigationItem.leftBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
@@ -171,7 +176,9 @@ final class PluginBrowserViewControllerTests: XCTestCase {
 
     func testThePageIsCoveredBeforeAnyProbeAnswers() {
         let controller = makeController()
+        XCTAssertNil(controller.navigationItem.title)
         XCTAssertEqual(cover(of: controller)?.isHidden, false)
+        XCTAssertEqual(cover(of: controller)?.label.text, L10n.string("PluginBrowser_workingStatus"))
         XCTAssertEqual(page.loads, 1, "the page loads as the modal appears")
     }
 

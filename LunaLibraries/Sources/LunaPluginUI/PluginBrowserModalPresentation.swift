@@ -3,7 +3,6 @@
 //  LunaPluginUI
 //
 
-import LunaModels
 import UIKit
 
 /// Presents a plugin's browser step in one navigation-wrapped modal and
@@ -44,7 +43,7 @@ final class PluginBrowserModalPresentation: NSObject, PluginBrowserViewControlle
         ownsRetry = true
         cancelled = false
         self.onCancel = onCancel
-        let browser = PluginBrowserViewController(title: L10n.string("PluginBrowser_defaultTitle"))
+        let browser = PluginBrowserViewController()
         browser.delegate = self
         self.browser = browser
         let navigation = UINavigationController(rootViewController: browser)
@@ -92,9 +91,7 @@ final class PluginBrowserModalPresentation: NSObject, PluginBrowserViewControlle
         onFinish: @escaping (PluginBrowserResult?) -> Void
     ) {
         self.onFinish = onFinish
-        let browser = PluginBrowserViewController(
-            request: request, title: L10n.string("PluginBrowser_defaultTitle"),
-            page: pageMaker.makePage(for: request))
+        let browser = PluginBrowserViewController(request: request, page: pageMaker.makePage(for: request))
         browser.delegate = self
         self.browser = browser
         let navigation = UINavigationController(rootViewController: browser)

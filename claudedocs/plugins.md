@@ -986,9 +986,10 @@ A locked-card tap re-runs ingestion for that same save through
 the old plugin's detection/cleanup scripts; replaying them first would bypass
 an installed extraction fix (as happened with Daily Beast's Astro continuation).
 The current plugin gets its normal silent extraction/probe sequence and opens a
-fresh browser step only if still needed. A `ChallengeCoverView` is mounted
-synchronously on the tapping screen before any async retry work starts, and stays
-until the entire attempt ends. Repeated taps during that retry coalesce.
+fresh browser step only if still needed. The modal opens before the async retry
+starts and stays until the entire attempt ends. Its cover shows the spinner and
+loading text, with no title in the navigation bar. Repeated taps during that
+retry coalesce.
 A successful retry clears the obsolete browser request, including any unused
 answer. Without an installed resumer, the presentation-only fallback can still
 show a stored pending step.

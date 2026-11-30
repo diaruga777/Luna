@@ -37,6 +37,7 @@ public struct PluginBrowserRequest: Equatable, Codable, Sendable {
     /// JS evaluated in the page every tick. It must answer
     /// `"wait" | "challenge" | "done" | "error"`.
     public let detect: String
+    /// Retained for compatibility with existing plugin requests. The modal has no title.
     public let title: String?
     public let timeout: TimeInterval
     /// Plugin-declared page behavior; the host never chooses rules by hostname.

@@ -62,7 +62,6 @@ public final class PluginBrowserViewController: UIViewController, DOMProbePoller
     ///   - clock: reads the current time, for the timeout.
     public init(
         request: PluginBrowserRequest,
-        title: String,
         page: any PluginBrowserPageDriving,
         poller: DOMProbePoller = DOMProbePoller(),
         clock: @escaping () -> Date = Date.init
@@ -74,17 +73,15 @@ public final class PluginBrowserViewController: UIViewController, DOMProbePoller
         super.init(nibName: nil, bundle: nil)
         self.request = request
         self.page = page
-        navigationItem.title = request.title ?? title
     }
 
     /// The final modal can precede the first network probe, without WebKit.
-    public init(title: String) {
+    public init() {
         poller = DOMProbePoller()
         clock = Date.init
         cover = ChallengeCoverView(
             actionTitle: L10n.string("Common_openInSafari"), actionSymbol: "safari")
         super.init(nibName: nil, bundle: nil)
-        navigationItem.title = title
     }
 
     @available(*, unavailable)

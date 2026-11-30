@@ -2,7 +2,7 @@
 {
   "id": "app.luna.nytimes",
   "name": "New York Times",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "api": 1,
   "description": "Save and read New York Times articles.",
   "produces": ["article"],
@@ -10,7 +10,7 @@
     "hosts": ["nytimes.com", "*.nytimes.com", "nyt.com", "*.nyt.com"]
   },
   "priority": 100,
-  "capabilities": ["fetch", "html"]
+  "capabilities": ["fetch", "html", "browser"]
 }
 */
 
@@ -446,6 +446,35 @@ const LunaWeb = (function () {
 })();
 // END BUNDLED WEB HELPER
 
+// BEGIN BUNDLED NYTIMES_GIFT HELPER
+function isNYTGiftURL(url) {
+    return !!url && /(^|\.)nytimes\.com\.?$/i.test(url.hostname)
+        && !!url.searchParams.get("unlocked_article_code");
+}
+
+// Safari and the plugin's live browser share the same check. Read rendered
+// paragraphs from NYT's story body so the share payload never includes scripts,
+// hidden paragraphs, or the surrounding gift and subscription messages.
+function visibleNYTGiftText(doc) {
+    const walls = doc.querySelectorAll('#gateway-content, [data-testid="paywall"], [role="dialog"]');
+    for (const wall of walls) {
+        if (wall.getClientRects().length && /subscribe to (continue|read)|sign in to (continue|read)|gift (?:article|link) (?:has )?expired/i.test(wall.innerText)) {
+            return null;
+        }
+    }
+
+    const paragraphs = doc.querySelectorAll(
+        'article section[name="articleBody"] p, article [data-testid="article-body"] p, article [itemprop="articleBody"] p');
+    const text = Array.from(paragraphs, paragraph =>
+        paragraph.getClientRects().length
+            && doc.defaultView.getComputedStyle(paragraph).visibility === "visible"
+            && !paragraph.closest('[hidden], [aria-hidden="true"]')
+            ? paragraph.innerText.trim() : ""
+    ).filter(Boolean).join("\n\n");
+    return text.length >= 1200 ? text : null;
+}
+// END BUNDLED NYTIMES_GIFT HELPER
+
 function isNYTHost(host) {
     const normalized = String(host || "").toLowerCase().replace(/\.$/, "");
     return normalized === "nytimes.com" || normalized.endsWith(".nytimes.com")
@@ -473,6 +502,61 @@ function looksLikeConsentOrPrivacyPage(article) {
         || /\b(data privacy terms|privacy policy|terms of service|cookie policy)\b/i.test(text);
 }
 
+function articleModel(article, url) {
+    return {
+        kind: "article",
+        title: article.title,
+        author: article.author,
+        publishedAt: article.publishedAt,
+        html: article.html,
+        baseURL: url,
+        leadImageURL: article.leadImageURL,
+        excerpt: article.excerpt,
+    };
+}
+
+function extractGiftArticle(html, url, finalURL) {
+    const original = luna.parseURL(url);
+    const final = luna.parseURL(finalURL || url);
+    if (!html || !final || !isNYTHost(final.hostname)
+        || final.pathname !== original.pathname) { return null; }
+    const article = LunaWeb.article(html, url);
+    return article && article.text.length >= 1200 ? articleModel(article, url) : null;
+}
+
+const giftDetect = `(() => {
+    if (document.readyState !== "complete") return "wait";
+    if ((${visibleNYTGiftText.toString()})(document)) return "done";
+    if (/gift (?:article|link) (?:has )?expired|access denied/i.test(document.body?.innerText || "")) {
+        return "error";
+    }
+    if (document.querySelector('#gateway-content, iframe[src*="captcha-delivery.com"], #cmsg')) {
+        return "challenge";
+    }
+    return "wait";
+})()`;
+
+async function ingestGift({ url, page, reason, context, saveId }) {
+    const captured = !page?.truncated && extractGiftArticle(LunaWeb.reusableHTML(page, url), url);
+    if (captured) { return captured; }
+
+    // The publisher uses the original URL and session to redeem the gift.
+    try {
+        const response = await luna.fetch({ url, userAgent: "safari", cookies: "shared", timeout: 5 });
+        const article = response.ok && extractGiftArticle(response.text, url, response.url);
+        if (article) { return article; }
+    } catch (_) {}
+
+    if ((!saveId && context !== "safari") || !["save", "resume"].includes(reason)) {
+        return { articleUnavailable: true };
+    }
+    const live = await luna.browser.open({
+        url, saveId, cookies: "persistent", detect: giftDetect, timeout: 20,
+    });
+    const article = live && extractGiftArticle(live.html, url, live.url);
+    return article || { articleUnavailable: true };
+}
+
 luna.register({
     classify({ url }) {
         try {
@@ -483,7 +567,9 @@ luna.register({
         }
     },
 
-    async ingest({ url }) {
+    async ingest(input) {
+        const { url } = input;
+        if (isNYTGiftURL(luna.parseURL(url))) { return await ingestGift(input); }
         const requestURL = trailingDotURL(url);
         if (!requestURL) { return null; }
 
@@ -513,15 +599,6 @@ luna.register({
         }
         if (!article || looksLikeConsentOrPrivacyPage(article)) { return null; }
 
-        return {
-            kind: "article",
-            title: article.title,
-            author: article.author,
-            publishedAt: article.publishedAt,
-            html: article.html,
-            baseURL: url,
-            leadImageURL: article.leadImageURL,
-            excerpt: article.excerpt,
-        };
+        return articleModel(article, url);
     },
 });

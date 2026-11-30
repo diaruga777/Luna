@@ -17,6 +17,106 @@ final class WebPluginMigrationTests: XCTestCase {
     private func load(_ name:String) throws {
         try runner.load(String(contentsOf:root.appendingPathComponent("LunaLibraries/Sources/LunaBundledPlugins/Plugins/\(name).js"),encoding:.utf8))
     }
+
+    private static let giftArticleURL = "https://www.nytimes.com/2026/11/29/technology/story.html"
+    private static let giftURL = giftArticleURL + "?unlocked_article_code=fixture.code&"
+    private static let giftText = String(repeating: "The visible story continues in this paragraph. ", count: 32)
+    private static let giftHTML = """
+        <title>Gift article</title><article><section name="articleBody">
+        <p>\(giftText)</p><p>The gift article ends here.</p>
+        <p style="display:none">An invisible paragraph.</p>
+        </section></article>
+        """
+
+    @MainActor
+    func testNYTGiftSafariActionCapturesVisibleTextAndTheBrowserRecognizesTheGate() throws {
+        let js = SafariJSTestHarness(self)
+        js.load(html: Self.giftHTML, urlString: Self.giftURL,
+                scripts: [SafariJSSource.read("LunaAction/GetURL.js")])
+        js.evaluate("""
+            let result;
+            ExtensionPreprocessingJS.run({completionFunction: value => { result = value; }});
+            """)
+        XCTAssertEqual(js.string("result.URL"), Self.giftURL)
+        XCTAssertEqual(js.string("result.Kind"), "article")
+        let articleText = try XCTUnwrap(js.string("result.ArticleText"))
+        XCTAssertTrue(articleText.contains("The gift article ends here."))
+        XCTAssertFalse(articleText.contains("An invisible paragraph."))
+
+        js.evaluate("const luna = {register() {}};\n"
+            + SafariJSSource.read("LunaLibraries/Sources/LunaBundledPlugins/Plugins/nytimes.js"))
+        let detect = try XCTUnwrap(js.string("giftDetect"))
+        XCTAssertEqual(js.string(detect), "done")
+
+        js.evaluate("""
+            document.body.insertAdjacentHTML('beforeend', '<div id="gateway-content">Subscribe to continue reading</div>');
+            ExtensionPreprocessingJS.run({completionFunction: value => { result = value; }});
+            """)
+        XCTAssertTrue(js.bool("result.ArticleText === undefined"))
+        XCTAssertEqual(js.string("result.URL"), Self.giftURL)
+        XCTAssertEqual(js.string(detect), "challenge")
+        js.evaluate("document.getElementById('gateway-content').innerText = 'This gift link has expired';")
+        XCTAssertEqual(js.string(detect), "error")
+    }
+
+    func testNYTGiftPluginUsesActionSnapshotWithoutRefetching() async throws {
+        try load("nytimes")
+        let snapshot = "<title>Gift article</title><article><p>\(Self.giftText)<br><br>The gift article ends here.</p></article>"
+        let answer: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: "app.luna.nytimes",
+            argument: PluginIngestHookInput(url: Self.giftURL, claim: .init(kind: .article, itemID: nil),
+                page: .init(url: Self.giftURL, html: snapshot, source: "fetch"),
+                reason: .save, context: .action), as: PluginIngestAnswer.self)
+        guard case let .model(.article(article)) = answer else { return XCTFail("Expected the Safari article") }
+        XCTAssertTrue(article.html.contains("The gift article ends here."))
+        XCTAssertTrue(runner.fetcher.requests.isEmpty)
+    }
+
+    @MainActor
+    private final class GiftBrowser: PluginBrowserPresenting {
+        var request: PluginBrowserRequest?
+        func presentBrowserStep(
+            _ request: PluginBrowserRequest, pluginID: String
+        ) async -> PluginBrowserResult? {
+            self.request = request
+            return PluginBrowserResult(url: giftArticleURL, html: giftHTML,
+                title: "Gift article", cookieHeader: "", cookies: [])
+        }
+    }
+
+    @MainActor
+    func testNYTGiftChallengeUsesOriginalPublisherURLAndKeepsCodeOutOfArchives() async throws {
+        let saves = SavesStore(containerURL: runner.containerURL.appendingPathComponent("gift-browser"))
+        let saved = saves.add(urlString: Self.giftURL)
+        let browser = GiftBrowser()
+        runner.capabilities.register(PluginBrowserBridge(
+            processKind: .app, scheduler: runner.runtime,
+            requests: PluginBrowserRequestStore(saves: saves), presenter: browser))
+        try load("nytimes")
+        try load("publisher-access")
+        runner.fetcher.respond(to: Self.giftURL, status: 403, body: "<p id='cmsg'>Please enable JS</p>")
+        let input = PluginIngestHookInput(url: Self.giftURL, claim: .init(kind: .article, itemID: nil),
+            page: nil, reason: .resume, context: .app, saveID: saved.id.uuidString)
+        let answer: PluginIngestAnswer? = await PluginIngestScope.run(
+            saveID: saved.id, pluginID: "app.luna.nytimes") {
+                await runner.invoke(.ingest, pluginID: "app.luna.nytimes", argument: input,
+                    as: PluginIngestAnswer.self)
+            }
+        guard case let .model(.article(article)) = answer else { return XCTFail("Expected the browser article") }
+        XCTAssertEqual(article.baseURL?.absoluteString, Self.giftURL)
+        XCTAssertTrue(article.html.contains("The gift article ends here."))
+        let request = try XCTUnwrap(browser.request)
+        XCTAssertEqual(request.url.absoluteString, Self.giftURL)
+        XCTAssertEqual(request.cookies, .persistent)
+        XCTAssertNil(request.scripts)
+        XCTAssertNil(request.blockURLs)
+        XCTAssertEqual(request.timeout, 20)
+
+        let access: PluginIngestAnswer? = await runner.invoke(.ingest, pluginID: "app.luna.publisher-access",
+            argument: input, as: PluginIngestAnswer.self)
+        guard case .declined = access else { return XCTFail("Expected archive lookups to be skipped") }
+        XCTAssertEqual(runner.fetcher.requests.map { $0.url.absoluteString }, [Self.giftURL])
+    }
+
     @MainActor
     func testWebArticleFormattingSurvivesSaveAndScrollRendering() async throws {
         let scope = PluginAdopterScope()

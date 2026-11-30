@@ -10,7 +10,12 @@ const LunaAccess = (() => {
         'OpenAI File Downloader', 'bingbot'
     ];
     function canProbe(url) {
-        return !/(^|\.)(x.com|twitter.com|youtube.com|youtu.be|reddit.com|redd.it|instagram.com|tiktok.com|facebook.com|bsky.app)$/.test(host(url));
+        const parsed = luna.parseURL(url);
+        if (!parsed) return false;
+        // Keep publisher gift credentials out of archive lookups.
+        if (matches(parsed.hostname.replace(/\.$/, ''), 'nytimes.com')
+            && parsed.searchParams.get('unlocked_article_code')) return false;
+        return !/(^|\.)(x.com|twitter.com|youtube.com|youtu.be|reddit.com|redd.it|instagram.com|tiktok.com|facebook.com|bsky.app)$/.test(parsed.hostname);
     }
     function eligible(url,html) {
         if (/(^|\.)(x.com|twitter.com|youtube.com|youtu.be|reddit.com|instagram.com|tiktok.com|facebook.com|bsky.app)$/.test(host(url)))return false;
@@ -204,6 +209,7 @@ const LunaAccess = (() => {
         })()`;
     }
     async function resolve({url,page,reason,context,saveId}) {
+        if (!canProbe(url)) return null;
         let html=LunaWeb.reusableHTML(page,url);
         if(!html){try{const r=await luna.fetch({url,userAgent:'safari',timeout:5});html=r.text;}catch(_){}}
         const readable=html&&article(html,url); if(readable)return readable;

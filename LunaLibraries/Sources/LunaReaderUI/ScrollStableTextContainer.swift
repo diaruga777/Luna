@@ -55,8 +55,7 @@ final class ScrollStableTextContainer: NSTextContainer {
             dx: -textView.textContainerInset.left, dy: -textView.textContainerInset.top)
     }
 
-    @discardableResult
-    func preserveVisibleLines(in textView: UITextView, presentingLines: Bool = true) -> Bool {
+    func preserveVisibleLines(in textView: UITextView) {
         let manager = textView.layoutManager
         manager.ensureLayout(for: self)
         let visible = visibleTextRect(in: textView)
@@ -71,7 +70,7 @@ final class ScrollStableTextContainer: NSTextContainer {
             let centerOffsetX = rect.minX - (self.size.width - width) / 2
             self.rampStartY = rect.maxY
             self.rampHeight = max(1, rect.height * Self.rampLineCount)
-            if !presentingLines || !rect.intersects(visible) {
+            if !rect.intersects(visible) {
                 captured.append(Line(characters: characters, width: width, columnWidth: sourceColumn, centerOffsetX: centerOffsetX, imageView: nil, imageOrigin: .zero))
                 return
             }
@@ -101,12 +100,8 @@ final class ScrollStableTextContainer: NSTextContainer {
                 imageOrigin: CGPoint(x: imageRect.minX - rect.minX, y: imageRect.minY - rect.minY)))
         }
         lines.forEach { $0.imageView?.removeFromSuperview() }
-        let changed = lines.map(\.characters) != captured.map(\.characters)
+        // The caller invalidates once after also setting the destination width.
         lines = captured
-        if changed || presentingLines {
-            invalidatePreservedLayout(in: textView)
-        }
-        return changed
     }
 
     func reset(in textView: UITextView) {
@@ -123,8 +118,8 @@ final class ScrollStableTextContainer: NSTextContainer {
     /// Resolve these frames inside the same animation transaction as the card.
     /// The equal and opposite horizontal motion keeps their screen positions fixed.
     func layoutPreservedLines(in textView: UITextView) {
-        guard !lines.isEmpty else { return }
-        let manager = textView.layoutManager
+        guard let manager = textView.layoutManager as? ScrollStableLayoutManager,
+              !manager.preservedCharacters.isEmpty else { return }
         manager.ensureLayout(for: self)
         for line in lines {
             guard let imageView = line.imageView else { continue }
@@ -140,11 +135,13 @@ final class ScrollStableTextContainer: NSTextContainer {
     /// Retain the wrapping policy, but return drawing to TextKit so subsequent
     /// selection, read-aloud highlights and appearance changes stay live.
     func finishLinePresentation(in textView: UITextView) {
+        guard let manager = textView.layoutManager as? ScrollStableLayoutManager,
+              !manager.preservedCharacters.isEmpty else { return }
         for index in lines.indices {
             lines[index].imageView?.removeFromSuperview()
             lines[index].imageView = nil
         }
-        (textView.layoutManager as? ScrollStableLayoutManager)?.preservedCharacters = []
+        manager.preservedCharacters = []
     }
 
     func invalidatePreservedLayout(in textView: UITextView) {
@@ -200,7 +197,12 @@ final class ScrollStableTextContainer: NSTextContainer {
 final class ScrollStableLayoutManager: NSLayoutManager {
     var preservedCharacters: [NSRange] = [] {
         didSet {
-            invalidateDisplay(forCharacterRange: NSRange(location: 0, length: textStorage?.length ?? 0))
+            guard oldValue != preservedCharacters else { return }
+            let affected = oldValue + preservedCharacters
+            guard let first = affected.first else { return }
+            let range = affected.dropFirst().reduce(first, NSUnionRange)
+            let valid = NSIntersectionRange(range, NSRange(location: 0, length: textStorage?.length ?? 0))
+            if valid.length > 0 { invalidateDisplay(forCharacterRange: valid) }
         }
     }
 

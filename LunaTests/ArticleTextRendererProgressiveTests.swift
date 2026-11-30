@@ -308,6 +308,36 @@ final class ArticleTextRendererProgressiveTests: XCTestCase {
     }
 
     @MainActor
+    func testLongScrollDismissalAndTapRestoreKeepTheLiveTextColumn() throws {
+        let article = ArticleContent(title: "A long read", blocks: (0..<160).map { _ in
+            paragraph(String(repeating: "The passage stays under the reader's finger. ", count: 8))
+        })
+        var item = SavedItem(urlString: "https://example.com/long-column")
+        item.lastScrollOffset = 4000
+        let reader = ScrollReaderViewController(item: item, content: article, includesArticleTitle: false)
+        let resting = CGSize(width: 340, height: 610)
+        let expanded = CGSize(width: 402, height: 810)
+        reader.view.frame.size = resting
+        reader.view.layoutIfNeeded()
+        let text = try XCTUnwrap(firstTextView(in: reader.view))
+        let offset = text.contentOffset
+        let height = text.contentSize.height
+        XCTAssertGreaterThan(offset.y, 3000)
+        for size in [expanded, resting] {
+            XCTAssertFalse(reader.prepareForCardViewportTransition(
+                to: size, preservingVisibleLines: size == expanded, keepsLongArticleColumn: true))
+            reader.view.frame.size = size
+            reader.view.layoutIfNeeded()
+            reader.finishCardViewportTransition(completed: true)
+            XCTAssertEqual(text.bounds.width, resting.width, accuracy: 0.5)
+            XCTAssertEqual(text.contentSize.height, height, accuracy: 0.5)
+            XCTAssertEqual(text.contentOffset.y, offset.y, accuracy: 0.5)
+            XCTAssertEqual(text.frame.midX, reader.view.bounds.midX, accuracy: 0.5)
+            XCTAssertEqual(text.alpha, 1)
+        }
+    }
+
+    @MainActor
     func testTapReflowKeepsCenterTextNearItsScreenPositionInBothDirections() throws {
         let article = ArticleContent(title: "Center reflow", blocks: [paragraph(String(
             repeating: "The same passage should stay close to the reader's eyes when the layout changes. ",

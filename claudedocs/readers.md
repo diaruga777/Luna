@@ -95,6 +95,8 @@ effect ring with a 0.5pt low-contrast highlight. On a portrait phone-shaped host
 the first 100pt of downward article travel progressively dismisses the chrome.
 The card, masthead, deck and surrounding controls share a paused animator.
 Reversing a partial drag retraces it. Releasing settles to the nearer endpoint.
+A tap during that settle reverses the running animation. Pulling past the title
+and releasing the rubber band leaves the chrome visible.
 After dismissal, upward travel restores chrome over the final 100pt to the top.
 A drag can also reverse while the previous text column is still visible.
 Momentum also tracks the top band and settles if the scroll stops inside it. At the bottom, a
@@ -117,7 +119,10 @@ already in view, together with the prefix above them. The following four lines
 ease toward the destination's readable width. These fragment widths
 are fixed while scrolling. Reversing a dismissal keeps the displayed lines at
 their current widths until card chrome is back, then returns to the card column.
-New lines enter at their final horizontal position.
+New lines enter at their final horizontal position. On compact phones, when the
+laid-out article exceeds twelve viewport heights, a scroll dismissal keeps the
+existing text column centered as the card grows. This avoids typesetting the
+whole document during a gesture. Returning to the card releases the fixed width.
 `ScrollStableTextContainer` uses a binary lookup over the captured prefix, so deep
 reading positions do not require a linear scan for each new line. Short-lived
 line views preserve existing text through the card's animation, then drawing

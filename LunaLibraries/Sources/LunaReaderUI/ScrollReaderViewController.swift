@@ -93,7 +93,10 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
     private var textViewportWidthConstraint: NSLayoutConstraint!
     private var preservedTextWidthConstraint: NSLayoutConstraint!
     private var updatingViewportLayout = false
-    private var preservedTextViewportWidth: CGFloat?
+    /// A long article can take many frames to re-typeset. Keep its live column
+    /// centered while the card moves, and remember where the dismissal began.
+    private var fixedColumnPassage: CGRect?
+    private static let interactiveReflowScreenLimit: CGFloat = 12
     private var preparedCardWidth: CGFloat?
     /// Temporary per-glyph presentation used only while a large card changes
     /// width. The live text view stays masked but hidden until its final TextKit
@@ -297,10 +300,7 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
         fullContentTask = nil
         if isViewLoaded {
             readerTextContainer.reset(in: textView)
-            preservedTextViewportWidth = nil
-            preparedCardWidth = nil
-            preservedTextWidthConstraint.isActive = false
-            textViewportWidthConstraint.isActive = true
+            releaseTextWidth()
         }
         imageDownloadTask?.cancel()
         imageDownloadTask = nil
@@ -472,6 +472,7 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
         to size: CGSize,
         destinationTopChromeInset: CGFloat? = nil,
         preservingVisibleLines: Bool = false,
+        keepsLongArticleColumn: Bool = false,
         originDelta: CGPoint = .zero,
         restoringUniformColumnOnCompletion: Bool = false
     ) -> Bool {
@@ -480,6 +481,17 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
         guard isViewLoaded, textView.bounds.width > 0, size.width > 0 else { return false }
         preservingViewportTransition = false
         self.restoringUniformColumnOnCompletion = restoringUniformColumnOnCompletion
+        let width = textView.bounds.width
+        let isLongArticle = textView.contentSize.height > textView.bounds.height * Self.interactiveReflowScreenLimit
+        let canHoldColumn = keepsLongArticleColumn && preservingVisibleLines && isLongArticle
+            && readerTextContainer.columnWidth == nil
+        if size.width >= width - 0.5, fixedColumnPassage != nil || canHoldColumn {
+            preservingViewportTransition = true
+            fixedColumnPassage = fixedColumnPassage ?? textView.bounds
+            holdTextWidth(width, forCardWidth: size.width)
+            return false
+        }
+        fixedColumnPassage = nil
         if preservingVisibleLines {
             captureResizeAnchor()
             // TextKit may clamp a deep offset as soon as layout is invalidated.
@@ -487,14 +499,10 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
             preservingViewportTransition = true
             readerTextContainer.preserveVisibleLines(in: textView)
             let width = max(textView.bounds.width, size.width)
-            preservedTextViewportWidth = width
-            preparedCardWidth = size.width
-            textViewportWidthConstraint.isActive = false
             // The centered canvas already occupies its final screen position.
             // Only the enclosing card animates: newly exposed lines must never
             // inherit its changing left edge and slide sideways.
-            preservedTextWidthConstraint.constant = width
-            preservedTextWidthConstraint.isActive = true
+            holdTextWidth(width, forCardWidth: size.width)
             readerTextContainer.columnWidth = size.width - 2 * Self.horizontalTextInset(forViewportWidth: size.width)
             readerTextContainer.invalidatePreservedLayout(in: textView)
             UIView.performWithoutAnimation { view.layoutIfNeeded() }
@@ -518,16 +526,29 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
             originDelta: originDelta,
             requiresReflow: readerTextContainer.columnWidth != nil)
         readerTextContainer.reset(in: textView)
-        preservedTextViewportWidth = nil
+        releaseTextWidth()
+        return viewportReflowTransition != nil
+    }
+
+    private func holdTextWidth(_ width: CGFloat, forCardWidth cardWidth: CGFloat) {
+        preparedCardWidth = cardWidth
+        textViewportWidthConstraint.isActive = false
+        preservedTextWidthConstraint.constant = width
+        preservedTextWidthConstraint.isActive = true
+    }
+
+    private func releaseTextWidth() {
+        fixedColumnPassage = nil
         preparedCardWidth = nil
         preservedTextWidthConstraint.isActive = false
         textViewportWidthConstraint.isActive = true
-        return viewportReflowTransition != nil
     }
 
     /// Whether any displayed body line still uses a transitional column width.
     public var hasVisibleLinesOutsideDestinationColumn: Bool {
-        isViewLoaded && readerTextContainer.hasVisibleLinesOutsideDestinationColumn(in: textView)
+        guard isViewLoaded else { return false }
+        if let fixedColumnPassage { return fixedColumnPassage.intersects(textView.bounds) }
+        return readerTextContainer.hasVisibleLinesOutsideDestinationColumn(in: textView)
     }
 
     /// Called inside the card's own 0.32-second ease-in-out transaction.
@@ -547,16 +568,19 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
     public func finishCardViewportTransition(completed: Bool) {
         preservingViewportTransition = false
         readerTextContainer.finishLinePresentation(in: textView)
+        if fixedColumnPassage != nil {
+            // Release only after the card reaches the live column's width.
+            // Switching constraints any earlier resizes TextKit twice.
+            restoringUniformColumnOnCompletion = false
+            if abs(view.bounds.width - textView.bounds.width) <= 0.5 { releaseTextWidth() }
+        }
         if restoringUniformColumnOnCompletion {
             restoringUniformColumnOnCompletion = false
             captureResizeAnchor()
             let offset = textView.contentOffset.y
             ScrollPresentationState.setSuppressed(true, for: textView)
             readerTextContainer.reset(in: textView)
-            preservedTextViewportWidth = nil
-            preparedCardWidth = nil
-            preservedTextWidthConstraint.isActive = false
-            textViewportWidthConstraint.isActive = true
+            releaseTextWidth()
             view.setNeedsLayout()
             view.layoutIfNeeded()
             ScrollPresentationState.recordOffsetAdjustment(textView.contentOffset.y - offset, for: textView)
@@ -689,8 +713,11 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
         finishedBadge.onAccessibilityToggleRead = { [weak self] in
             self?.toggleReadStateFromPull()
         }
-        contentSizeObservation = textView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
-            self?.layoutCompletionArea()
+        contentSizeObservation = textView.observe(\.contentSize, options: [.old, .new]) { [weak self] _, change in
+            // TextKit publishes its size during layout. Measure the completion
+            // lane on the next layout pass, outside that notification stack.
+            guard change.oldValue != change.newValue else { return }
+            self?.view.setNeedsLayout()
         }
     }
 
@@ -769,17 +796,7 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
            abs(view.bounds.width - preparedCardWidth) > 0.5 {
             // A real window/orientation resize ends the retained column policy.
             readerTextContainer.reset(in: textView)
-            preservedTextViewportWidth = nil
-            self.preparedCardWidth = nil
-            preservedTextWidthConstraint.isActive = false
-            textViewportWidthConstraint.isActive = true
-            view.layoutIfNeeded()
-        }
-        if preservingViewportTransition, let preparedCardWidth,
-           abs(view.bounds.width - preparedCardWidth) < 0.5,
-           let width = preservedTextViewportWidth,
-           abs(preservedTextWidthConstraint.constant - width) > 0.5 {
-            preservedTextWidthConstraint.constant = width
+            releaseTextWidth()
             view.layoutIfNeeded()
         }
         let widthChanged = lastTextViewportWidth > 0

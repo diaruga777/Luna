@@ -67,12 +67,11 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
         }
     }
 
-    private var scrollObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    private var offsetObservation: NSKeyValueObservation?
+    private weak var observedScrollView: UIScrollView?
     /// Ignore synchronous TextKit and UIKit offset writes during a card resize.
     private var applyingScrollImmersion = false
     private weak var draggedScrollView: UIScrollView?
-    // Scroll Reader reparents its text pan onto the containing viewport.
-    private let panOwners = NSMapTable<UIPanGestureRecognizer, UIScrollView>.weakToWeakObjects()
     private var lastFingerTranslation: CGFloat = 0
     private var startingProgress: CGFloat?
     private var lastProgress: CGFloat?
@@ -111,27 +110,24 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
             scrollableRange * bottomDismissalDeadZoneRangeFraction)
     }
 
-    /// Hooks the immersion triggers onto `root`'s live content (KVO on every
-    /// scroll view, play-state callbacks on every RSVP controller). Idempotent
-    /// for scroll views (already-observed ones are skipped) — call again
-    /// whenever the reader's hierarchy changes (a dive, pop, mode switch, or
-    /// late embed swaps the live scroll views / RSVP controllers).
-    func observe(_ root: UIViewController) {
+    func observePlayback(in root: UIViewController) {
         for rsvp in Self.rsvpControllers(of: root) {
             rsvp.playbackObserver = self
         }
-        for scrollView in Self.scrollViews(in: root.view) {
-            let key = ObjectIdentifier(scrollView)
-            guard scrollObservations[key] == nil else { continue }
-            panOwners.setObject(scrollView, forKey: scrollView.panGestureRecognizer)
-            scrollView.panGestureRecognizer.addTarget(self, action: #selector(panChanged(_:)))
-            // Synchronous on purpose: isDragging/isDecelerating must be sampled
-            // at change time — deferred to the next runloop, a quick flick's
-            // whole gesture reads as already-settled.
-            scrollObservations[key] = scrollView.observe(\.contentOffset, options: [.old]) {
-                [weak self] scrollView, change in
-                self?.handleOffsetChange(of: scrollView, previousOffset: change.oldValue?.y)
-            }
+    }
+
+    /// The reader owns focus, including when its pan lives on the parent viewport.
+    func observeScroll(in scrollView: UIScrollView?) {
+        guard observedScrollView !== scrollView else { return }
+        cancelDrag()
+        observedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(panChanged(_:)))
+        offsetObservation = nil
+        observedScrollView = scrollView
+        guard let scrollView else { return }
+        scrollView.panGestureRecognizer.addTarget(self, action: #selector(panChanged(_:)))
+        offsetObservation = scrollView.observe(\.contentOffset, options: [.old]) {
+            [weak self] scrollView, change in
+            self?.handleOffsetChange(of: scrollView, previousOffset: change.oldValue?.y)
         }
     }
 
@@ -191,7 +187,10 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
             let deadZone = Self.dismissalDeadZoneStart(viewportHeight: scrollView.bounds.height,
                                                       scrollableRange: maximum)
             guard remaining > deadZone else { return }
-            next = min(1, progress + delta / Self.transitionTravel)
+            // Consuming the elastic stretch above the title is not reading travel.
+            // Only the part of this sample inside the article can dismiss chrome.
+            let travel = min(delta, position)
+            next = min(1, progress + travel / Self.transitionTravel)
         } else if progress < 1 {
             next = max(0, progress + delta / Self.transitionTravel)
         } else {
@@ -235,7 +234,7 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
     }
 
     @objc private func panChanged(_ pan: UIPanGestureRecognizer) {
-        guard let scrollView = panOwners.object(forKey: pan) else { return }
+        guard let scrollView = observedScrollView, scrollView.panGestureRecognizer === pan else { return }
         switch pan.state {
         case .began, .changed:
             trackDrag(in: scrollView, translation: pan.translation(in: scrollView.window))
@@ -295,13 +294,4 @@ final class ScrollDirectionImmersionTracker: RSVPPlaybackObserving {
         return found
     }
 
-    private static func scrollViews(in root: UIView, depth: Int = 0) -> [UIScrollView] {
-        guard depth < 8 else { return [] }
-        var found: [UIScrollView] = []
-        for subview in root.subviews {
-            if let scroll = subview as? UIScrollView { found.append(scroll) }
-            found.append(contentsOf: scrollViews(in: subview, depth: depth + 1))
-        }
-        return found
-    }
 }

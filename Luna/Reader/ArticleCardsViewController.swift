@@ -858,6 +858,7 @@ extension ArticleCardsViewController: ArticleDeckChromeHosting {
     }
 
     func toggleImmersion(for card: ReaderCardContentViewController) {
+        guard inlineColumn == nil, card.isCentered, !carousel.reverseSettlingImmersion() else { return }
         readerCard(
             card, didChangeImmersion: !carousel.isImmersed,
             extendsCard: card.rabbitHoleReader?.focusedContentScrollView != nil)
@@ -1278,10 +1279,6 @@ final class ReaderCardContentViewController: CardContentViewController,
     private var cardChromeVisible = true
     private weak var titleScrollView: UIScrollView?
     private var titleScrollObservation: NSKeyValueObservation?
-    /// Coalesces UIKit's intermediate programmatic offsets (notably the
-    /// prefix-to-full article swap) so the pinned/scrolling title copies never
-    /// trade visibility for a single frame after a card transition.
-    private var pendingProgrammaticTitleUpdate: DispatchWorkItem?
     /// Independent glyphs for title reflow, plus a fixed-size image canvas.
     private var viewportTitlePresentation: ReaderCardTitleHeaderView.ReflowPresentation?
     private var viewportTitleScrollOffset: CGFloat?
@@ -1397,7 +1394,8 @@ final class ReaderCardContentViewController: CardContentViewController,
             withDuration: 0.32, delay: 0,
             options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState],
             animations: { scrollView.contentOffset = target },
-            completion: { _ in
+            completion: { finished in
+                guard finished, !scrollView.isTracking, !scrollView.isDragging else { return }
                 // The restored card sheds the bottom safe area the immersed one
                 // reached into, so the reader's own bottom inset can shrink under
                 // the slide. Settle any resulting overshoot rather than leaving a
@@ -1548,8 +1546,6 @@ final class ReaderCardContentViewController: CardContentViewController,
     override func cardDidLeaveCenter() {
         super.cardDidLeaveCenter()
         isCentered = false
-        pendingProgrammaticTitleUpdate?.cancel()
-        pendingProgrammaticTitleUpdate = nil
         titleHeader.layer.removeAllAnimations()
         immersionTracker.isActive = false
         setCardChromeVisible(true, animated: false)
@@ -1560,8 +1556,6 @@ final class ReaderCardContentViewController: CardContentViewController,
     /// copies from the final card bounds before this reader is revealed, and
     /// discard any handoff decision queued for its old state.
     private func settleTitleHandoffForReveal() {
-        pendingProgrammaticTitleUpdate?.cancel()
-        pendingProgrammaticTitleUpdate = nil
         guard isViewLoaded else { return }
         titleHeader.layer.removeAllAnimations()
         view.setNeedsLayout()
@@ -1602,7 +1596,7 @@ final class ReaderCardContentViewController: CardContentViewController,
         }
         self.reader = reader
         reader.view.frame = view.bounds
-        immersionTracker.observe(reader)
+        immersionTracker.observePlayback(in: reader)
         synchronizeScrollableTitleHeader()
         if let rabbitHole = reader as? RabbitHoleReaderViewController {
             delegate?.readerCard(self, didBecomeReady: rabbitHole)
@@ -1610,11 +1604,12 @@ final class ReaderCardContentViewController: CardContentViewController,
 
         // Backstop sweeps for content that mounts without a hierarchy
         // callback (a dived-into non-article page installs its web view only
-        // after an async probe). KVO only — never triggers layout.
+        // after an async probe). Retarget both the title and its scroll tracker.
         for delay in [0.7, 2.0, 4.5] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self, let reader = self.reader else { return }
-                self.immersionTracker.observe(reader)
+                self.immersionTracker.observePlayback(in: reader)
+                self.synchronizeScrollableTitleHeader()
             }
         }
     }
@@ -1648,7 +1643,7 @@ final class ReaderCardContentViewController: CardContentViewController,
             }
         }
         DispatchQueue.main.async {
-            if let root = self.reader { self.immersionTracker.observe(root) }
+            if let root = self.reader { self.immersionTracker.observePlayback(in: root) }
             self.synchronizeScrollableTitleHeader()
         }
         DispatchQueue.main.async {
@@ -1794,7 +1789,8 @@ final class ReaderCardContentViewController: CardContentViewController,
             viewportTransitionScrollReader = scrollReader
             scrollReader.prepareForCardViewportTransition(
                 to: size, destinationTopChromeInset: contentTitleHeight,
-                preservingVisibleLines: scrollDrivenViewportTransition, originDelta: originDelta,
+                preservingVisibleLines: scrollDrivenViewportTransition,
+                keepsLongArticleColumn: immersionTracker.allowsScrollDrivenImmersion, originDelta: originDelta,
                 restoringUniformColumnOnCompletion: isReversingScrollDismissal)
         }
         let destinationFrame: CGRect
@@ -1812,7 +1808,8 @@ final class ReaderCardContentViewController: CardContentViewController,
         // two copies produces doubled glyphs even a few points below the top.
         viewportTitlePresentation = reversingTitle ?? source.prepareReflow(
             to: destinationFrame, viewportWidth: size.width,
-            alignedScrollReader: destinationHeader.alignedScrollReader, in: view)
+            alignedScrollReader: destinationHeader.alignedScrollReader,
+            preservingLabels: scrollDrivenViewportTransition, in: view)
         // Preparing TextKit can synchronously change the permanent header's
         // alpha. The travelling copy inherits what was visible before that resize.
         if reversingTitle == nil { viewportTitlePresentation?.surface.alpha = sourceAlpha }
@@ -1851,11 +1848,10 @@ final class ReaderCardContentViewController: CardContentViewController,
     /// beneath the pinned copy and then naturally scrolls away with the page.
     private func synchronizeScrollableTitleHeader() {
         let focused = rabbitHoleReader?.focusedContentScrollView
+        immersionTracker.observeScroll(in: focused)
         if focused !== titleScrollView {
             reversibleScrollView = nil
             preservedScrollTitleSize = nil
-            pendingProgrammaticTitleUpdate?.cancel()
-            pendingProgrammaticTitleUpdate = nil
             titleScrollObservation = nil
             scrollTitleHeader.removeFromSuperview()
             titleScrollView = focused
@@ -1879,7 +1875,7 @@ final class ReaderCardContentViewController: CardContentViewController,
         // paint wide and then visibly re-wrap on the reader's following pass.
         let scrollingWidth = preservedScrollTitleSize?.width ?? view.bounds.width
         let scrollViewportWidth = preservedScrollTitleSize == nil ? view.bounds.width
-            : max(view.bounds.width, focused.bounds.width)
+            : focused.bounds.width
         scrollTitleHeader.frame = CGRect(
             x: (scrollViewportWidth - scrollingWidth) / 2, y: -titleHeaderHeight,
             width: scrollingWidth, height: titleHeaderHeight)
@@ -1896,31 +1892,6 @@ final class ReaderCardContentViewController: CardContentViewController,
             viewportTitlePresentation?.surface.transform = CGAffineTransform(
                 translationX: 0, y: initialOffset - scrollView.contentOffset.y)
         }
-        guard isCentered else {
-            pendingProgrammaticTitleUpdate?.cancel()
-            pendingProgrammaticTitleUpdate = nil
-            return
-        }
-        if !ScrollPresentationState.isSuppressed(for: scrollView)
-            || scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating {
-            pendingProgrammaticTitleUpdate?.cancel()
-            pendingProgrammaticTitleUpdate = nil
-            updatePinnedTitleVisibility(animated: false)
-            return
-        }
-
-        // Assigning the full attributed string can briefly clamp the offset
-        // before ScrollReader restores it in the same runloop turn. Evaluate
-        // only the settled value so the two identical title copies cannot
-        // flicker between each other or appear to re-layout.
-        pendingProgrammaticTitleUpdate?.cancel()
-        let work = DispatchWorkItem { [weak self, weak scrollView] in
-            guard let self, let scrollView, scrollView === self.titleScrollView else { return }
-            self.pendingProgrammaticTitleUpdate = nil
-            self.updatePinnedTitleVisibility(animated: false)
-        }
-        pendingProgrammaticTitleUpdate = work
-        DispatchQueue.main.async(execute: work)
     }
 
     private func updatePinnedTitleVisibility(animated: Bool) {
@@ -2234,7 +2205,8 @@ private final class ReaderCardTitleHeaderView: UIView {
         private let sourceIconFrame: CGRect
         var returnToSource = false
 
-        init(source: ReaderCardTitleHeaderView, destination: ReaderCardTitleHeaderView, in host: UIView) {
+        init(source: ReaderCardTitleHeaderView, destination: ReaderCardTitleHeaderView,
+             preservingLabels: Bool, in host: UIView) {
             let sourceCrop = source.bannerCrop.convert(source.bannerCrop.bounds, to: host)
             let destinationFrame = destination.bannerCrop.convert(destination.bannerCrop.bounds, to: host)
             // Fully offscreen headers can start/end just beyond the clip. A
@@ -2276,6 +2248,31 @@ private final class ReaderCardTitleHeaderView: UIView {
             destinationIcon = destination.iconView.convert(destination.iconView.bounds, to: host)
                 .offsetBy(dx: 0, dy: destinationShift)
             surface.addSubview(icon)
+            // A scroll dismissal normally moves intact labels. Render each label
+            // once; only a change of line breaks needs individual glyphs.
+            let pairs = [(source.titleLabel, destination.titleLabel),
+                         (source.overflowLabel, destination.overflowLabel),
+                         (source.subtitleLabel, destination.subtitleLabel)]
+            if preservingLabels, pairs.allSatisfy({ from, to in
+                from.isHidden == to.isHidden && (from.isHidden || (from.text == to.text
+                    && from.font == to.font && from.bounds.size == to.bounds.size))
+            }) {
+                var starts: [ReaderHeaderGlyphTransition.Glyph] = []
+                var ends: [ReaderHeaderGlyphTransition.Glyph] = []
+                for (index, pair) in pairs.enumerated() {
+                    let (from, to) = pair
+                    guard !from.isHidden, !from.bounds.isEmpty else { continue }
+                    let image = UIGraphicsImageRenderer(bounds: from.bounds).image { context in
+                        from.layer.render(in: context.cgContext)
+                    }
+                    let start = from.convert(from.bounds, to: host).offsetBy(dx: 0, dy: sourceShift)
+                    let end = to.convert(to.bounds, to: host).offsetBy(dx: 0, dy: destinationShift)
+                    starts.append(.init(key: String(index), image: image, frame: start))
+                    ends.append(.init(key: String(index), image: image, frame: end))
+                }
+                glyphs = ReaderHeaderGlyphTransition(source: starts, destination: ends, in: surface)
+                return
+            }
             func shiftedGlyphs(_ header: ReaderCardTitleHeaderView, by shift: CGFloat)
                 -> [ReaderHeaderGlyphTransition.Glyph] {
                 header.transitionGlyphs(in: host).map {
@@ -2301,7 +2298,7 @@ private final class ReaderCardTitleHeaderView: UIView {
 
     func prepareReflow(
         to destinationFrame: CGRect, viewportWidth: CGFloat, alignedScrollReader: ScrollReaderViewController?,
-        in host: UIView
+        preservingLabels: Bool, in host: UIView
     ) -> ReflowPresentation? {
         let sourceFrame = convert(bounds, to: host)
         guard sourceFrame.intersects(host.bounds) || destinationFrame.intersects(host.bounds),
@@ -2319,7 +2316,8 @@ private final class ReaderCardTitleHeaderView: UIView {
         destination.isHidden = true
         host.addSubview(destination)
         destination.layoutIfNeeded()
-        let presentation = ReflowPresentation(source: self, destination: destination, in: host)
+        let presentation = ReflowPresentation(source: self, destination: destination,
+                                              preservingLabels: preservingLabels, in: host)
         destination.removeFromSuperview()
         return presentation
     }

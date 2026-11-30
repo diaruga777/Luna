@@ -65,7 +65,7 @@ final class ScrollDirectionImmersionTrackerTests: XCTestCase {
         tracker = ScrollDirectionImmersionTracker()
         host = ImmersionHost()
         tracker.delegate = host
-        tracker.observe(container)
+        tracker.observeScroll(in: scrollView)
         tracker.isActive = true
     }
 
@@ -204,6 +204,27 @@ final class ScrollDirectionImmersionTrackerTests: XCTestCase {
         XCTAssertTrue(host.snaps.isEmpty)
         tracker.endDrag(cancelled: false)
         XCTAssertEqual(host.snaps, [false])
+    }
+
+    func testReleasingTopRubberBandDoesNotDismissChrome() {
+        scrollView.contentInset.top = 40
+        scrollView.contentOffset.y = -40
+        drag(to: -110)
+        drag(to: -65)
+        XCTAssertTrue(host.updates.isEmpty)
+        drag(to: -34)
+        XCTAssertEqual(host.progress, 0.06, accuracy: 0.001)
+    }
+
+    func testChangingFocusedSurfaceCancelsPartialDragAndDetachesMomentum() {
+        drag(to: 30)
+        tracker.observeScroll(in: nil)
+        XCTAssertEqual(host.snaps, [false])
+        host.progress = 1
+        scrollView.fakeIsDragging = false
+        scrollView.fakeIsDecelerating = true
+        scrollView.contentOffset.y = 0
+        XCTAssertEqual(host.progress, 1)
     }
 
     func testHorizontalPanDoesNotPrepareReaderLayout() {

@@ -905,8 +905,18 @@ public final class CardCarouselViewController: UIViewController {
         animator.fractionComplete = isImmersed ? progress : 1 - progress
     }
 
+    /// A tap during the release animation changes its destination in place.
+    /// Finishing it first would jump the card and prepare a second text layout.
+    public func reverseSettlingImmersion() -> Bool {
+        guard let animator = interactiveImmersion, animator.isRunning else { return false }
+        let currentTarget = animator.isReversed ? !isImmersed : isImmersed
+        settleImmersion(immersed: !currentTarget)
+        return true
+    }
+
     public func settleImmersion(immersed: Bool) {
         guard let animator = interactiveImmersion else { return }
+        if animator.isRunning { animator.pauseAnimation() }
         animator.isReversed = immersed != isImmersed
         let remaining = abs(immersionProgress - (immersed ? 1 : 0))
         if remaining < 0.001 || UIAccessibility.isReduceMotionEnabled {

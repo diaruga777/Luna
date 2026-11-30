@@ -619,6 +619,29 @@ final class ArticleCardsChromeTests: XCTestCase {
     }
 
     @MainActor
+    func testTapDuringReleaseReversesTheExistingChromeAnimation() async throws {
+        let deck = makeArticleController(seed: "release-retap", title: "Changing direction")
+        let window = UITestSupport.host(deck)
+        defer { window.isHidden = true }
+        let card = try XCTUnwrap(deck.carousel.contentController(at: deck.carousel.currentIndex)
+            as? ReaderCardContentViewController)
+        let animations = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(true)
+        defer { UIView.setAnimationsEnabled(animations) }
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        card.trackImmersion(progress: 0.6)
+        let transition = try XCTUnwrap(allSubviews(in: card.view).first {
+            $0.accessibilityIdentifier == "reader.header.reflow"
+        })
+        card.settleImmersion(immersed: true)
+        deck.toggleImmersion(for: card)
+        XCTAssertNotNil(transition.superview)
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertFalse(deck.carousel.isImmersed)
+        XCTAssertNil(transition.superview)
+    }
+
+    @MainActor
     func testScrollDismissalCommitsOnceTransitionalLinesLeaveTheViewport() async throws {
         let content = UITestState.tableOfContents.fixture.contents.values.first
         let controller = makeArticleController(

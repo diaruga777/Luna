@@ -491,12 +491,14 @@ identify the system-wide playback app.
 Otherwise it starts playback, waits for the media clock to advance and the
 podcast's Now Playing session to become active, then allows a continuous handoff
 window before pausing.
-That window is at least three seconds, or the audio route's output latency plus I/O
-buffer duration when longer; buffering resets the window. A single advancing tick
+The priming window targets three seconds, or the audio route's output latency plus
+I/O buffer duration when longer. Buffering resets the window. A single advancing tick
 and `MPNowPlayingSession.isActive` only establish player/app-local state, not that
 iOS has selected Luna as the system playback app. With **Replace Other Audio**
-enabled, normal Resume also waits for playback to remain stable for at least
-half a second and for competing nonmixable audio to clear. Startup is bounded.
+enabled, normal Resume aims for half a second of stable playback. Once the
+episode is prepared, the intent gives audio takeover three seconds, or five
+seconds with **Start Paused**. If playback has started and competing nonmixable
+audio has cleared at the deadline, Luna finishes the handoff then.
 Cancellation or a newer transport action cannot cause a late pause. After
 priming, Luna pauses, seeks to the item's pre-playback offset, and persists that
 restored position before returning.

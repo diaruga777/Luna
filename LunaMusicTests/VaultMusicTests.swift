@@ -1949,6 +1949,30 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         XCTAssertFalse(playback.isBuffering)
         XCTAssertEqual(library.state.progress[episode.id]?.position, 80)
     }
+    func testAudioTakeoverStopsRetryingAfterThreeSeconds() async throws {
+        let denied = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue)
+        var firstAttempt: ContinuousClock.Instant?
+        var attempts = 0
+        playback.activateAudioSession = { _, _ in
+            if firstAttempt == nil { firstAttempt = .now }
+            attempts += 1
+            throw denied
+        }
+
+        do {
+            try await playback.resumeLastPodcast(replaceOtherAudio: true)
+            XCTFail("A denied takeover must not report success")
+        } catch {
+            XCTAssertEqual(error as NSError, denied)
+        }
+
+        let elapsed = ContinuousClock.now - (try XCTUnwrap(firstAttempt))
+        XCTAssertGreaterThanOrEqual(elapsed, .milliseconds(2750))
+        XCTAssertLessThan(elapsed, .seconds(4))
+        XCTAssertGreaterThan(attempts, 1)
+        XCTAssertFalse(playback.isPlaying)
+        XCTAssertFalse(playback.isBuffering)
+    }
     func testAudioTakeoverSurvivesNewRouteAndCanReclaimAPausedEpisode() async throws {
         var attempts = 0
         let activate = playback.activateAudioSession

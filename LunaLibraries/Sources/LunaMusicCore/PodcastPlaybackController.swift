@@ -485,10 +485,12 @@ import LunaPodcastCore
     }
     private func waitForPlaybackSession(pauseImmediately: Bool, revision: UUID) async throws {
         var itemGeneration = generation
-        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        let clock = ContinuousClock()
+        let timeout = isTakingOverAudio ? (pauseImmediately ? 5 : 3) : 30
+        let deadline = clock.now.advanced(by: .seconds(timeout))
         var playingSince: ContinuousClock.Instant?
-        var nextTakeoverAttempt = ContinuousClock.now
-        var activationRetryDeadline: ContinuousClock.Instant?
+        var nextTakeoverAttempt = clock.now
+        var activationError: Error?
         var startedTakeover = false
         let audio = AVAudioSession.sharedInstance()
         do {
@@ -516,29 +518,29 @@ import LunaPodcastCore
                     }
                     throw CancellationError()
                 }
-                let now = ContinuousClock.now
+                let attemptTime = clock.now
                 let competingAudio = isTakingOverAudio && audio.secondaryAudioShouldBeSilencedHint
-                if isTakingOverAudio, now >= nextTakeoverAttempt,
+                if isTakingOverAudio, attemptTime < deadline, attemptTime >= nextTakeoverAttempt,
                    needsAudioTakeover || player.timeControlStatus == .paused || (isPlaying && competingAudio) {
-                    nextTakeoverAttempt = now.advanced(by: .milliseconds(250))
+                    nextTakeoverAttempt = attemptTime.advanced(by: .milliseconds(250))
                     playingSince = nil
                     needsAudioTakeover = false
                     do {
                         try activateAudioSession(true, startedTakeover && isPlaying && competingAudio)
-                        activationRetryDeadline = nil
+                        activationError = nil
                         startPlayback(preservingResumePosition: startedTakeover)
                         startedTakeover = true
                     } catch {
                         needsAudioTakeover = true
-                        let retryUntil = activationRetryDeadline ?? now.advanced(by: .seconds(5))
-                        guard now < retryUntil, isRetryablePodcastAudioError(error) else { throw error }
-                        activationRetryDeadline = retryUntil
+                        guard isRetryablePodcastAudioError(error) else { throw error }
+                        activationError = error
                     }
                 }
                 // isActive only selects a session *within this app*. A first
                 // clock tick can precede audio output and system registration.
                 // Priming needs a continuous playback window, including the
                 // route's output latency, before pausing.
+                let now = clock.now
                 if isPlaying, playbackStartTime == nil, session.isActive,
                    !isTakingOverAudio || (!needsAudioTakeover && !competingAudio) {
                     let since = playingSince ?? now
@@ -546,7 +548,9 @@ import LunaPodcastCore
                     let latency = audio.outputLatency + audio.ioBufferDuration
                     let minimum = pauseImmediately ? 3.0 : 0.5
                     let handoff = Duration.seconds(latency.isFinite ? max(minimum, latency) : minimum)
-                    if (!pauseImmediately && !isTakingOverAudio) || now - since >= handoff {
+                    // If playback has started with focus, finish the handoff
+                    // at the deadline even when the stability window is short.
+                    if (!pauseImmediately && !isTakingOverAudio) || now - since >= handoff || (isTakingOverAudio && now >= deadline) {
                         retainsPlaybackSession = true
                         if pauseImmediately {
                             try await pauseAfterPriming()
@@ -555,11 +559,12 @@ import LunaPodcastCore
                         return
                     }
                 } else { playingSince = nil }
-                guard ContinuousClock.now < deadline else {
-                    throw PodcastError("Unable to prepare podcast playback. Try resuming again.")
+                guard now < deadline else {
+                    if pauseImmediately, isTakingOverAudio, startedTakeover { try await pauseAfterPriming() }
+                    throw activationError ?? PodcastError("Unable to prepare podcast playback. Try resuming again.")
                 }
                 if !isTakingOverAudio || !needsAudioTakeover { activateSession() }
-                try await Task.sleep(for: .milliseconds(50))
+                try await clock.sleep(until: min(deadline, now.advanced(by: .milliseconds(50))))
             }
         } catch {
             // A later transport action owns its own state. Never let an older

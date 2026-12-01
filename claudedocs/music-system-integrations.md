@@ -107,7 +107,8 @@ makes it return without changing playback when `AVAudioSession.isOtherAudioPlayi
 reports other audio. With **Replace Other Audio** enabled, the intent claims a
 nonmixable audio session once the episode is ready, retries through transient
 activation errors and route changes, and waits for steady playback before
-returning. The intent type retains its identity for existing shortcuts.
+returning. Once media is prepared, the handoff has a three-second cap, or five
+seconds with **Start Paused**. The intent type retains its identity for existing shortcuts.
 Natural exhaustion of the final queued item alone allows
 the chronological subscription continuation policy documented in `music.md`.
 `SwitchMediaQueueIntent`, the CarPlay switch button and the shared media coordinator

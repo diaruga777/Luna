@@ -11,6 +11,7 @@ import LunaStorage
 import LunaModels
 import LunaMailAccount
 import LunaWeekly
+import SafariServices
 import UIKit
 
 /// Shared helpers for the settings subpages.
@@ -63,6 +64,7 @@ struct SettingsCategory {
     var requiresEmail = false
     var requiresLaunchServices = false
     var makePrerequisite: (() -> UIViewController)? = nil
+    var opensModally = false
     let make: () -> UIViewController
 }
 
@@ -107,6 +109,10 @@ final class SettingsViewController: NavHeaderTableController, UIGestureRecognize
             SettingsCategory(
                 title: ImportExportSettingsScreen.screenTitle(),
                 symbol: "arrow.up.arrow.down.square") { ImportExportSettingsScreen() },
+            SettingsCategory(title: L10n.string("Settings_privacyPolicy"),
+                             symbol: "hand.raised", opensModally: true) {
+                SFSafariViewController(url: URL(string: "https://luna-site-bm6.pages.dev/privacy/reader/")!)
+            },
         ]
         // The curator's proposal inbox. Settings is rebuilt on every visit, so
         // pasting the key in diagnostics and coming back is enough to reveal it.
@@ -179,7 +185,9 @@ final class SettingsViewController: NavHeaderTableController, UIGestureRecognize
             presentEmailRequiredAlert(for: category)
             return
         }
-        if category.requiresLaunchServices, !AppLaunchServices.shared.isReady {
+        if category.opensModally {
+            present(category.make(), animated: true)
+        } else if category.requiresLaunchServices, !AppLaunchServices.shared.isReady {
             // Only the plugin-dependent destination waits; the Settings list
             // and the rest of the window remain interactive.
             Task { @MainActor [weak self] in

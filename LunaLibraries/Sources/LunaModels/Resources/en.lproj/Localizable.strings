@@ -1713,3 +1713,5 @@
 "Gemini_preparingProgress_Luna" = "Creating readout… %d%%";
 
 "Plugins_autoShowSafariPlayer_Luna" = "Open player automatically in Safari";
+
+"Settings_privacyPolicy" = "Privacy Policy";

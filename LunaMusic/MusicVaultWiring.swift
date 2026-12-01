@@ -16,24 +16,23 @@ import LunaVaultTailscale
             try VaultMusicController.shared.configure(peer: { (try? store.peer()?.deviceID.description) ?? "" }, request: { data in
                 try await connection.musicRequest(data)
             })
-            YouTubePodcastController.shared.configure(peer: { (try? store.peer()?.deviceID.description) ?? "" }) { data in
+            YouTubePodcastController.shared.configure(peer: {
+                guard let peer = try? store.peer(), peer.lastConnectedAt != nil else { return "" }
+                return peer.deviceID.description
+            }) { data in
                 try await connection.musicRequest(data)
             }
             MusicSettings.connectionController = {
                 let settings = LunaMacConnectionViewController(services: connection, client: .music) { code, network in
                     try await connection.pair(code: code, network: network)
+                    async let availability: Void = YouTubePodcastController.shared.refreshAvailability()
                     await VaultMusicController.shared.refresh()
+                    await availability
                 }
                 settings.title = "Luna Mac"
                 return settings
             }
         } catch { MusicSettings.connectionError = error.localizedDescription }
-    }
-    static func launchController(makeContent: @escaping () -> UIViewController, onContinue: @escaping () -> Void) -> UIViewController {
-        guard let runtime else { return makeContent() }
-        let launch = LunaMacLaunchViewController(runtime: runtime, client: .music, makeContent: makeContent)
-        launch.onShowContent = onContinue
-        return launch
     }
     static func foreground() {
         guard refreshTask == nil else { return }

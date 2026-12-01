@@ -101,6 +101,7 @@ final class MusicForegroundTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["15 seconds"].exists)
         XCTAssertTrue(app.staticTexts["30 seconds"].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "Podcast playback settings"; screenshot.lifetime = .keepAlways; add(screenshot)
+        revealMacConnection(beside: "Playback")
         app.navigationBars.buttons.element(boundBy: 0).tap()
     }
 
@@ -578,12 +579,23 @@ final class MusicForegroundTests: XCTestCase {
         app.buttons["Close Now Playing"].tap()
     }
 
+    private func revealMacConnection(beside headerTitle: String) {
+        let header = app.staticTexts[headerTitle]
+        let connection = app.staticTexts["Luna Mac"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertFalse(connection.exists)
+        header.tap(withNumberOfTaps: 4, numberOfTouches: 1)
+        XCTAssertFalse(connection.exists)
+        header.tap(withNumberOfTaps: 5, numberOfTouches: 1)
+        XCTAssertTrue(connection.waitForExistence(timeout: 5))
+    }
+
     func testVaultCacheSettingsAndPlaylistSourceChoice() {
         dismissRootSearch()
         app.buttons["Music Options"].tap()
         let settings = app.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
-        XCTAssertTrue(app.staticTexts["Luna Mac"].waitForExistence(timeout: 5))
+        revealMacConnection(beside: "Music Sources")
         let stepper = app.steppers["Playlists to download automatically"]
         XCTAssertTrue(stepper.exists)
         for _ in 0..<10 { if stepper.buttons["Increment"].isEnabled { stepper.buttons["Increment"].tap() } }

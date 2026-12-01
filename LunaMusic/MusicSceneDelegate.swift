@@ -3,7 +3,6 @@ import LunaCompanionSharing
 import LunaMusicCore
 import LunaMusicUI
 import LunaPodcastCore
-import LunaVaultUI
 
 /// External navigation wins over the ordinary foreground search, including
 /// URLs delivered after sceneDidBecomeActive during a warm launch.
@@ -21,11 +20,9 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = .systemPink
-        window.rootViewController = MusicVaultWiring.launchController(makeContent: { [weak self] in
-            let library = MediaLibraryNavigationController()
-            self?.library = library
-            return library
-        }, onContinue: { [weak self] in self?.resumeLibrary() })
+        let library = MediaLibraryNavigationController()
+        self.library = library
+        window.rootViewController = library
         let defaults = UserDefaults.standard
         if defaults.object(forKey: "LunaMusic.browsingPodcasts") == nil {
             defaults.set(defaults.integer(forKey: "LunaMusic.browsingTab") == 1, forKey: "LunaMusic.browsingPodcasts")
@@ -70,16 +67,14 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
         defer { Task { await MusicShareImport.consume() } }
         // Permission dialogs and Control Center do not constitute a new foreground.
         guard coldLaunch || enteredBackground || pendingRoute != nil else { return }
-        if isShowingLibrary {
-            if enteredBackground || pendingRoute != nil {
-                // A warm URL can still arrive this turn and cancel default focus.
-                activationWork?.cancel()
-                let work = DispatchWorkItem { [weak self] in self?.resumeLibrary() }
-                activationWork = work
-                DispatchQueue.main.async(execute: work)
-            } else {
-                library?.finishPendingSearchFocus()
-            }
+        if enteredBackground || pendingRoute != nil {
+            // A warm URL can still arrive this turn and cancel default focus.
+            activationWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.resumeLibrary() }
+            activationWork = work
+            DispatchQueue.main.async(execute: work)
+        } else {
+            library?.finishPendingSearchFocus()
         }
         coldLaunch = false
         enteredBackground = false
@@ -108,11 +103,7 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
         presenter.present(sheet, animated: true)
     }
 
-    private var isShowingLibrary: Bool {
-        (window?.rootViewController as? LunaMacLaunchViewController)?.isShowingContent ?? true
-    }
     private func resumeLibrary() {
-        guard isShowingLibrary else { return }
         if let id = MusicIntentRoute.pendingPodcastEpisodeID { openPodcastEpisode(id); return }
         if let route = pendingRoute {
             pendingRoute = nil
@@ -129,7 +120,6 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func openPodcastEpisode(_ id: String) {
-        guard isShowingLibrary else { MusicIntentRoute.pendingPodcastEpisodeID = id; return }
         activationWork?.cancel()
         library?.openPodcastEpisode(id)
         MusicIntentRoute.pendingPodcastEpisodeID = nil
@@ -142,7 +132,7 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func navigate(_ route: MusicLaunchRoute) {
         activationWork?.cancel()
-        if isShowingLibrary, window?.windowScene?.activationState == .foregroundActive {
+        if window?.windowScene?.activationState == .foregroundActive {
             pendingRoute = nil
             apply(route)
         } else {

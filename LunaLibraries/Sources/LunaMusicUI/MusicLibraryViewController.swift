@@ -125,7 +125,7 @@ public final class MusicLibraryViewController: MusicScreenViewController, UITabl
             var empty = UIContentUnavailableConfiguration.empty()
             empty.image = UIImage(systemName: "music.note")
             empty.text = "Allow Music Access"
-            empty.secondaryText = "Allow music library access, or connect your Mac in Settings."
+            empty.secondaryText = "Allow music library access to see your songs and playlists."
             empty.button.title = "Open Settings"
             empty.buttonProperties.primaryAction = UIAction { _ in if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
             configuration = empty
@@ -134,7 +134,7 @@ public final class MusicLibraryViewController: MusicScreenViewController, UITabl
         } else if !query.isEmpty && results.isEmpty {
             var empty = UIContentUnavailableConfiguration.search(); empty.secondaryText = downloadedOnly ? "Try another search or turn off the Downloaded filter." : "Try another song, artist, album, or playlist."; configuration = empty
         } else if library.songs.isEmpty && library.authorizationStatus == .authorized {
-            var empty = UIContentUnavailableConfiguration.empty(); empty.image = UIImage(systemName: "music.note.list"); empty.text = "Your Library Is Empty"; empty.secondaryText = library.errorMessage ?? "Add songs to your music library, or connect your Mac in Settings."; configuration = empty
+            var empty = UIContentUnavailableConfiguration.empty(); empty.image = UIImage(systemName: "music.note.list"); empty.text = "Your Library Is Empty"; empty.secondaryText = library.errorMessage ?? "Add songs to your music library or import an audio file."; configuration = empty
         }
         table.backgroundView = nil
         table.tableFooterView = nil

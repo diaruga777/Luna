@@ -154,6 +154,16 @@ Downloads are serialized and can be retried in Settings; offline refresh failure
 preserve the last catalog and playlists. iOS may suspend optional downloads when
 backgrounded without active audio; retry/foreground refresh resumes the policy.
 
+## Optional Mac connection
+
+Music opens the last-used library and focuses search on a fresh launch. To
+open the optional connection settings, tap empty space five times in either
+Music Settings or Podcast Settings, then select **Luna Mac**. Reopening Settings
+starts with the row collapsed. Pairing remains shared with the existing Luna
+Mac connection store. The Podcast library only offers the Mac audio import
+action after a verified pairing and a positive peer capability response.
+The share extension also checks for a verified pairing before resolving a link.
+
 ## Foreground behavior
 
 `MusicSceneDelegate` restores the last-used Music or Podcasts root at cold launch

@@ -8,6 +8,9 @@ final class ShareViewController: MusicAudioShareViewController {
             let store = try VaultFolderStore.production()
             let runtime = try LunaMacConnection.makeRuntime(client: .music, store: store)
             do {
+                guard try await runtime.pairingSnapshot().remoteDeviceID != nil else {
+                    throw MusicYouTubeShare.unsupported()
+                }
                 let result = try await MusicYouTubeShare.resolve(input) { try await runtime.musicRequest($0) }
                 await runtime.stop()
                 return result

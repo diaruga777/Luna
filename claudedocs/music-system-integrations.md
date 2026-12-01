@@ -104,7 +104,10 @@ the session's Now Playing info center.
 last-played podcast; it never redirects to generic Now Playing. Its
 `overrideOtherAudio` Boolean defaults to `true`. Explicitly setting it to `false`
 makes it return without changing playback when `AVAudioSession.isOtherAudioPlaying`
-reports other audio. The intent type retains its identity for existing shortcuts.
+reports other audio. With **Replace Other Audio** enabled, the intent claims a
+nonmixable audio session once the episode is ready, retries through transient
+activation errors and route changes, and waits for steady playback before
+returning. The intent type retains its identity for existing shortcuts.
 Natural exhaustion of the final queued item alone allows
 the chronological subscription continuation policy documented in `music.md`.
 `SwitchMediaQueueIntent`, the CarPlay switch button and the shared media coordinator

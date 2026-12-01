@@ -1924,6 +1924,60 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         }
         throw PodcastError("Local resume timed out: \(playback.errorMessage ?? "no error")")
     }
+    func testAudioTakeoverRetriesAfterInterruptionAndStopsOnExplicitPause() async throws {
+        var attempts = 0
+        let denied = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue)
+        playback.activateAudioSession = { [unowned self] replacing, _ in
+            XCTAssertTrue(replacing)
+            XCTAssertNotNil(playback.player.currentItem, "Claim audio only after preparing the episode")
+            XCTAssertEqual(playback.player.currentTime().seconds, 80, accuracy: 0.05)
+            attempts += 1
+            if attempts == 1 {
+                NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
+                    userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+            }
+            throw denied
+        }
+        let request = Task { try await playback.resumeLastPodcast(replaceOtherAudio: true) }
+        defer { request.cancel() }
+        try await waitFor { attempts >= 2 }
+        playback.pause()
+        do { try await request.value; XCTFail("Paused takeover must not report success") }
+        catch is CancellationError { }
+        XCTAssertEqual(attempts, 2)
+        XCTAssertFalse(playback.isPlaying)
+        XCTAssertFalse(playback.isBuffering)
+        XCTAssertEqual(library.state.progress[episode.id]?.position, 80)
+    }
+    func testAudioTakeoverSurvivesNewRouteAndCanReclaimAPausedEpisode() async throws {
+        var attempts = 0
+        let activate = playback.activateAudioSession
+        playback.activateAudioSession = { replacing, restart in
+            XCTAssertTrue(replacing)
+            attempts += 1
+            try activate(replacing, restart)
+        }
+        let request = Task { try await playback.resumeLastPodcast(replaceOtherAudio: true) }
+        defer { request.cancel() }
+        try await waitFor { playback.isPlaying }
+        let initialAttempts = attempts
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue])
+        try await request.value
+        XCTAssertGreaterThan(attempts, initialAttempts)
+        XCTAssertTrue(playback.isPlaying)
+        XCTAssertTrue(playback.session.isActive)
+
+        let item = playback.player.currentItem
+        playback.pause()
+        let position = playback.position
+        let attemptsBeforeReclaim = attempts
+        try await playback.resumeLastPodcast(pauseImmediately: true, replaceOtherAudio: true)
+        XCTAssertGreaterThan(attempts, attemptsBeforeReclaim)
+        XCTAssertTrue(playback.player.currentItem === item)
+        XCTAssertEqual(playback.player.currentTime().seconds, position, accuracy: 0.05)
+        XCTAssertFalse(playback.isPlaying)
+    }
     func testRestoredDownloadStartsColdOfflineWithoutLaunchPreparation() async throws {
         XCTAssertNil(playback.player.currentItem)
         await Task.yield()

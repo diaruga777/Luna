@@ -470,13 +470,20 @@ Music entitlements include them.
 
 `ResumeLastPodcastIntent` appears as **Resume Podcast Queue** and is an
 AudioPlaybackIntent with `openAppWhenRun = false`. Its Boolean `overrideOtherAudio`
-parameter defaults to `true`, allowing resuming even when other audio is playing.
+parameter appears as **Replace Other Audio** and defaults to `true`. The intent
+prepares the episode and its saved seek before activating a nonmixable playback
+session. If iOS initially denies interruption from the background, Luna attempts
+to activate a mixable session and switches it to nonmixable playback before
+starting the episode. Transient activation errors and route changes during
+startup trigger a bounded retry. A user Pause or newer transport action cancels
+the request.
 When explicitly set to `false`, it returns without installing the playback
 coordinator or resuming playback if
 `AVAudioSession.sharedInstance().isOtherAudioPlaying` is true.
-Its **Pause Immediately** Boolean defaults to `false`. When enabled and podcasts
-retain playback ownership, it pauses without starting or replacing the item. An
-already paused item stays paused at its exact position. Ownership is tracked from
+Its **Start Paused** Boolean defaults to `false`. When enabled and podcasts
+retain playback ownership, it can pause without starting or replacing the item.
+With **Replace Other Audio** enabled, a previously paused podcast reacquires
+playback before pausing at its saved position. Ownership is tracked from
 actual playback with an active podcast session and cleared by audio interruptions
 or switching to music; the shortcut also checks for other playing audio. This is
 conservative process-local evidence, since `MPNowPlayingSession.isActive` does not
@@ -487,12 +494,14 @@ window before pausing.
 That window is at least three seconds, or the audio route's output latency plus I/O
 buffer duration when longer; buffering resets the window. A single advancing tick
 and `MPNowPlayingSession.isActive` only establish player/app-local state, not that
-iOS has selected Luna as the system playback app. Normal Resume returns after
-playback starts. Startup is bounded and cancellation or a newer transport action
-cannot cause a late pause. After priming, it pauses and completes an exact seek to
-the item's pre-playback offset, persisting that restored position before returning.
+iOS has selected Luna as the system playback app. With **Replace Other Audio**
+enabled, normal Resume also waits for playback to remain stable for at least
+half a second and for competing nonmixable audio to clear. Startup is bounded.
+Cancellation or a newer transport action cannot cause a late pause. After
+priming, Luna pauses, seeks to the item's pre-playback offset, and persists that
+restored position before returning.
 The rewind holds a background execution task through seek completion so pausing
-background audio cannot suspend it halfway through. A repeated Pause Immediately
+background audio cannot suspend it halfway through. A repeated Start Paused
 invocation during priming, a native player pause that cuts its handoff short, or
 cancellation of the priming intent also restores that item's starting offset.
 A newer explicit transport action always wins; normal already-playing podcasts
@@ -501,10 +510,10 @@ Natural completion during the handoff follows the next queued episode and pauses
 after that item's playback window, restoring that next item's starting offset and
 retaining a resumable item.
 
-AirPods connection automations can use this one action with Pause Immediately
+AirPods connection automations can use this one action with Start Paused
 enabled. **Pause If Playing** (`PauseMusicIntent`, restored) and **Seek**
-(`SeekMusicIntent`) provide the separate-invocation alternative: Resume with Pause
-Immediately off, Shortcuts Wait 1 second, Pause If Playing, then Seek Backward
+(`SeekMusicIntent`) provide the separate-invocation alternative: Resume with Start
+Paused off, Shortcuts Wait 1 second, Pause If Playing, then Seek Backward
 1 second. Seek has direction and seconds parameters (defaults: Backward, 1),
 preserves the paused state and waits for completion. Invalid durations fail and
 out-of-range positions clamp to the media bounds. These actions never open the app.

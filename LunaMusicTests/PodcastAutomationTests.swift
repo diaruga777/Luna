@@ -10,6 +10,42 @@ import LunaPodcastCore
 import LunaMusicFiles
 @testable import LunaMusicSharing
 
+final class PodcastAudioTakeoverTests: XCTestCase {
+    func testBackgroundDenialPromotesMixableSessionBeforeStartingPlayback() throws {
+        let denied = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue)
+        var options: [AVAudioSession.CategoryOptions] = []
+        var activations: [Bool] = []
+        try activatePodcastAudio(replaceOtherAudio: true, configure: { options.append($0) }, setActive: {
+            activations.append($0)
+            if activations.count == 1 { throw denied }
+            XCTAssertEqual(options.last, activations.count == 2 ? .mixWithOthers : [])
+        })
+        XCTAssertEqual(options, [[], .mixWithOthers, []])
+        XCTAssertEqual(activations, [true, true, true])
+    }
+
+    func testFailedPromotionRestoresNonmixableConfigurationAndReportsError() {
+        let denied = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue)
+        var options: [AVAudioSession.CategoryOptions] = []
+        var activations: [Bool] = []
+        XCTAssertThrowsError(try activatePodcastAudio(replaceOtherAudio: true, configure: { options.append($0) }, setActive: {
+            activations.append($0)
+            if activations.count == 1 || activations.count == 3 { throw denied }
+        })) { XCTAssertEqual($0 as NSError, denied) }
+        XCTAssertEqual(options, [[], .mixWithOthers, [], []])
+        XCTAssertEqual(activations, [true, true, true, false])
+    }
+
+    func testDefaultPlaybackSurfacesDenialWithoutChangingMixingPolicy() {
+        let denied = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue)
+        var options: [AVAudioSession.CategoryOptions] = []
+        XCTAssertThrowsError(try activatePodcastAudio(replaceOtherAudio: false, configure: { options.append($0) }, setActive: { _ in
+            throw denied
+        })) { XCTAssertEqual($0 as NSError, denied) }
+        XCTAssertEqual(options, [[]])
+    }
+}
+
 @MainActor final class PodcastAutomationTests: XCTestCase {
     private var directory: URL!
     override func setUpWithError() throws {

@@ -271,7 +271,7 @@ struct ResumeLastPodcastIntent: AudioPlaybackIntent {
             return .result()
         }
         MediaPlaybackCoordinator.shared.install()
-        try await PodcastPlaybackController.shared.resumeLastPodcast(pauseImmediately: pauseImmediately)
+        try await PodcastPlaybackController.shared.resumeLastPodcast(pauseImmediately: pauseImmediately, replaceOtherAudio: overrideOtherAudio)
         return .result()
     }
 }

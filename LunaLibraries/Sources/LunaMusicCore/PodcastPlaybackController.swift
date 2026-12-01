@@ -72,6 +72,18 @@ import LunaPodcastCore
     private var playbackStartTime: Double?
     private var playbackResumePosition: Double = 0
     private var primingPlaybackRevision: UUID?
+    private var takeoverRevision: UUID?
+    private var needsAudioTakeover = false
+    private var isTakingOverAudio: Bool { takeoverRevision == playbackRevision }
+    var activateAudioSession: (_ replaceOtherAudio: Bool, _ restart: Bool) throws -> Void = { replaceOtherAudio, restart in
+        let audio = AVAudioSession.sharedInstance()
+        // An already-active session can leave setActive(true) with no handoff
+        // to perform. Release it before retrying a contested takeover.
+        if restart { try? audio.setActive(false) }
+        try activatePodcastAudio(replaceOtherAudio: replaceOtherAudio, configure: { options in
+            try audio.setCategory(.playback, mode: .spokenAudio, options: options)
+        }, setActive: { try audio.setActive($0) })
+    }
     // isActive identifies the app's session, not the system's playback app.
     // Retain ownership only after audible playback, until another source takes it.
     private var retainsPlaybackSession = false
@@ -136,6 +148,13 @@ import LunaPodcastCore
                 guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
                 if raw == AVAudioSession.InterruptionType.began.rawValue {
                     self.logState("interruption.began")
+                    if self.isTakingOverAudio {
+                        // A route handoff or delayed interruption can arrive
+                        // while the shortcut is waking or preparing the player.
+                        self.relinquishPlaybackSession()
+                        self.needsAudioTakeover = true
+                        return
+                    }
                     // The first begin already paused this request.
                     if !self.requestedPlayback, self.interruptedPlaybackRevision == self.playbackRevision { return }
                     let resume = self.requestedPlayback
@@ -159,8 +178,20 @@ import LunaPodcastCore
             }
         })
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
-            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
-                Task { @MainActor in self?.pause() }
+            MainActor.assumeIsolated {
+                guard let self, let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt else { return }
+                switch AVAudioSession.RouteChangeReason(rawValue: raw) {
+                case .oldDeviceUnavailable:
+                    if self.isTakingOverAudio, !self.isPlaying {
+                        self.needsAudioTakeover = true
+                        return
+                    }
+                    let revision = self.playbackRevision
+                    Task { @MainActor in if self.playbackRevision == revision { self.pause() } }
+                case .newDeviceAvailable, .routeConfigurationChange:
+                    if self.isTakingOverAudio { self.needsAudioTakeover = true }
+                default: break
+                }
             }
         })
         installRemoteCommands()
@@ -222,11 +253,11 @@ import LunaPodcastCore
         if let startupTimeToken { player.removeTimeObserver(startupTimeToken) }
         startupTimeToken = nil
     }
-    private func startPlayback() {
+    private func startPlayback(preservingResumePosition: Bool = false) {
         clearPlaybackStart()
         let time = player.currentTime().seconds
         playbackStartTime = time.isFinite ? time : position
-        playbackResumePosition = playbackStartTime ?? position
+        if !preservingResumePosition { playbackResumePosition = playbackStartTime ?? position }
         // Observe startup closely, then remove this observer once the clock
         // advances. Normal playback keeps its existing half-second cadence.
         startupTimeToken = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] _ in
@@ -300,11 +331,7 @@ import LunaPodcastCore
             }
         }
         if local == nil || changesSelection { Task { await self.downloads.reconcile() } }
-        let audio = AVAudioSession.sharedInstance()
-        // Playback already supports AirPlay. Explicit .allowAirPlay is only
-        // valid for .playAndRecord and throws paramErr (-50) here.
-        try audio.setCategory(.playback, mode: .spokenAudio)
-        try audio.setActive(true)
+        if !isTakingOverAudio { try activateAudioSession(false, false) }
         if chimeWhileLoading, local == nil, !episode.mediaURL.isFileURL { startQueueDownloadChime() }
         // A YouTube episode stores its canonical page URL, never a permanent
         // enclosure. Wait for the owned audio instead of giving that page to AVPlayer.
@@ -369,7 +396,7 @@ import LunaPodcastCore
         } while true
         guard token == generation else { throw CancellationError() }
         needsPreparation = false
-        if requestedPlayback { startPlayback(); activateSession() }
+        if requestedPlayback, !isTakingOverAudio { startPlayback(); activateSession() }
         loadExtras(currentEpisode ?? episode, token: token)
         publish()
     }
@@ -399,20 +426,22 @@ import LunaPodcastCore
         guard !isAtMediaEnd, player.currentItem != nil, player.currentItem?.status != .failed,
               !isSelecting, !needsPreparation, !switchToLocal else { return false }
         willPlay?()
-        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        try AVAudioSession.sharedInstance().setActive(true)
+        if !isTakingOverAudio { try activateAudioSession(false, false) }
         requestedPlayback = true; errorMessage = nil; setBuffering(true)
-        startPlayback(); activateSession()
+        if !isTakingOverAudio { startPlayback(); activateSession() }
         if extrasTask == nil { loadExtras(episode, token: generation) }
         publish()
         return true
     }
     /// Resume without editing Up Next, returning only once audio starts.
     /// Optionally leave that session paused so headphones can resume it later.
-    public func resumeLastPodcast(pauseImmediately: Bool = false) async throws {
+    public func resumeLastPodcast(pauseImmediately: Bool = false, replaceOtherAudio: Bool = false) async throws {
         logState(pauseImmediately ? "intent.prime" : "intent.resume")
         try Task.checkCancellation()
-        if pauseImmediately, retainsPlaybackSession, session.isActive, !isAtMediaEnd,
+        // A previously paused player can still have the active app-local
+        // session after another app has taken system playback ownership.
+        if pauseImmediately, !replaceOtherAudio || isPlaying,
+           retainsPlaybackSession, session.isActive, !isAtMediaEnd,
            currentEpisode.map({ library.state.progress[$0.id]?.listened != true }) == true,
            player.currentItem != nil, player.currentItem?.status != .failed,
            !isSelecting, !needsPreparation,
@@ -426,7 +455,14 @@ import LunaPodcastCore
         }
         let revision = UUID(); playbackRevision = revision
         if pauseImmediately { primingPlaybackRevision = revision }
-        defer { if primingPlaybackRevision == revision { primingPlaybackRevision = nil } }
+        if replaceOtherAudio {
+            takeoverRevision = revision
+            needsAudioTakeover = true
+        }
+        defer {
+            if primingPlaybackRevision == revision { primingPlaybackRevision = nil }
+            if takeoverRevision == revision { takeoverRevision = nil }
+        }
         let store = try library.requireStore()
         try Task.checkCancellation()
         guard playbackRevision == revision else { throw CancellationError() }
@@ -451,6 +487,10 @@ import LunaPodcastCore
         var itemGeneration = generation
         let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         var playingSince: ContinuousClock.Instant?
+        var nextTakeoverAttempt = ContinuousClock.now
+        var activationRetryDeadline: ContinuousClock.Instant?
+        var startedTakeover = false
+        let audio = AVAudioSession.sharedInstance()
         do {
             while true {
                 try Task.checkCancellation()
@@ -462,30 +502,51 @@ import LunaPodcastCore
                 if generation != itemGeneration {
                     itemGeneration = generation
                     playingSince = nil
+                    startedTakeover = false
+                    if isTakingOverAudio { needsAudioTakeover = true }
                 }
                 guard requestedPlayback else {
                     // Native/system controls can pause AVPlayer without a new
                     // Luna transport revision. Finish the prime's rewind before
                     // returning, even when its handoff window was cut short.
-                    if pauseImmediately {
+                    if pauseImmediately, !isTakingOverAudio || startedTakeover {
                         try await pauseAfterPriming()
                         logState("intent.complete")
                         return
                     }
                     throw CancellationError()
                 }
+                let now = ContinuousClock.now
+                let competingAudio = isTakingOverAudio && audio.secondaryAudioShouldBeSilencedHint
+                if isTakingOverAudio, now >= nextTakeoverAttempt,
+                   needsAudioTakeover || player.timeControlStatus == .paused || (isPlaying && competingAudio) {
+                    nextTakeoverAttempt = now.advanced(by: .milliseconds(250))
+                    playingSince = nil
+                    needsAudioTakeover = false
+                    do {
+                        try activateAudioSession(true, startedTakeover && isPlaying && competingAudio)
+                        activationRetryDeadline = nil
+                        startPlayback(preservingResumePosition: startedTakeover)
+                        startedTakeover = true
+                    } catch {
+                        needsAudioTakeover = true
+                        let retryUntil = activationRetryDeadline ?? now.advanced(by: .seconds(5))
+                        guard now < retryUntil, isRetryablePodcastAudioError(error) else { throw error }
+                        activationRetryDeadline = retryUntil
+                    }
+                }
                 // isActive only selects a session *within this app*. A first
                 // clock tick can precede audio output and system registration.
                 // Priming needs a continuous playback window, including the
                 // route's output latency, before pausing.
-                if isPlaying, session.isActive {
-                    let now = ContinuousClock.now
+                if isPlaying, playbackStartTime == nil, session.isActive,
+                   !isTakingOverAudio || (!needsAudioTakeover && !competingAudio) {
                     let since = playingSince ?? now
                     playingSince = since
-                    let audio = AVAudioSession.sharedInstance()
                     let latency = audio.outputLatency + audio.ioBufferDuration
-                    let handoff = Duration.seconds(latency.isFinite ? max(3, latency) : 3)
-                    if !pauseImmediately || now - since >= handoff {
+                    let minimum = pauseImmediately ? 3.0 : 0.5
+                    let handoff = Duration.seconds(latency.isFinite ? max(minimum, latency) : minimum)
+                    if (!pauseImmediately && !isTakingOverAudio) || now - since >= handoff {
                         retainsPlaybackSession = true
                         if pauseImmediately {
                             try await pauseAfterPriming()
@@ -497,7 +558,7 @@ import LunaPodcastCore
                 guard ContinuousClock.now < deadline else {
                     throw PodcastError("Unable to prepare podcast playback. Try resuming again.")
                 }
-                activateSession()
+                if !isTakingOverAudio || !needsAudioTakeover { activateSession() }
                 try await Task.sleep(for: .milliseconds(50))
             }
         } catch {
@@ -505,7 +566,7 @@ import LunaPodcastCore
             // shortcut pause a replacement episode or a newer Play request.
             if playbackRevision == revision {
                 if error is CancellationError {
-                    if pauseImmediately {
+                    if pauseImmediately, !isTakingOverAudio || startedTakeover {
                         try await pauseAfterPriming()
                     } else { pause() }
                 } else { fail(error) }
@@ -975,5 +1036,38 @@ import LunaPodcastCore
                 guard generation == token, !Task.isCancelled else { return }; chapters = result
             }
         } catch { if generation == token, !Task.isCancelled { chaptersError = error.localizedDescription } }
+    }
+}
+
+func activatePodcastAudio(replaceOtherAudio: Bool, configure: (AVAudioSession.CategoryOptions) throws -> Void,
+                          setActive: (Bool) throws -> Void) throws {
+    try configure([])
+    do {
+        try setActive(true)
+    } catch let error as NSError where replaceOtherAudio && error.domain == NSOSStatusErrorDomain &&
+        error.code == AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue {
+        // An accessory automation can wake us in the background while iOS
+        // still associates the route with its last player. Bring up our session
+        // with mixing allowed, then switch the active session to nonmixable
+        // playback before letting AVPlayer start.
+        try configure(.mixWithOthers)
+        do {
+            try setActive(true)
+            try configure([])
+            try setActive(true)
+        } catch {
+            try? setActive(false)
+            try? configure([])
+            throw error
+        }
+    }
+}
+
+private func isRetryablePodcastAudioError(_ error: Error) -> Bool {
+    let error = error as NSError
+    guard error.domain == NSOSStatusErrorDomain else { return false }
+    switch AVAudioSession.ErrorCode(rawValue: error.code) {
+    case .cannotInterruptOthers, .insufficientPriority, .siriIsRecording, .resourceNotAvailable: return true
+    default: return false
     }
 }

@@ -12,7 +12,7 @@ Luna is a family of native apps (UIKit, deployment target iOS 26).
   single link app, combining articles/documents, scrolling and RSVP readers,
   Send to Kindle, social/video/audio saves, friend sharing, and product price
   tracking. This is the former Luna Core app, now called Luna Reader in code,
-  on the phone, and in chats. Its App Store listing remains **Luna: Save Anything**.
+  on the phone, and in chats. Its App Store listing is **Luna Reader**.
   The former standalone Reader, Shopping/Price Tracker, and Downloader apps
   and their extensions are retired. The shared App Group and `saves.sqlite` stay
   unchanged. Legacy surface identifiers and file types remain for compatibility.

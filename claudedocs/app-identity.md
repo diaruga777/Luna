@@ -7,7 +7,7 @@ standalone Reader, Shopping/Price Tracker, and Downloader apps are retired.
 - Phone name: **Luna Reader**.
 - Xcode target and scheme: `LunaReader`; built product: `LunaReader.app`.
 - Bundle ID: `com.hsanabria.luna` (unchanged).
-- App Store listing: **Luna: Save Anything**, app ID `6800900997` (unchanged).
+- App Store listing: **Luna Reader**, app ID `6800900997` (unchanged).
 - Swift app module: `Luna`, so existing app-hosted tests keep their imports.
 
 The `Luna/` source folder, `LunaKit`, `LunaShare`, `LunaAction`, `LunaSafari`,

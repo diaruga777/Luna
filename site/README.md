@@ -1,6 +1,6 @@
 # site — the Luna web pages (Cloudflare Pages)
 
-A free, static site. Today it carries one thing: `/setup/<app>`, the
+A free, static site. It carries the app policies and support pages in `site/pages` and `/setup/<app>`, the
 Safari-extension setup instructions. Each app's own in-app "Set up in Safari"
 button opens `https://luna-site-bm6.pages.dev/setup/<slug>` directly rather
 than showing the mock-`luna.app` onboarding lesson in-app — the in-app version
@@ -14,6 +14,8 @@ their phone in Safari at the exact moment they're enabling the extension.
 /setup/reader           Luna Reader
 /setup/video            Luna Video
 /setup/price-tracker    Luna Price Tracker
+/privacy/{reader,music}/ privacy policies
+/support/{reader,music}/ support pages
 /p1                     the plugin API reference an LLM reads (docs/plugins/llm-api.md, served as text/markdown)
 ```
 

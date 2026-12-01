@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the static luna.app site (Cloudflare Pages) from the app's own sources.
 
-The only page it renders today is `/setup/<app>`, a static reproduction of the
+It renders `/setup/<app>`, a static reproduction of the
 mock `luna.app` page the in-app Safari lesson shows — the same headline, byline,
 prose and four enable steps, drawn with the same chrome pictures and the app's
 own icon.
@@ -673,7 +673,9 @@ def build(out: Path) -> None:
     )
     (out / "_redirects").write_text(redirects, encoding="utf-8")
 
-    print(f"built {len(APPS)} setup pages + /{PLUGIN_API_PATH} → {out.relative_to(REPO)}")
+    shutil.copytree(REPO / "site/pages", out, dirs_exist_ok=True)
+
+    print(f"built Luna setup, plugin, support and privacy pages → {out.relative_to(REPO)}")
 
 
 def main() -> None:

@@ -15,7 +15,7 @@ final class WebPluginMigrationTests: XCTestCase {
     override func setUp() { super.setUp(); runner=PluginJSFixtureRunner() }
     override func tearDown() { runner.cleanUp(); runner=nil; super.tearDown() }
     private func load(_ name:String) throws {
-        try runner.load(String(contentsOf:root.appendingPathComponent("LunaLibraries/Sources/LunaBundledPlugins/Plugins/\(name).js"),encoding:.utf8))
+        try runner.load(String(contentsOf:root.appendingPathComponent("docs/plugins/ingest/\(name).js"),encoding:.utf8))
     }
 
     private static let giftArticleURL = "https://www.nytimes.com/2026/11/29/technology/story.html"
@@ -44,7 +44,7 @@ final class WebPluginMigrationTests: XCTestCase {
         XCTAssertFalse(articleText.contains("An invisible paragraph."))
 
         js.evaluate("const luna = {register() {}};\n"
-            + SafariJSSource.read("LunaLibraries/Sources/LunaBundledPlugins/Plugins/nytimes.js"))
+            + SafariJSSource.read("docs/plugins/ingest/nytimes.js"))
         let detect = try XCTUnwrap(js.string("giftDetect"))
         XCTAssertEqual(js.string(detect), "done")
 

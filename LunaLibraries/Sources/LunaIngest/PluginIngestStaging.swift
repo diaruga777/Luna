@@ -35,10 +35,17 @@ public enum PluginIngestVerdict {
 /// stays nil in the three sibling apps, so they carry no plugin behaviour at
 /// all. Governing plan: claudedocs/plans/plugin-platform.md §7.4.
 public protocol PluginIngestStaging {
+    /// Whether Reader can save a standard article when every plugin declines.
+    var allowsStandardArticleCapture: Bool { get }
+
     /// Runs the walk for the already-unwrapped `input`. `fetcher` is the
     /// pipeline's own fetcher, so a stage that needs the page reuses it rather
     /// than opening a second one.
     func run(_ input: IngestInput, fetcher: HTMLFetching) async -> PluginIngestVerdict
+}
+
+public extension PluginIngestStaging {
+    var allowsStandardArticleCapture: Bool { false }
 }
 
 public extension IngestPipeline {

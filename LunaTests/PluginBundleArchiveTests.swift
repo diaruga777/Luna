@@ -1,3 +1,4 @@
+import LunaBundledPlugins
 import LunaModels
 import LunaPluginKit
 import XCTest
@@ -64,8 +65,7 @@ final class PluginBundleArchiveTests: XCTestCase {
         let mediaDirectory = root.appendingPathComponent("docs/plugins/media")
         let originals = try FileManager.default.contentsOfDirectory(at: mediaDirectory, includingPropertiesForKeys: nil).filter { $0.pathExtension == "js" }.map { try String(contentsOf: $0, encoding: .utf8) }
         XCTAssertEqual(Set(sources), Set(originals))
-        let shipped = root.appendingPathComponent("LunaLibraries/Sources/LunaBundledPlugins/Plugins")
-        let names = try FileManager.default.contentsOfDirectory(atPath: shipped.path).filter { $0.hasSuffix(".js") }
-        XCTAssertEqual(Set(names), Set(["web.js", "nytimes.js", "url-rewrites.js", "publisher-access.js", "kindle.js", "xteink.js"]))
+        let shipped = BundledPluginCatalog(bundle: LunaBundledPluginsBundle.bundle)
+        XCTAssertEqual(Set(shipped.sourceURLs().map(\.lastPathComponent)), ["kindle.js", "xteink.js"])
     }
 }

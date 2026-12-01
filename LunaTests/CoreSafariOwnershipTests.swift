@@ -37,7 +37,7 @@ final class CoreSafariOwnershipTests: XCTestCase {
     }
 
     func testRetailFixturesRunInSafariPluginBridge() {
-        let source = SafariJSSource.read("LunaLibraries/Sources/LunaBundledPlugins/Plugins/web.js")
+        let source = SafariJSSource.read("docs/plugins/ingest/web.js")
         for (fixture, url, currency) in [
             ("amazon-dp", "https://amazon.com.au/dp/X", "AUD"),
             ("target-nextdata", "https://target.com/p/test/-/A-123", "USD"),
@@ -62,7 +62,7 @@ final class CoreSafariOwnershipTests: XCTestCase {
     }
 
     func testSharedArticleParityFixturesInSafari() {
-        let source = SafariJSSource.read("LunaLibraries/Sources/LunaBundledPlugins/Plugins/web.js")
+        let source = SafariJSSource.read("docs/plugins/ingest/web.js")
         let fixtures = SafariJSSource.read("LunaTests/Fixtures/Plugins/web-parity.json")
         js.load(html: SafariJSTestHarness.blankPage, urlString: "https://example.test/story",
                 scripts: [SafariJSSource.read("LunaSafari/Resources/plugin_host.js")])

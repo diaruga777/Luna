@@ -141,7 +141,7 @@ public enum PluginPlatformComposition {
             Self.loadedChangeToken = changeToken
 
             IngestPipeline.pluginStage = PluginIngestStage(
-                invoker: runtime, processKind: processKind)
+                invoker: runtime, processKind: processKind, allowsStandardArticleCapture: true)
             let resolver = PluginMediaResolver(invoker: runtime, processKind: processKind)
             PluginMediaSeams.resolver = resolver
             PluginMediaSeams.reresolver = resolver

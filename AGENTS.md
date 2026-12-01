@@ -74,7 +74,7 @@ existing app and keychain; if it is still uncertain, ask the user instead of
 guessing or signing ad hoc. Verify the staged app's signature before launch
 with `codesign -dv --verbose=2`.
 
-**Plugins and premium.** Only the six non-media scripts under
+**Plugins and premium.** Only Kindle and Xteink under
 `LunaLibraries/Sources/LunaBundledPlugins/Plugins` ship in app resources. Media
 and transcript sources live under `docs/plugins/media`; regenerate the optional
 `docs/plugins/bundles/Luna-Media.lunabundle` with

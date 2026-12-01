@@ -5,7 +5,7 @@ import {parseHTML} from 'linkedom';
 import {createBridge} from './bridge.mjs';
 const root=new URL('../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,root),'utf8');
-function plugin(name,fetcher){const luna=createBridge({capabilities:['html','fetch','browser']});luna.fetch=fetcher;const ctx=vm.createContext({luna});vm.runInContext(read('LunaLibraries/Sources/LunaBundledPlugins/Plugins/'+name+'.js'),ctx);return {ctx,luna,hooks:luna.__registeredHooks};}
+function plugin(name,fetcher){const luna=createBridge({capabilities:['html','fetch','browser']});luna.fetch=fetcher;const ctx=vm.createContext({luna});vm.runInContext(read('docs/plugins/ingest/'+name+'.js'),ctx);return {ctx,luna,hooks:luna.__registeredHooks};}
 const fixture=n=>read('LunaTests/Fixtures/Products/'+n+'.html');
 const cases=[['amazon-dp','https://amazon.com/dp/B12345678'],['amazon-listprice','https://amazon.com/dp/B12345678'],['target-nextdata','https://target.com/p/test/-/A-123'],['walmart-nextdata','https://walmart.com/ip/test/123'],['google-shopping-mova','https://google.com/search?tbm=shop&q=mova'],['google-shopping-ibp-oshop','https://google.com/search?ibp=oshop&prds=productid:123']];
 for(const [name,url] of cases){const html=fixture(name),p=plugin('web',async()=>({ok:true,text:html,url}));const result=await p.hooks.ingest({url,reason:'save'});assert.equal(result?.kind,'product',name);assert(Number(result.price.amount)>0,name);if(name.startsWith('google'))assert(result.sellers.length>0);console.log(name,result.price);}

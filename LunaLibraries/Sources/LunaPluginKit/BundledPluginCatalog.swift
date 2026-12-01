@@ -104,15 +104,8 @@ public final class BundledPluginCatalog {
         return urls.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// Debug builds expose bundled plugins without changing the persisted
-    /// release preference. Tests can exercise both policies in the same build.
-    public static var includesUnrevealedPlugins: Bool {
-        #if DEBUG
-        true
-        #else
-        false
-        #endif
-    }
+    /// Shipped destinations are visible in Settings on a fresh installation.
+    public static var includesUnrevealedPlugins: Bool { true }
 
     /// Only management surfaces use this view; runtime loading stays complete.
     public func managementPlugins(

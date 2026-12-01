@@ -18,21 +18,9 @@ once for the "why"; read this for the "what, exactly."
 
 ## Bundled plugin visibility
 
-In non-Debug builds, Settings → Plugins and bundle export hide the bundled
-plugins until the user first opens Diagnostics or successfully imports a plugin
-that competes with a bundled plugin's URL coverage. Competition means overlapping
-manifest host patterns between ingest plugins (including `match.any`); importing
-a replacement with a bundled ID also qualifies. Previewing or rejecting an import
-does not reveal anything. Existing competing imports are checked when the catalog
-is created after an app update.
-
-The reveal marker lives under `Plugins/bundled-plugins-revealed` in the App Group.
-It reveals all bundled plugins permanently, including after a competing import is
-disabled or deleted and across app relaunches. Debug builds always show them,
-without setting the marker merely by displaying the list. Runtime loading and
-feature availability always include the bundled plugins. Destination setup such
-as Kindle's address remains available, but source and enable controls stay hidden
-until reveal; the catalog also rejects hidden-plugin enable changes.
+Kindle and Xteink appear in Settings → Plugins as soon as Reader is installed.
+They are enabled by default and retain the user's on/off and destination settings
+across launches. Imported plugins keep their own consent and settings.
 
 ## One-time media installation (TestFlight build 132)
 
@@ -44,8 +32,8 @@ screen. Existing imported sources, settings, permissions and disabled states won
 Per-plugin completion markers under `Plugins/media-bootstrap-132` prevented
 relaunches from restoring a plugin the user removed; failed members retried.
 
-The following source revision (build 133) removes the bootstrap and packaged
-bundle. New installs get only the six non-media plugins. App updates retain the
+The following source revision (build 133) removed the bootstrap and packaged
+bundle. A fresh installation of that build got the six then-bundled scripts. App updates retain the
 installed media sources, permissions, settings and completion markers in the
 App Group; the app and extensions load them through the normal imported-plugin
 path. No cleanup or migration deletes them. Build 133 is prepared in source,
@@ -57,8 +45,8 @@ these plugins. The portable bundle and all sources remain in the repository.
 
 ## Plugin bundles and optional media (2026-10-18)
 
-Only `web`, `nytimes`, `publisher-access`, `url-rewrites`, `kindle` and `xteink`
-ship as app resources. The seven media plugins and their seven transcript twins
+Only `kindle` and `xteink` ship as app resources. The former bundled ingest
+sources live under `docs/plugins/ingest`. The seven media plugins and their seven transcript twins
 are preserved under `docs/plugins/media`, outside all SwiftPM resource targets.
 Install `docs/plugins/bundles/Luna-Media.lunabundle` through Settings → Plugins →
 Import from Files, or open it in Luna. Rebuild it with
@@ -92,8 +80,9 @@ custom settings headers restore the navigation bar before opening it.
 ## Core URL ownership migration (2026-10-04)
 
 Luna Reader uses `URLBehaviorPolicy.pluginsOnly` in the app, Share, and Read in
-Luna. If the plugin walk declines a valid HTTP(S) URL, ingestion returns
-`.failed(.unclassified)`. The failed card supports retrying the same save from
+Luna. If the plugin walk declines a valid HTTP(S) article URL, Reader tries one standard
+HTML request or reuses the captured page. Pages with access restrictions, index
+pages, and non-article links do not use that fallback. The failed card supports retrying the same save from
 its long-press menu. Launch and foreground convert legacy ownerless bookmarks
 to failed saves and restore bookmarks with a plugin owner to their browser lock.
 The existing database stores both states.
@@ -290,7 +279,7 @@ prompt and may carry more operational context.
 | `LunaPluginExport` | LunaPluginRuntime, LunaSend, LunaEpub, LunaMailAccount | `PluginExportStage`, `PluginExportInputProducer`, `PluginDestination`, `PluginDestinationLegacyIDs`, `PluginExportRowProvider`, mail/notifications/exports bridges |
 | `LunaPluginTransport` | LunaPluginRuntime, LunaSend (lock only) | `luna.bluetooth`/`luna.wifi` bridges, `PluginBluetoothCenter`/`Store`, `PluginBluetoothSession`, `PluginPairedDeviceStore`, `CoreBluetoothPluginTransport` |
 | `LunaPluginUI` | LunaPluginRuntime, LunaPluginIngest, LunaPluginExport, LunaDesignSystem, LunaSavesUI, LunaArchiveReader | Settings → Plugins, import/consent, the settings-schema renderer, `luna.ui`/`luna.settings`/`luna.browser` bridges, `PluginBrowserViewController`, `PluginUnlockFlow` |
-| `LunaBundledPlugins` | none (resources only) | the six bundled non-media `*.js` plugins under a `Plugins/` resource folder — **not** named `Resources`: a directory literally called `Resources` at a bundle's root makes `codesign` read the bundle as a framework layout and refuse it (`LunaLibraries/Package.swift` comment, `LunaLibraries/Sources/LunaBundledPlugins/LunaBundledPlugins.swift`) |
+| `LunaBundledPlugins` | none (resources only) | the two bundled destination `*.js` plugins under a `Plugins/` resource folder — **not** named `Resources`: a directory literally called `Resources` at a bundle's root makes `codesign` read the bundle as a framework layout and refuse it (`LunaLibraries/Package.swift` comment, `LunaLibraries/Sources/LunaBundledPlugins/LunaBundledPlugins.swift`) |
 
 Model types and the adopter protocols live in `LunaModels/Plugin/` (bottom of
 the stack), so a kind module can install a witness without depending on any

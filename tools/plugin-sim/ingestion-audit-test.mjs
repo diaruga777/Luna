@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const luna=createBridge({capabilities:['html','fetch']});
 let response;
 luna.fetch=async()=>response;
-vm.runInNewContext(read('LunaLibraries/Sources/LunaBundledPlugins/Plugins/web.js'),{luna});
+vm.runInNewContext(read('docs/plugins/ingest/web.js'),{luna});
 let failures=[];
 for(const c of JSON.parse(read('LunaTests/Fixtures/Plugins/web-parity.json'))){
  try {

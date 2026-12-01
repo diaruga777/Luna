@@ -3,6 +3,7 @@
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 for path in [*(root / 'LunaLibraries/Sources/LunaBundledPlugins/Plugins').glob('*.js'),
+             *(root / 'docs/plugins/ingest').glob('*.js'),
              *(root / 'docs/plugins/media').glob('*.js'), root / 'LunaAction/GetURL.js']:
     source = path.read_text()
     for name in ['web', 'newyorker', 'retail-data', 'shop', 'access-data', 'access', 'nytimes-gift']:

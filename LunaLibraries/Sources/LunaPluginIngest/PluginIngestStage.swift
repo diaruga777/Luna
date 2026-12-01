@@ -31,9 +31,15 @@ public final class PluginIngestStage: PluginIngestStaging {
     private let invoker: any PluginHookInvoking
     private let processKind: PluginProcessKind
 
-    public init(invoker: any PluginHookInvoking, processKind: PluginProcessKind) {
+    public let allowsStandardArticleCapture: Bool
+
+    public init(
+        invoker: any PluginHookInvoking, processKind: PluginProcessKind,
+        allowsStandardArticleCapture: Bool = false
+    ) {
         self.invoker = invoker
         self.processKind = processKind
+        self.allowsStandardArticleCapture = allowsStandardArticleCapture
     }
 
     public func run(_ input: IngestInput, fetcher: HTMLFetching) async -> PluginIngestVerdict {

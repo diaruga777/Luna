@@ -279,7 +279,8 @@ public enum IngestPipeline {
         // (1b) Plugins run before the Swift classifier and may claim a host
         // Swift already knows. Only the native composition can classify a URL
         // after the plugin walk declines it.
-        if let pluginStage = pluginStage {
+        let pluginStage = pluginStage
+        if let pluginStage {
             switch await pluginStage.run(
                 IngestInput(
                     url: url, source: input.source, documentType: input.documentType,
@@ -321,6 +322,10 @@ public enum IngestPipeline {
         if URLBehaviorPolicy.pluginsOnly {
             let valid = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
                 && !(url.host ?? "").isEmpty
+            if valid, input.intent == nil, pluginStage?.allowsStandardArticleCapture == true {
+                return IngestResult(url: url, outcome: await captureStandardArticle(
+                    url: url, input: input, fetcher: fetcher))
+            }
             let outcome: Outcome = input.intent == .transcribe ? .failed(.noTranscriptSource)
                 : .failed(valid ? .unclassified : .notContent)
             return IngestResult(url: url, outcome: outcome)
@@ -366,6 +371,59 @@ public enum IngestPipeline {
                 productDetector: productDetector, articleProcessor: articleProcessor,
                 productProcessor: productProcessor))
         }
+    }
+
+    /// Standard article capture uses only the supplied page or one normal
+    /// fetch. The legacy classifier's product, media and recovery branches
+    /// remain separate.
+    private static func captureStandardArticle(
+        url: URL, input: IngestInput, fetcher: HTMLFetching
+    ) async -> Outcome {
+        guard !Classifier.platformSites.contains(where: { $0.matches(url) }) else {
+            return .failed(.unclassified)
+        }
+        switch Classifier.classify(url: url, documentType: input.documentType) {
+        case .article, .paywalledArticle, .undetermined:
+            break
+        case .document, .product, .social, .video:
+            return .failed(.unclassified)
+        }
+        guard !ListingPage.isNonContentPage(url: url, html: nil) else {
+            return .failed(.notContent)
+        }
+
+        let html: String
+        do {
+            if let captured = input.page.html {
+                html = captured
+            } else {
+                html = try await fetcher.fetchHTML(from: url)
+            }
+        } catch let ArticleFetcher.FetchError.badResponse(status) {
+            return .failed(status.map(SaveFailureReason.httpStatus) ?? .notReadable)
+        } catch ArticleFetcher.FetchError.subscribeRedirect {
+            return .failed(.subscribeRedirect)
+        } catch ArticleFetcher.FetchError.notHTML {
+            return .failed(.notHTML)
+        } catch ArticleFetcher.FetchError.tooLarge {
+            return .failed(.tooLarge)
+        } catch let error as URLError where error.code == .notConnectedToInternet {
+            return .failed(.offline)
+        } catch let error as URLError where error.code == .timedOut {
+            return .failed(.timedOut)
+        } catch {
+            return .failed(.network(error.localizedDescription))
+        }
+
+        guard !declaresPaywall(html) else { return .failed(.notReadable) }
+        guard !ListingPage.isNonContentPage(url: url, html: html) else {
+            return .failed(.notContent)
+        }
+        guard let content = try? ArticleExtractor().extract(html: html, baseURL: url),
+              content.bodyTextLength >= ArticleContent.readableBodyThreshold else {
+            return .failed(.notReadable)
+        }
+        return .article(content, html: html)
     }
 
     /// The web-processing branch for an article, product, paywalled, or

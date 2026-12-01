@@ -78,11 +78,42 @@ final class CorePluginOwnershipTests: XCTestCase {
         }
     }
 
+    func testStandardArticleCaptureUsesOneOrdinaryFetchAndRespectsAccessRestrictions() async throws {
+        let runner = PluginJSFixtureRunner()
+        defer { runner.cleanUp() }
+        IngestPipeline.pluginStage = PluginIngestStage(
+            invoker: runner.runtime, processKind: .app, allowsStandardArticleCapture: true)
+        let article = try XCTUnwrap(URL(string: "https://journal.example.test/stories/a-walk"))
+        let locked = try XCTUnwrap(URL(string: "https://journal.example.test/stories/members"))
+        let video = try XCTUnwrap(URL(string: "https://youtube.com/watch?v=abc"))
+        let body = String(repeating: "<p>We took the path along the inlet before sunrise.</p>", count: 36)
+        let html = "<html><head><title>A Morning Walk</title></head><body><article>\(body)</article></body></html>"
+        let fetcher = MockArticleFetcher()
+        fetcher.htmlByURL = [article.absoluteString: html,
+                             locked.absoluteString: html.replacingOccurrences(
+                                of: "</head>", with: #"<script type="application/ld+json">{"isAccessibleForFree":false}</script></head>"#)]
+        let saved = await IngestPipeline.processResolved(
+            IngestInput(url: article, source: .manual), fetcher: fetcher)
+        guard case let .article(content, _) = saved.outcome else {
+            return XCTFail("Expected the ordinary article, got \(saved.outcome)")
+        }
+        XCTAssertEqual(content.title, "A Morning Walk")
+        XCTAssertNil(saved.pluginID)
+        let protected = await IngestPipeline.process(
+            IngestInput(url: locked, source: .manual), fetcher: fetcher)
+        let unsupported = await IngestPipeline.process(
+            IngestInput(url: video, source: .manual), fetcher: fetcher)
+        XCTAssertEqual(protected, .failed(.notReadable))
+        XCTAssertEqual(unsupported, .failed(.unclassified))
+        XCTAssertEqual(fetcher.calls.map(\.url), [article, locked])
+        XCTAssertEqual(fetcher.calls.map(\.kind), [.plain, .plain])
+    }
+
     func testAllShippedPluginsDisabledNeverReappearAsFallbacks() async throws {
         let runner = PluginJSFixtureRunner()
         defer { runner.cleanUp() }
         let catalog = BundledPluginCatalog(source: .directory(root.appendingPathComponent("LunaLibraries/Sources/LunaBundledPlugins/Plugins")), store: runner.store)
-        XCTAssertEqual(catalog.plugins().count, 6)
+        XCTAssertEqual(catalog.plugins().count, 2)
         XCTAssertFalse(catalog.sourceURLs().contains { $0.lastPathComponent.contains("transcript") })
         for plugin in catalog.plugins() { runner.store.setEnabled(false, pluginID: plugin.manifest.id, isBundled: true) }
         let runtime = PluginRuntime(store: runner.store, bundled: catalog,

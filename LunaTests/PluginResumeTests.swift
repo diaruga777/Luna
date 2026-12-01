@@ -214,7 +214,7 @@ final class PluginResumeTests: XCTestCase {
         }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         try fixture.load(String(contentsOf: root.appendingPathComponent(
-            "LunaLibraries/Sources/LunaBundledPlugins/Plugins/publisher-access.js"), encoding: .utf8))
+            "docs/plugins/ingest/publisher-access.js"), encoding: .utf8))
         let url = "https://www.thedailybeast.com/animated-pete-hegseth-snaps-at-press-during-wild-pentagon-briefing"
         fixture.fetcher.respond(to: url, body: try String(contentsOf: root.appendingPathComponent(
             "LunaTests/Fixtures/Plugins/dailybeast-astro.html"), encoding: .utf8))
@@ -289,7 +289,7 @@ final class PluginResumeTests: XCTestCase {
         XCTAssertEqual(saves.item(withID: oldLock.id)?.pluginID, oldLock.pluginID)
 
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let webPlugin = root.appendingPathComponent("LunaLibraries/Sources/LunaBundledPlugins/Plugins/web.js")
+        let webPlugin = root.appendingPathComponent("docs/plugins/ingest/web.js")
         try fixture.load(String(contentsOf: webPlugin, encoding: .utf8))
         let paragraph = "<p>The article body has enough readable prose for extraction.</p>"
         fixture.fetcher.respond(to: address, body: """

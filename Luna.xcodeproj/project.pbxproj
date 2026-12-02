@@ -47,7 +47,6 @@
 		30668C231C13671D4EAEC5A3 /* LunaLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 86C669D3D9F162D390D90E7D /* LunaLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		37DF3A722475ECA29774A6C2 /* LunaKit in Frameworks */ = {isa = PBXBuildFile; productRef = BDABD95163ABBB5F515E81B7 /* LunaKit */; };
 		38FC3B80432ED1C9694E585B /* LunaCompanionSharing in Frameworks */ = {isa = PBXBuildFile; productRef = A7E82503750447C21F569496 /* LunaCompanionSharing */; };
-		3BD4B7FF6D1D7A6697072D3B /* MusicCarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F39CBC1578D474BE0097ADC3 /* MusicCarPlaySceneDelegate.swift */; };
 		3D66E035BBD6D1B51B8B048D /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388343A72275F965587F465B /* AppDelegate.swift */; };
 		3D6E6C247708D0945741D398 /* VaultAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49E44F2F27EBE3B50060538 /* VaultAppIntents.swift */; };
 		B4B477A119A1404885397A80 /* VaultCommandIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4B477A219A1404885397A80 /* VaultCommandIntents.swift */; };
@@ -476,7 +475,6 @@
 		F10C825E0000000000000005 /* VaultPhotoSelection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultPhotoSelection.swift; sourceTree = "<group>"; };
 		F10C825E0000000000000007 /* VaultTransferController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultTransferController.swift; sourceTree = "<group>"; };
 		F374CB1BF309818C8310B8D2 /* ShareEntry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareEntry.swift; sourceTree = "<group>"; };
-		F39CBC1578D474BE0097ADC3 /* MusicCarPlaySceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicCarPlaySceneDelegate.swift; sourceTree = "<group>"; };
 		F70000000000000000000000 /* SharedIconAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = SharedIconAssets.xcassets; sourceTree = "<group>"; };
 		FA88C65970E66C5F9D4673A6 /* KeyboardAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaKeyboard/KeyboardAppIntents.swift; sourceTree = SOURCE_ROOT; };
 		FB9905F9A0D497FECE90F903 /* LunaKeyboardTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaKeyboardTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -981,7 +979,6 @@
 				C7C95D8FD22E1F923BCB06E3 /* MusicLaunchRoute.swift */,
 				A547025C57FFBE1A744CA00A /* MusicSceneDelegate.swift */,
 				6C4F85534CCAA1A696A83832 /* MusicSystemIntegration.swift */,
-				F39CBC1578D474BE0097ADC3 /* MusicCarPlaySceneDelegate.swift */,
 				4A7A6C9554683B8C243EA9E3 /* MusicVaultWiring.swift */,
 			);
 			path = LunaMusic;
@@ -2260,7 +2257,6 @@
 				B028B1CB47A4A8FE950FED3D /* MusicActivityAttributes.swift in Sources */,
 				258AE1AFA80892591C7B2849 /* MusicControlIntents.swift in Sources */,
 				C90D922BF90E20ADB0880098 /* MusicSystemIntegration.swift in Sources */,
-				3BD4B7FF6D1D7A6697072D3B /* MusicCarPlaySceneDelegate.swift in Sources */,
 				02F0FD5D52D891634476A588 /* MusicVaultWiring.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

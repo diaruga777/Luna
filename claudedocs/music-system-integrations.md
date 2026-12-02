@@ -5,11 +5,11 @@
 - Spoken requests such as “Play my Christmas playlist in Luna Music” resolve against the Apple and Vault library. Luna registers playlist titles with SiriKit and handles `INPlayMediaIntent` in the app. Playlist requests search playlists, including when Siri sends a playlist container or an Apple catalog ID. Siri can ask which item to play when names match. The music library screen requests Siri access in the foreground.
 - Builds made with the iOS 27 SDK also expose the system audio playback action and audio entities for playlists, songs, albums and artists. Luna indexes the typed playlists in Spotlight and supports a live library query for spoken names. Older SDK builds and older iOS versions use SiriKit and the existing App Shortcuts.
 - SiriKit and the **Play Library Music** shortcut start playback in the background with the same queue rules as the app. Songs continue in a containing playlist, albums play in order, and artists and playlists shuffle by default. SiriKit also passes an explicit shuffle preference to collection playback.
-- Apple-library music uses `MPMusicPlayerController.applicationQueuePlayer` for Now Playing metadata and remote commands. Vault music supplies track metadata and cover art on its `AVPlayerItem`. Its `MPNowPlayingSession` publishes that information with the live playback state to the Lock Screen, Control Center and CarPlay.
+- Apple-library music uses `MPMusicPlayerController.applicationQueuePlayer` for Now Playing metadata and remote commands. Vault music supplies track metadata and cover art on its `AVPlayerItem`. Its `MPNowPlayingSession` publishes that information with live playback state to the Lock Screen, Control Center and the standard CarPlay media controls.
 - Luna does not create a separate playback Live Activity. At launch it dismisses queue activities left by older builds, leaving the system media controls as the playback surface.
 - Home Screen small/medium and Lock Screen circular/rectangular widgets open library search or the queue. Home Screen widgets include playback controls. Control Center has Play/Pause and Next Song controls.
 - Shared `AudioPlaybackIntent` types execute in the containing app process, allowing widget controls to call the real playback controller. The app target defines `LUNA_MUSIC_APP`; both targets compile `LunaMusicShared`.
-- The CarPlay audio scene browses playlists, albums, artists, songs and downloaded songs with CarPlay list templates. Album and song rows show the library cover when available, including the songs in Playing Next. Song selection uses the same queue policy as the phone; CarPlay presents its shared system Now Playing template. Library authorization must be completed on iPhone first.
+- Luna does not provide a custom CarPlay browsing scene. When playback is active, iOS can show the app's standard Now Playing metadata and transport controls in CarPlay.
 
 ## Lifecycle and freshness
 
@@ -25,19 +25,18 @@ App Intent deep links use `MusicIntentRoute.pendingURL` for cold-start delivery 
 
 This is a public-API library client, so exact Apple Music parity is not a supportable guarantee. Native Now Playing is supplied by iOS; Luna supplies its own library and queue views. No catalog subscription offers, radio or advertising are added.
 
-- CarPlay's browsable audio-app UI requires Apple's approved `com.apple.developer.carplay-audio` managed entitlement. The scene and entitlement declaration are present in the project; Apple must grant the capability and a new distribution provisioning profile before a signed release can use it.
+- Luna uses the system media controls in CarPlay and does not request Apple's managed CarPlay Audio entitlement.
 - Live synchronized Apple Music lyrics, Apple Music Sing, Apple's private crossfade/AutoMix UI and collaborative-listening experiences are not implemented. `Song.hasLyrics` only reports availability; it does not supply synchronized lyric text. MediaPlayer has no app-specific crossfade control here.
 - AirPlay routing and system volume are exposed using platform controls in the app. This app does not implement independent watchOS, tvOS, visionOS, iMessage or SharePlay companions.
 - App Shortcut invocation, actual library playback, Lock Screen/Dynamic Island presentation and background transitions require a signed physical-device run with a populated music library. Simulator compilation does not verify those runtime capabilities. No WebDriverAgent workflow is used.
 
-Verified: shared/widget sources and app integration sources typecheck against the iOS 26.2 SDK; widget and app plists validate. The current simulator app/widget build passes, along with 17 unit tests and 3 UI tests. Populated-library playback and CarPlay display checks remain outstanding.
+Verified: shared/widget sources and app integration sources typecheck against the iOS 26.2 SDK; widget and app plists validate. The current simulator app/widget build passes, along with 17 unit tests and 3 UI tests. Populated-library playback and standard CarPlay media display still need real-device validation.
 
 ## Apple references
 
 - [AudioPlaybackIntent](https://developer.apple.com/documentation/appintents/audioplaybackintent)
 - [Interactive widgets](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities)
 - [Creating controls](https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system)
-- [CarPlay entitlement approval](https://developer.apple.com/documentation/carplay/requesting-carplay-entitlements)
 - [Song.hasLyrics](https://developer.apple.com/documentation/musickit/song/haslyrics)
 
 ## Podcast integration (2026-10-08)
@@ -111,14 +110,15 @@ returning. Once media is prepared, the handoff has a three-second cap, or five
 seconds with **Start Paused**. The intent type retains its identity for existing shortcuts.
 Natural exhaustion of the final queued item alone allows
 the chronological subscription continuation policy documented in `music.md`.
-`SwitchMediaQueueIntent`, the CarPlay switch button and the shared media coordinator
+`SwitchMediaQueueIntent` and the shared media coordinator
 preserve independent music/podcast positions. Widget transport/status follows the
-active surface. CarPlay includes podcast browsing without Music authorization.
+active surface. CarPlay uses the system's playback controls; queue browsing and
+switching stay in Luna Music or Shortcuts.
 The back→forward chord is implemented for app-owned remote sessions. Apple's
 application music player internally owns protected Apple Music remote events, so
 that hardware direction remains unsupported by public APIs; explicit switching is
-available. Real accessory/CarPlay validation and the managed CarPlay entitlement
-are still required before claiming hardware compatibility.
+available. Real accessory validation is still required before claiming hardware
+compatibility.
 
 App-owned sessions enable headphone next/previous transport and route it through
 the same uptime-based chord recognizer as interval skips. Activation retries after

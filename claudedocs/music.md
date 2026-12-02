@@ -99,7 +99,8 @@ Custom loaders disable Apple's network-rate predictor; the player maintains a
 when at least three seconds (or the remaining track) are buffered.
 An AVPlayer-associated Now Playing session owns Vault metadata/remote commands;
 Apple playback uses MediaPlayer's session. Audio interruptions and unplugged
-routes pause appropriately. Metadata feeds the existing widgets and CarPlay/Siri.
+routes pause appropriately. Metadata feeds the existing widgets, system playback
+controls (including CarPlay) and Siri.
 
 ## Mac folder and supported formats
 
@@ -188,7 +189,7 @@ share the playback path for songs, albums, artists and playlists. A playlist sta
 starts first and continues with a shuffled containing playlist selected by the same
 recency and playlist eligibility rules as in-app playback. See
 [music-system-integrations.md](music-system-integrations.md) for Siri, Shortcuts,
-widgets, Control Center and CarPlay. The app and
+widgets, Control Center and system playback controls. The app and
 widget use the family App Group for a small, separate music state snapshot.
 
 The UI uses native UIKit navigation search, sheets, controls and iOS 26 Liquid
@@ -210,11 +211,9 @@ long-press a row to remove it. The top grabber is also an accessible close butto
 Transitions honor Reduce Motion (queue switches immediately and the full-screen
 player uses the system's standard modal presentation). Apple Music's private UI,
 catalog lyrics, Sing, AutoMix and download-management interfaces are not
-available through this implementation. CarPlay has a separate template scene
-for browsing the device library with album and song thumbnails. The system Now
-Playing template uses the same playback metadata as the Lock Screen and Control Center.
-Distribution requires Apple to grant the `com.apple.developer.carplay-audio`
-managed entitlement to the app's signing profile.
+available through this implementation. iOS supplies its standard Now Playing
+controls on the Lock Screen, Control Center and CarPlay from the same MediaPlayer
+metadata and remote commands.
 MediaPlayer handles Apple-library playback metadata and controls. For Vault tracks,
 Luna sets album art on the AVPlayer item and lets the Now Playing session publish it
 alongside playback state. The player checks embedded tags when the library index
@@ -246,11 +245,11 @@ links on warm and cold launches. A screenshot confirmed the library categories,
 search field, keyboard and mini player. Real-device music playback and system
 surfaces still require the populated-library checks described above.
 
-The follow-up build passes with the CarPlay scene and Liquid Glass controls.
+The follow-up build included a custom CarPlay scene and Liquid Glass controls.
 The revised song-queue policy has a regression test for automatic playlists;
-all 17 Music unit tests and 3 UI tests passed on the iOS 26.2 simulator.
-CarPlay template interaction and real-library queue membership still need a
-CarPlay simulator or authorized device with a populated music library.
+all 17 Music unit tests and 3 UI tests passed on the iOS 26.2 simulator. The
+custom CarPlay scene has since been removed; standard system playback controls
+remain available when the app is playing.
 
 The UX polish passes all 17 Music unit tests and 4 UI tests on iPhone 17 Pro /
 iOS 26.2. The added UI test verifies queue-button and upward-drag navigation,
@@ -611,19 +610,18 @@ forward; the already-applied back remains in the source queue. A forward receive
 before completion, more than one second later, or without a destination performs
 an ordinary forward. Every newer transport command invalidates older completion
 callbacks, so cancelled, failed or superseded backs cannot arm a later switch.
-The same path serves in-app controls, widget commands, CarPlay and app-owned
-headphone/system remote commands, including mixed hardware/software sequences.
+The same path serves in-app controls, widget commands and app-owned system remote
+commands, including mixed hardware/software sequences from vehicle controls.
 Podcast seeks report AVPlayer completion; Vault seeks and previous-track loading
 report completion when ready, and Apple Music state updates confirm native backs.
 A failed switch attempts to restore the prior source at its updated back position.
-`SwitchMediaQueueIntent` and a CarPlay Now Playing button also switch explicitly.
+`SwitchMediaQueueIntent` also switches explicitly.
 The music player shows a labeled Podcasts
 switch; the podcast player offers Switch to Music in its episode menu in both
 artwork and queue modes. A successful switch replaces the displayed player,
 preserving whether the queue was open; an empty destination is disabled.
-A queued podcast can be started even before there is listening history. CarPlay can browse podcasts with music access
-denied, and exposes followed shows, recent/downloaded episodes, stations and
-Now Playing/queue controls.
+A queued podcast can be started even before there is listening history. System
+Now Playing controls remain available in CarPlay while playback is active.
 
 ### Verification and platform boundaries
 
@@ -633,9 +631,9 @@ public MediaPlayer APIs do not expose those commands for interception. Consequen
 the completion-based gesture works through Luna's controls and its app-owned
 podcast/Vault remote handlers. Apple's protected playback commands remain owned
 by Apple Music and cannot be intercepted by Luna.
-Use the explicit CarPlay switch button or Switch Music and Podcasts shortcut there.
-Hardware accessory delivery and entitlement-enabled CarPlay require real-device
-validation; simulator policy tests cannot establish that evidence.
+Use the Switch Music and Podcasts shortcut or in-app control to change queues.
+Hardware accessory delivery requires real-device validation; simulator policy
+tests cannot establish that evidence.
 
 App-owned podcast and Vault sessions explicitly enable next/previous commands for
 headphone double/triple presses. Podcasts also accept interval skip commands from
@@ -1026,7 +1024,7 @@ respect Reduce Motion. Title length does not increase row height, including at
 accessibility text sizes. VoiceOver retains the full title, and tapping it opens
 episode details. Descriptions remain two-line previews.
 
-The Saved library and CarPlay collections, show filter, Save/Unsave Episode
+The Saved library collections, show filter, Save/Unsave Episode
 commands, Download Saved Episodes preference and bookmark-based download rules
 are removed. Old bookmark keys are ignored when loading and syncing libraries
 and disappear on the next write; listening progress, follows, queues and download

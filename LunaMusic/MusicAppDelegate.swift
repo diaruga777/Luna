@@ -2,7 +2,6 @@ import LunaPremium
 import LunaCompanionSharing
 import UIKit
 import Intents
-import CarPlay
 import BackgroundTasks
 import UserNotifications
 import LunaMusicCore
@@ -46,12 +45,6 @@ final class MusicAppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        if session.role == .carTemplateApplication {
-            let configuration = UISceneConfiguration(name: "MusicCarPlay", sessionRole: session.role)
-            configuration.sceneClass = CPTemplateApplicationScene.self
-            configuration.delegateClass = MusicCarPlaySceneDelegate.self
-            return configuration
-        }
         let configuration = UISceneConfiguration(name: "Music", sessionRole: session.role)
         configuration.delegateClass = MusicSceneDelegate.self
         return configuration

@@ -1,5 +1,9 @@
 # Luna Music: Podcasts implementation plan
 
+Current release note: Luna Music no longer provides a custom CarPlay browsing
+scene or requests the managed CarPlay Audio entitlement. Standard iOS Now Playing
+metadata and playback controls continue to appear in CarPlay.
+
 Requested: a complete Apple Podcasts-style client alongside Music, not a reduced
 v1, plus a back → forward gesture within two seconds that switches preserved
 queues and a strictly deterministic Resume Last Podcast audio intent.
@@ -28,8 +32,8 @@ queues and a strictly deterministic Resume Last Podcast audio intent.
    shows (stable ID ties). A never-played show starts at its oldest unplayed
    episode. No history/eligible candidate is a no-op. Manual marking, a playback
    failure, queue removal or a seek to the end never grants fallback permission.
-   CarPlay browsing, Now Playing, hardware transport and widget status use the
-   same coordinator.
+   System media controls, hardware transport and widget status use the same
+   coordinator; CarPlay uses the standard system media surface.
 6. Fixture/unit/integration/UI verification, documentation of actual evidence and
    API boundaries, logical commits, merge to main and delete branch/worktree.
 
@@ -46,7 +50,7 @@ queues and a strictly deterministic Resume Last Podcast audio intent.
   sleep timer/end of episode, AirPlay/volume, background/interruption/headphones.
 - Feed/embedded chapters, publisher timed transcripts with search/seek, video.
 - Stations, notifications, export/import follows; cross-device library/progress.
-- Siri/Shortcuts deterministic resume, CarPlay browse/Now Playing/queue switching.
+- Siri/Shortcuts deterministic resume, system Now Playing and queue switching.
 - Dynamic Type/VoiceOver, loading/error/offline/empty states.
 
 ## Public platform boundaries (not scope reductions)
@@ -62,7 +66,6 @@ commands inside MediaPlayer, per Apple's documentation. App-owned AVPlayer
 sessions can interpret hardware events; protected Apple Music remote interception
 must not be claimed without evidence. Do not approximate the gesture by guessing
 from track changes (normal queue navigation and natural endings are ambiguous).
-CarPlay also needs Apple's already documented managed signing entitlement.
 iOS schedules background polling opportunistically, not on a guaranteed interval.
 
 ## Reference behavior
@@ -91,7 +94,7 @@ The deliverable is the implemented public-feed client, **not a verified wholesal
 Apple Podcasts clone**. Remaining gaps are explicit: protected Apple Music remote
 interception is not public; Apple services listed above cannot be reproduced from
 RSS; active queues/device settings do not sync between devices; generated
-transcripts/chapters/Enhance Dialogue are not implemented. Physical CarPlay,
-headphone gesture delivery, HLS background recovery and live CloudKit account/schema
+transcripts/chapters/Enhance Dialogue are not implemented. Physical headphone
+gesture delivery, HLS background recovery and live CloudKit account/schema
 behavior are not proven by simulator tests. See `claudedocs/music.md` for the exact
 implementation and validation contract.

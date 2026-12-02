@@ -3,7 +3,7 @@ import Combine
 import LunaMusicCore
 
 /// Keeps the presented controls aligned with the active queue, including a
-/// switch made by a headset, CarPlay or a shortcut while the player is open.
+/// switch made by a headset, a vehicle media control or a shortcut while the player is open.
 @MainActor final class MediaPlayerQueueSwitch {
     let button = UIButton(type: .system)
     private weak var owner: UIViewController?

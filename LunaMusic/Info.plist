@@ -37,6 +37,8 @@
 	</array>
 	<key>NSSiriUsageDescription</key>
 	<string>Siri uses song, artist, album, and playlist names from your library to play the music you ask for.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Luna Music uses on-device speech recognition to match generated narration with article text for read-along playback.</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Luna Music uses your music library to search and play your songs, albums, artists, and playlists.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -45,17 +47,6 @@
 		<true/>
 		<key>UISceneConfigurations</key>
 		<dict>
-			<key>CPTemplateApplicationSceneSessionRoleApplication</key>
-			<array>
-				<dict>
-					<key>UISceneClassName</key>
-					<string>CPTemplateApplicationScene</string>
-					<key>UISceneConfigurationName</key>
-					<string>MusicCarPlay</string>
-					<key>UISceneDelegateClassName</key>
-					<string>$(PRODUCT_MODULE_NAME).MusicCarPlaySceneDelegate</string>
-				</dict>
-			</array>
 			<key>UIWindowSceneSessionRoleApplication</key>
 			<array>
 				<dict>

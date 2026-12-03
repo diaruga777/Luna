@@ -74,4 +74,39 @@ final class ReminderOrderTests: XCTestCase {
         throw XCTSkip("Run the integration test against an isolated simulator.")
         #endif
     }
+
+    func testNextRefreshIsWhenAnAlertEntersThe24HourWindow() throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let now = today.addingTimeInterval(10 * 3600)
+        let eventStore = EKEventStore()
+        let enteringSoon = EKReminder(eventStore: eventStore)
+        enteringSoon.addAlarm(EKAlarm(absoluteDate: now.addingTimeInterval(25 * 3600)))
+        let alreadySoon = EKReminder(eventStore: eventStore)
+        alreadySoon.addAlarm(EKAlarm(absoluteDate: now.addingTimeInterval(24 * 3600)))
+        let completed = EKReminder(eventStore: eventStore)
+        completed.addAlarm(EKAlarm(absoluteDate: now.addingTimeInterval(24 * 3600 + 1800)))
+        completed.isCompleted = true
+
+        let reminders = [enteringSoon, alreadySoon, completed]
+        let boundary = now.addingTimeInterval(3600)
+        XCTAssertEqual(ReminderOrder.automatic.nextSoonChange(for: reminders, after: now, calendar: calendar), boundary)
+        XCTAssertNil(ReminderOrder.automatic.nextSoonChange(for: reminders, after: boundary, calendar: calendar))
+        XCTAssertNil(ReminderOrder.title.nextSoonChange(for: reminders, after: now, calendar: calendar))
+    }
+
+    func testFloatingDueDateUsesLocalTimeZone() throws {
+        var foreign = Calendar(identifier: .gregorian)
+        foreign.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: TimeZone.current.secondsFromGMT() >= 0 ? -8 * 3600 : 8 * 3600))
+        var local = foreign
+        local.timeZone = .current
+        var components = DateComponents(year: 2027, month: 4, day: 5)
+        components.calendar = foreign
+
+        XCTAssertEqual(ReminderDue(components)?.date, local.date(from: components))
+        components.hour = 9
+        XCTAssertEqual(ReminderDue(components)?.date, local.date(from: components))
+        components.timeZone = foreign.timeZone
+        XCTAssertEqual(ReminderDue(components)?.date, foreign.date(from: components))
+    }
 }

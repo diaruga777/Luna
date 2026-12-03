@@ -43,6 +43,18 @@ enum ReminderOrder: String, CaseIterable {
         }.map(\.reminder)
     }
 
+    func nextSoonChange(for reminders: [EKReminder], after now: Date, calendar: Calendar) -> Date? {
+        guard self == .automatic, let endOfToday = calendar.dateInterval(of: .day, for: now)?.end else { return nil }
+        // The system's significant-time-change notification handles midnight and clock changes.
+        return reminders.lazy
+            .filter { !$0.isCompleted }
+            .compactMap(Self.firstScheduledDate)
+            .filter { $0 >= endOfToday }
+            .map { $0.addingTimeInterval(-Self.soonWindow) }
+            .filter { $0 > now && $0 < endOfToday }
+            .min()
+    }
+
     static func firstScheduledDate(for reminder: EKReminder) -> Date? {
         let due = ReminderDue(reminder.dueDateComponents)?.date
         let reference = due ?? ReminderDue(reminder.startDateComponents)?.date

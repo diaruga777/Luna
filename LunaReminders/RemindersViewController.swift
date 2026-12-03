@@ -49,6 +49,7 @@ final class RemindersViewController: UIViewController {
     private var visible: [EKReminder] = []
     private var scope = ReminderScope.all
     private var loadTask: Task<Void, Never>?
+    private var urgencyTimer: Timer?
     private var loadError: Error?
     private var showsCompletedInList = false
 
@@ -62,10 +63,13 @@ final class RemindersViewController: UIViewController {
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(storeChanged),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
+                                               name: UIApplication.significantTimeChangeNotification, object: nil)
         reload()
     }
 
     @objc private func storeChanged() { reload() }
+    @objc private func timeChanged(_ notification: Notification) { render() }
 
     private func configureNavigation() {
         search.searchResultsUpdater = self
@@ -169,6 +173,7 @@ final class RemindersViewController: UIViewController {
     private func render() {
         let calendar = Calendar.current
         let now = Date.now
+        let endOfToday = calendar.dateInterval(of: .day, for: now)?.end ?? now
         let query = search.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let order = store.reminderOrder
         let matching = all.filter { reminder in
@@ -178,7 +183,7 @@ final class RemindersViewController: UIViewController {
             switch scope {
             case .all: matchesScope = !reminder.isCompleted
             case .today:
-                matchesScope = !reminder.isCompleted && (due.map { $0.date < calendar.startOfDay(for: .now) || calendar.isDateInToday($0.date) } ?? false)
+                matchesScope = !reminder.isCompleted && (due.map { $0.date < endOfToday } ?? false)
             case .scheduled: matchesScope = !reminder.isCompleted && due != nil
             case .flagged: matchesScope = !reminder.isCompleted && details.isFlagged
             case .completed: matchesScope = reminder.isCompleted
@@ -193,6 +198,16 @@ final class RemindersViewController: UIViewController {
                 || details.tags.contains(where: { $0.localizedStandardContains(query) })
         }
         visible = order.sorted(matching, now: now, calendar: calendar)
+        urgencyTimer?.invalidate()
+        if let nextChange = order.nextSoonChange(for: matching, after: now, calendar: calendar) {
+            let timer = Timer(fire: nextChange, interval: 0, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.render() }
+            }
+            RunLoop.main.add(timer, forMode: .default)
+            urgencyTimer = timer
+        } else {
+            urgencyTimer = nil
+        }
         let calendarList = scope.listID.flatMap { try? store.list(id: $0) }
         heading.text = calendarList?.title ?? scope.title
         let count = visible.count

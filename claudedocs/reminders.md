@@ -20,7 +20,8 @@ default list.
 The default sort puts overdue reminders and reminders due or alerting today
 first, followed by those due or alerting within the next 24 hours. Within each
 group, and for everything else, the newest-created reminders come first.
-Location alerts do not have a scheduled time. Choose another order in Sort By.
+The list updates as reminders enter that 24-hour window. Location alerts do
+not have a scheduled time. Choose another order in Sort By.
 
 ## Shortcuts
 

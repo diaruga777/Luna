@@ -59,8 +59,11 @@ struct ReminderDue: Equatable {
     }
 
     init?(_ components: DateComponents?) {
-        guard let components,
-              let date = (components.calendar ?? Self.eventCalendar).date(from: components) else { return nil }
+        guard let components else { return nil }
+        var calendar = components.calendar ?? Self.eventCalendar
+        // A missing EventKit time zone means the date follows the device's local time.
+        calendar.timeZone = components.timeZone ?? .current
+        guard let date = calendar.date(from: components) else { return nil }
         self.init(date: date, includesTime: components.hour != nil)
     }
 

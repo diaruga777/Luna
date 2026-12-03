@@ -71,10 +71,37 @@ final class ReminderFlowTests: XCTestCase {
         app.buttons["Make Wallpaper"].tap()
         let preview = app.images["Reminder wallpaper preview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 6))
+        app.buttons["wallpaper-list"].tap()
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", listName)).firstMatch.tap()
+        let selectedList = app.buttons["wallpaper-list"]
+        XCTAssertTrue(selectedList.label.hasPrefix(listName))
+        let tabs = app.segmentedControls["wallpaper-tabs"]
+        XCTAssertGreaterThanOrEqual(preview.frame.minY, app.navigationBars["Reminder Wallpaper"].frame.maxY)
+        XCTAssertLessThanOrEqual(preview.frame.maxY, tabs.frame.minY)
+        tabs.buttons["Appearance"].tap()
+        let font = app.buttons["wallpaper-font"]
+        let nextFont = font.label == "Rounded" ? "Monospaced" : "Rounded"
+        font.tap()
+        app.buttons[nextFont].tap()
+        XCTAssertEqual(font.label, nextFont)
+        tabs.buttons["Background"].tap()
+        let background = app.buttons["wallpaper-background"]
+        let nextBackground = background.label == "Solid" ? "Gradient" : "Solid"
+        background.tap()
+        app.buttons[nextBackground].tap()
+        XCTAssertTrue(app.buttons[nextBackground == "Solid" ? "Background Color" : "Start Color"].exists)
+        tabs.buttons["Reminders"].tap()
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "Reminder wallpaper preview"
         attachment.lifetime = .keepAlways
         add(attachment)
+        app.navigationBars["Reminder Wallpaper"].buttons["Done"].tap()
+        options.tap()
+        app.buttons["Make Wallpaper"].tap()
+        XCTAssertTrue(selectedList.waitForExistence(timeout: 6))
+        XCTAssertTrue(selectedList.label.hasPrefix(listName))
+        app.buttons["wallpaper-list"].tap()
+        app.buttons["Default List"].tap()
         app.navigationBars["Reminder Wallpaper"].buttons["Done"].tap()
 
         let marker = app.buttons.matching(identifier: "complete-reminder").firstMatch

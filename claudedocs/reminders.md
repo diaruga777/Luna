@@ -31,14 +31,23 @@ not have a scheduled time. Choose another order in Sort By.
   weekday, weekend, and biweekly presets. **Location** accepts a Shortcuts
   location. It defaults to **Arriving** and a 200 m radius. Date and
   location can be used together.
-- **Generate Reminder Wallpaper** accepts an optional **List Name**. It returns
-  an opaque portrait PNG at the built-in display's native pixel dimensions.
-  It shows incomplete reminders in Luna’s selected sort order, with an
-  overflow count if the list does not fit. The wallpaper leaves room for the
-  default clock, widgets, and a compact notification area. In Shortcuts, pass
-  the image to Apple's wallpaper action. In Luna, use **Make Wallpaper** from
-  the list's options to preview or share it. Run the action again to refresh
-  the snapshot.
+- **Generate Reminder Wallpaper** uses the wallpaper settings saved in Luna.
+  It returns an opaque portrait PNG at the built-in display’s native resolution.
+  It shows incomplete reminders with a count of any that didn’t fit or were
+  beyond the row limit. Pass the PNG to Apple’s wallpaper action and run the
+  shortcut again whenever you want a fresh snapshot. Older shortcuts can use
+  their **List Name** until wallpaper settings are saved in Luna.
+
+## Wallpaper editor
+
+Open **Options → Make Wallpaper** to see a live preview with sample Lock Screen
+elements. The **Reminders** tab sets the list, sort order, maximum rows, and
+which details appear. Dates and alert times use fixed calendar dates and times.
+Use **Appearance** to change the font, text size, colors, heading, and row style.
+Choose a solid color, gradient, or photo in **Background**. Drag or pinch the
+photo preview to frame it, and dim the photo if you need more contrast. Changes
+save as you go. Share exports the same wallpaper without the preview’s sample
+clock, widgets, notification, and controls.
 
 ## Simulator checks
 

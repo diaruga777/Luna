@@ -1,6 +1,6 @@
 import EventKit
 
-enum ReminderOrder: String, CaseIterable {
+enum ReminderOrder: String, CaseIterable, Codable {
     case automatic, due, newest, title, priority
 
     private static let soonWindow: TimeInterval = 24 * 60 * 60
@@ -58,13 +58,18 @@ enum ReminderOrder: String, CaseIterable {
     static func firstScheduledDate(for reminder: EKReminder) -> Date? {
         let due = ReminderDue(reminder.dueDateComponents)?.date
         let reference = due ?? ReminderDue(reminder.startDateComponents)?.date
-        var first = due
-        for alarm in reminder.alarms ?? [] where alarm.structuredLocation == nil {
-            guard let date = alarm.absoluteDate ?? reference?.addingTimeInterval(alarm.relativeOffset),
-                  date.timeIntervalSinceReferenceDate.isFinite else { continue }
-            first = min(first ?? date, date)
+        return scheduledAlerts(for: reminder, relativeTo: reference).reduce(due) { earliest, date in
+            min(earliest ?? date, date)
         }
-        return first
+    }
+
+    static func scheduledAlerts(for reminder: EKReminder, relativeTo reference: Date?) -> [Date] {
+        (reminder.alarms ?? []).compactMap { alarm in
+            guard alarm.structuredLocation == nil,
+                  let date = alarm.absoluteDate ?? reference?.addingTimeInterval(alarm.relativeOffset),
+                  date.timeIntervalSinceReferenceDate.isFinite else { return nil }
+            return date
+        }
     }
 
     private func compare(_ a: EKReminder, _ b: EKReminder) -> Bool {

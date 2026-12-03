@@ -144,11 +144,11 @@ struct CreateLunaReminderIntent: AppIntent {
 struct GenerateReminderWallpaperIntent: AppIntent {
     static let title: LocalizedStringResource = "Generate Reminder Wallpaper"
     static let description = IntentDescription(
-        "Make a Lock Screen PNG showing open reminders from the default list or a list named in the shortcut."
+        "Make a Lock Screen PNG using the wallpaper settings in Luna Reminders."
     )
     static let openAppWhenRun = false
 
-    @Parameter(title: "List Name")
+    @Parameter(title: "List Name", description: "Used until you save wallpaper settings in Luna Reminders.")
     var listName: String?
 
     static var parameterSummary: some ParameterSummary {

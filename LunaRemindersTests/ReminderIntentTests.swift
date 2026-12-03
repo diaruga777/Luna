@@ -76,43 +76,91 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertEqual(place.radius, 200)
     }
 
-    func testWallpaperIntentReturnsNativeSizedPNGFromDefaultOrNamedList() async throws {
+    func testWallpaperIntentUsesSavedSettingsAndSupportsLegacyListNames() async throws {
         try requireSimulatorAccess()
         let previousDefault = store.hasCustomDefault ? store.defaultList?.calendarIdentifier : nil
         let previousOrder = store.reminderOrder
+        let previousSettings = ReminderWallpaperSettings.load()
         let inbox = try testList()
         let errands = try testList()
         defer {
             try? store.deleteList(errands.calendarIdentifier, knownReminderIDs: [])
             try? store.deleteList(inbox.calendarIdentifier, knownReminderIDs: [])
+            try? ReminderWallpaperSettings.save(previousSettings)
             store.setDefaultList(previousDefault)
             store.reminderOrder = previousOrder
         }
+        try ReminderWallpaperSettings.save(nil)
         store.setDefaultList(inbox.calendarIdentifier)
         store.reminderOrder = .priority
         try store.save(ReminderDraft(title: "Read library book", listID: inbox.calendarIdentifier))
         try store.save(ReminderDraft(title: "Water plants", listID: inbox.calendarIdentifier, priority: 1))
         let completed = try store.save(ReminderDraft(title: "Return keys", listID: inbox.calendarIdentifier))
         try store.toggleCompletion(completed.calendarItemIdentifier)
-        try store.save(ReminderDraft(title: "Buy a new notebook", listID: errands.calendarIdentifier))
 
-        let screen = ReminderWallpaper.deviceScreen.nativeBounds.size
-        let size = CGSize(width: min(screen.width, screen.height), height: max(screen.width, screen.height))
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let due = ReminderDue(date: date, includesTime: true)
+        try store.save(ReminderDraft(title: "Buy a notebook", notes: "For the trip", listID: errands.calendarIdentifier,
+                                    due: due, earlyAlert: .minutesBefore(15)))
+        try store.save(ReminderDraft(title: "Apple from the market", listID: errands.calendarIdentifier, priority: 1))
+
+        let size = ReminderWallpaper.portraitPixels(for: ReminderWallpaper.deviceScreen)
         let implicit = try await GenerateReminderWallpaperIntent().perform()
         let implicitFile = try XCTUnwrap(implicit.value)
-        let expectedDefault = try ReminderWallpaper.render(listName: inbox.title, titles: ["Water plants", "Read library book"], pixels: size)
+        let titles = ["Water plants", "Read library book"].map { ReminderWallpaper.Row(title: $0) }
+        let expectedDefault = try ReminderWallpaper.png(listName: inbox.title, rows: titles, total: 2,
+                                                        pixels: size, settings: ReminderWallpaperSettings())
         XCTAssertEqual(implicitFile.type, .png)
         XCTAssertEqual(implicitFile.data, expectedDefault)
 
-        let named = GenerateReminderWallpaperIntent()
-        named.listName = " " + errands.title.uppercased() + " "
-        let explicit = try await named.perform()
-        let explicitFile = try XCTUnwrap(explicit.value)
-        let expectedNamed = try ReminderWallpaper.render(listName: errands.title, titles: ["Buy a new notebook"], pixels: size)
-        XCTAssertEqual(explicitFile.data, expectedNamed)
-        let source = try XCTUnwrap(CGImageSourceCreateWithData(explicitFile.data as CFData, nil))
+        let action = GenerateReminderWallpaperIntent()
+        action.listName = " " + errands.title.uppercased() + " "
+        let legacy = try await action.perform()
+        let legacyFile = try XCTUnwrap(legacy.value)
+        let legacyRows = ["Apple from the market", "Buy a notebook"].map { ReminderWallpaper.Row(title: $0) }
+        let expectedLegacy = try ReminderWallpaper.png(listName: errands.title, rows: legacyRows, total: 2,
+                                                       pixels: size, settings: ReminderWallpaperSettings())
+        XCTAssertEqual(legacyFile.data, expectedLegacy)
+
+        var settings = ReminderWallpaperSettings()
+        settings.listID = errands.calendarIdentifier
+        settings.order = .due
+        settings.rowLimit = 1
+        settings.metadata = [.dueDate, .alerts, .notes]
+        settings.typeface = .rounded
+        settings.rowStyle = .plain
+        settings.background = .solid
+        settings.firstColor = .init(.purple)
+        try ReminderWallpaperSettings.save(settings)
+
+        action.listName = inbox.title
+        let configured = try await action.perform()
+        let file = try XCTUnwrap(configured.value)
+        let alertDates = [date.addingTimeInterval(-900), date]
+            .map { $0.formatted(date: .abbreviated, time: .shortened) }.joined(separator: " · ")
+        let notebook = ReminderWallpaper.Row(title: "Buy a notebook",
+                                            metadata: ["Due: \(due.label)", "Alerts: \(alertDates)", "For the trip"])
+        let rows = [notebook, ReminderWallpaper.Row(title: "Apple from the market")]
+        let expected = try ReminderWallpaper.png(listName: errands.title, rows: rows, total: 2,
+                                                 pixels: size, settings: settings)
+        XCTAssertEqual(file.data, expected)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(file.data as CFData, nil))
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         XCTAssertEqual(CGSize(width: image.width, height: image.height), size)
+    }
+
+    func testWallpaperCropScalesWithOutputAndClampsPanning() {
+        let image = CGSize(width: 1000, height: 600)
+        let preview = CGRect(x: 0, y: 0, width: 180, height: 390)
+        let output = CGRect(x: 0, y: 0, width: 1080, height: 2340)
+        var crop = ReminderWallpaperSettings.Crop()
+        crop.zoom = 2
+        crop.pan(by: CGPoint(x: 4000, y: -4000), image: image, in: preview)
+        XCTAssertEqual(crop.x, 0)
+        XCTAssertEqual(crop.y, 1)
+        let rect = crop.imageRect(for: image, in: preview)
+        XCTAssertTrue(rect.contains(preview))
+        XCTAssertEqual(crop.imageRect(for: image, in: output), rect.applying(CGAffineTransform(scaleX: 6, y: 6)))
     }
 
     func testRepeatAndDateOnlySurviveEditingWithoutDroppingAlarm() async throws {

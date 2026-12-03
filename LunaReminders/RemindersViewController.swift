@@ -325,11 +325,9 @@ final class RemindersViewController: UIViewController {
             }
         })
         var options: [UIMenuElement] = [sort]
-        if let wallpaperListID = list?.calendarIdentifier ?? defaultListID {
-            options.append(UIAction(title: String(localized: "Make Wallpaper"), image: UIImage(systemName: "photo")) {
-                [weak self] _ in self?.showWallpaper(listID: wallpaperListID)
-            })
-        }
+        options.append(UIAction(title: String(localized: "Make Wallpaper"), image: UIImage(systemName: "photo")) {
+            [weak self] _ in self?.showWallpaper()
+        })
         if let list {
             let listID = list.calendarIdentifier
             options.append(UIAction(title: String(localized: "Show Completed"), image: UIImage(systemName: "checkmark.circle"),
@@ -409,18 +407,12 @@ final class RemindersViewController: UIViewController {
         present(alert, animated: true)
     }
 
-    private func showWallpaper(listID: String) {
-        Task {
-            do {
-                let list = try store.list(id: listID)
-                let data = try await ReminderWallpaper.make(list: list, store: store,
-                                                            screen: view.window?.windowScene?.screen ?? ReminderWallpaper.deviceScreen)
-                let preview = try ReminderWallpaperPreview(data: data)
-                present(UINavigationController(rootViewController: preview), animated: true)
-            } catch {
-                presentReminderError(error)
-            }
-        }
+    private func showWallpaper() {
+        let screen = view.window?.windowScene?.screen ?? ReminderWallpaper.deviceScreen
+        let preview = ReminderWallpaperPreview(store: store, screen: screen)
+        let navigation = UINavigationController(rootViewController: preview)
+        navigation.modalPresentationStyle = .fullScreen
+        present(navigation, animated: true)
     }
 
     private func toggleCompletion(_ id: String) {

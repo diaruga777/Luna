@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="440" viewBox="0 0 460 440" fill="black">
+  <path fill-rule="evenodd" d="M76 46a47 47 0 1 1 0 94 47 47 0 1 1 0-94z
+    M49 89a6 6 0 0 1 8-1l13 12 23-29a6 6 0 0 1 10 7l-27 35a7 7 0 0 1-10 1L49 98a6 6 0 0 1 0-9z"/>
+  <path fill-rule="evenodd" d="M76 173a47 47 0 1 1 0 94 47 47 0 1 1 0-94z
+    M76 190a30 30 0 1 1 0 60 30 30 0 1 1 0-60z"/>
+  <path fill-rule="evenodd" d="M76 300a47 47 0 1 1 0 94 47 47 0 1 1 0-94z
+    M76 317a30 30 0 1 1 0 60 30 30 0 1 1 0-60z"/>
+  <rect x="159" y="77" width="272" height="32" rx="16"/>
+  <rect x="159" y="204" width="232" height="32" rx="16"/>
+  <rect x="159" y="331" width="186" height="32" rx="16"/>
+</svg>

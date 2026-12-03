@@ -1,0 +1,130 @@
+import AppIntents
+import EventKit
+import ImageIO
+import MapKit
+import UIKit
+import XCTest
+@testable import LunaReminders
+
+@MainActor
+final class ReminderIntentTests: XCTestCase {
+    private let store = ReminderStore.shared
+
+    func testCreateReminderUsesDefaultListAndSupportsExplicitListWithTriggers() async throws {
+        try requireSimulatorAccess()
+        let previousDefault = store.hasCustomDefault ? store.defaultList?.calendarIdentifier : nil
+        let inbox = try testList()
+        let errands = try testList()
+        defer {
+            try? store.deleteList(errands.calendarIdentifier)
+            try? store.deleteList(inbox.calendarIdentifier)
+            store.setDefaultList(previousDefault)
+        }
+        store.setDefaultList(inbox.calendarIdentifier)
+
+        let quick = CreateLunaReminderIntent()
+        quick.text = "  Check mail "
+        _ = try await quick.perform()
+        let mail = try await store.reminders(in: inbox)
+        XCTAssertEqual(mail.map(\.title), ["Check mail"])
+        XCTAssertNil(mail.first?.dueDateComponents)
+        XCTAssertFalse(mail.first?.hasAlarms ?? true)
+
+        let alert = CreateLunaReminderIntent()
+        alert.text = "Pick up a parcel"
+        alert.list = ReminderListEntity(id: errands.calendarIdentifier, name: errands.title, account: errands.source.title)
+        let date = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down) + 86_400)
+        let coordinate = CLLocationCoordinate2D(latitude: -33.867, longitude: 151.209)
+        alert.alertTime = date
+        alert.location = MKPlacemark(coordinate: coordinate)
+        alert.locationTrigger = .leaving
+        alert.radius = 300
+        _ = try await alert.perform()
+
+        let results = try await store.reminders(in: errands)
+        let saved = try XCTUnwrap(results.first)
+        XCTAssertEqual(saved.title, "Pick up a parcel")
+        XCTAssertEqual(ReminderDue(saved.dueDateComponents)?.date, date)
+        XCTAssertEqual(saved.alarms?.first(where: { $0.structuredLocation == nil })?.absoluteDate, date)
+        let placeAlert = try XCTUnwrap(saved.alarms?.first(where: { $0.structuredLocation != nil }))
+        let place = try XCTUnwrap(placeAlert.structuredLocation)
+        XCTAssertEqual(placeAlert.proximity, .leave)
+        XCTAssertEqual(place.radius, 300)
+        let point = try XCTUnwrap(place.geoLocation?.coordinate)
+        XCTAssertEqual(point.latitude, coordinate.latitude, accuracy: 0.0001)
+        XCTAssertEqual(point.longitude, coordinate.longitude, accuracy: 0.0001)
+    }
+
+    func testWallpaperIntentReturnsNativeSizedPNGFromDefaultOrNamedList() async throws {
+        try requireSimulatorAccess()
+        let previousDefault = store.hasCustomDefault ? store.defaultList?.calendarIdentifier : nil
+        let inbox = try testList()
+        let errands = try testList()
+        defer {
+            try? store.deleteList(errands.calendarIdentifier)
+            try? store.deleteList(inbox.calendarIdentifier)
+            store.setDefaultList(previousDefault)
+        }
+        store.setDefaultList(inbox.calendarIdentifier)
+        try store.save(ReminderDraft(title: "Read library book", listID: inbox.calendarIdentifier))
+        let completed = try store.save(ReminderDraft(title: "Return keys", listID: inbox.calendarIdentifier))
+        try store.toggleCompletion(completed.calendarItemIdentifier)
+        try store.save(ReminderDraft(title: "Buy a new notebook", listID: errands.calendarIdentifier))
+
+        let screen = ReminderWallpaper.deviceScreen.nativeBounds.size
+        let size = CGSize(width: min(screen.width, screen.height), height: max(screen.width, screen.height))
+        let implicit = try await GenerateReminderWallpaperIntent().perform()
+        let implicitFile = try XCTUnwrap(implicit.value)
+        let expectedDefault = try ReminderWallpaper.render(listName: inbox.title, titles: ["Read library book"], pixels: size)
+        XCTAssertEqual(implicitFile.type, .png)
+        XCTAssertEqual(implicitFile.data, expectedDefault)
+
+        let named = GenerateReminderWallpaperIntent()
+        named.listName = " " + errands.title.uppercased() + " "
+        let explicit = try await named.perform()
+        let explicitFile = try XCTUnwrap(explicit.value)
+        let expectedNamed = try ReminderWallpaper.render(listName: errands.title, titles: ["Buy a new notebook"], pixels: size)
+        XCTAssertEqual(explicitFile.data, expectedNamed)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(explicitFile.data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(CGSize(width: image.width, height: image.height), size)
+    }
+
+    func testRepeatAndDateOnlySurviveEditingWithoutDroppingAlarm() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier) }
+        let date = Calendar.current.startOfDay(for: .now.addingTimeInterval(172_800))
+        let draft = ReminderDraft(title: "Send update", listID: list.calendarIdentifier,
+                                  due: ReminderDue(date: date, includesTime: false), repeatChoice: .weekly)
+        let original = try store.save(draft)
+        let id = original.calendarItemIdentifier
+        let copy = try store.reminder(id: id)
+        XCTAssertEqual(copy.recurrenceRules?.first?.frequency, .weekly)
+        XCTAssertNil(copy.dueDateComponents?.hour)
+
+        let timed = date.addingTimeInterval(32_400)
+        var updated = draft
+        updated.due = ReminderDue(date: timed, includesTime: true)
+        updated.repeatChoice = nil
+        try store.save(updated, editing: id)
+        let saved = try store.reminder(id: id)
+        XCTAssertEqual(ReminderDue(saved.dueDateComponents)?.date, timed)
+        XCTAssertEqual(saved.recurrenceRules?.first?.frequency, .weekly)
+        XCTAssertTrue(saved.hasAlarms)
+        XCTAssertEqual(saved.alarms?.first?.relativeOffset, 0)
+    }
+
+    private func requireSimulatorAccess() throws {
+        #if targetEnvironment(simulator)
+        XCTAssertEqual(ReminderStore.authorization, .fullAccess, "Grant Reminders permission to the app on the test simulator.")
+        guard ReminderStore.authorization == .fullAccess else { throw ReminderProblem.permission }
+        #else
+        throw XCTSkip("Run the integration tests against an isolated simulator.")
+        #endif
+    }
+
+    private func testList() throws -> EKCalendar {
+        try store.saveList(name: "Luna QA " + UUID().uuidString, color: RemindersStyle.deepTeal.cgColor)
+    }
+}

@@ -57,6 +57,9 @@
          <BuildActionEntry buildForTesting="NO" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="D7CA72A0B5CDB82D3301E03F" BuildableName="LunaKeyboard.app" BlueprintName="LunaKeyboard" ReferencedContainer="container:Luna.xcodeproj" />
          </BuildActionEntry>
+         <BuildActionEntry buildForTesting="NO" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4DAE1B000000000000000001" BuildableName="LunaReminders.app" BlueprintName="LunaReminders" ReferencedContainer="container:Luna.xcodeproj" />
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction

@@ -65,7 +65,7 @@ struct CreateLunaReminderIntent: AppIntent {
     )
     static let openAppWhenRun = false
 
-    @Parameter(title: "Text")
+    @Parameter(title: "Text", requestValueDialog: "What would you like to remember?")
     var text: String
 
     @Parameter(title: "List")
@@ -106,7 +106,7 @@ struct CreateLunaReminderIntent: AppIntent {
         if coordinate == nil, location != nil || locationTrigger != nil || radius != nil {
             throw ReminderProblem.missingPlace
         }
-        if let radius, !(100...1000).contains(radius) { throw ReminderProblem.invalidRadius }
+        if let radius, radius < 0 { throw ReminderProblem.invalidRadius }
 
         let store = ReminderStore.shared
         try await store.requireAccess()

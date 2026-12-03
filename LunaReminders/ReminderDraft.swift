@@ -6,7 +6,7 @@ enum ReminderProblem: LocalizedError {
     case permission, noDefaultList, missingList, duplicateList, readOnly
     case emptyText, emptyListName, noAccount, invalidLink, placeNotFound
     case missingPlace, invalidRadius, repeatNeedsDate, missingReminder, fetchFailed
-    case wallpaperFailed
+    case wallpaperFailed, photoFailed
 
     var errorDescription: String? {
         switch self {
@@ -21,10 +21,11 @@ enum ReminderProblem: LocalizedError {
         case .invalidLink: return String(localized: "Enter a link that starts with https:// or http://.")
         case .placeNotFound: return String(localized: "Couldn’t find that address. Try a full street address.")
         case .missingPlace: return String(localized: "Choose a location for the alert.")
-        case .invalidRadius: return String(localized: "Enter a distance between 100 and 1,000 metres.")
+        case .invalidRadius: return String(localized: "Enter a radius of zero or more metres.")
         case .repeatNeedsDate: return String(localized: "Add a due date to repeat this reminder.")
         case .missingReminder: return String(localized: "That reminder could not be found.")
         case .fetchFailed: return String(localized: "Couldn’t load your reminders. Try again.")
+        case .photoFailed: return String(localized: "Couldn’t open that photo.")
         case .wallpaperFailed: return String(localized: "Couldn’t make the wallpaper.")
         }
     }
@@ -127,7 +128,8 @@ struct ReminderLocation {
     var radius: Double
 
     func alarm() throws -> EKAlarm {
-        guard (100...1000).contains(radius) else { throw ReminderProblem.invalidRadius }
+        guard CLLocationCoordinate2DIsValid(place.coordinate) else { throw ReminderProblem.placeNotFound }
+        guard radius.isFinite, radius >= 0 else { throw ReminderProblem.invalidRadius }
         let structured = EKStructuredLocation(title: place.address)
         structured.geoLocation = CLLocation(latitude: place.coordinate.latitude, longitude: place.coordinate.longitude)
         structured.radius = radius

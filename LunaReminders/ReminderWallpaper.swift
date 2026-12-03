@@ -7,8 +7,7 @@ enum ReminderWallpaper {
         // A background Shortcuts run may have no window scene. In that case the
         // app process’s main screen is the only available built-in display.
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.first(where: { $0.screen.traitCollection.userInterfaceIdiom == UIDevice.current.userInterfaceIdiom })?.screen
-            ?? UIScreen.main
+        return scenes.first(where: { $0.session.role == .windowApplication })?.screen ?? UIScreen.main
     }
 
     static func make(listName: String?, store: ReminderStore) async throws -> Data {

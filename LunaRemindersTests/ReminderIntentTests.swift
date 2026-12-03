@@ -16,8 +16,8 @@ final class ReminderIntentTests: XCTestCase {
         let inbox = try testList()
         let errands = try testList()
         defer {
-            try? store.deleteList(errands.calendarIdentifier)
-            try? store.deleteList(inbox.calendarIdentifier)
+            try? store.deleteList(errands.calendarIdentifier, knownReminderIDs: [])
+            try? store.deleteList(inbox.calendarIdentifier, knownReminderIDs: [])
             store.setDefaultList(previousDefault)
         }
         store.setDefaultList(inbox.calendarIdentifier)
@@ -61,8 +61,8 @@ final class ReminderIntentTests: XCTestCase {
         let inbox = try testList()
         let errands = try testList()
         defer {
-            try? store.deleteList(errands.calendarIdentifier)
-            try? store.deleteList(inbox.calendarIdentifier)
+            try? store.deleteList(errands.calendarIdentifier, knownReminderIDs: [])
+            try? store.deleteList(inbox.calendarIdentifier, knownReminderIDs: [])
             store.setDefaultList(previousDefault)
         }
         store.setDefaultList(inbox.calendarIdentifier)
@@ -93,7 +93,7 @@ final class ReminderIntentTests: XCTestCase {
     func testRepeatAndDateOnlySurviveEditingWithoutDroppingAlarm() async throws {
         try requireSimulatorAccess()
         let list = try testList()
-        defer { try? store.deleteList(list.calendarIdentifier) }
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
         let date = Calendar.current.startOfDay(for: .now.addingTimeInterval(172_800))
         let draft = ReminderDraft(title: "Send update", listID: list.calendarIdentifier,
                                   due: ReminderDue(date: date, includesTime: false), repeatChoice: .weekly)

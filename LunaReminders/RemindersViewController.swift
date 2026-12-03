@@ -2,7 +2,7 @@ import EventKit
 import UIKit
 
 private enum ReminderScope: Equatable {
-    case all, today, scheduled, flagged, completed, list(String)
+    case all, today, scheduled, flagged, completed, list(String), tag(String)
 
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ private enum ReminderScope: Equatable {
         case .flagged: return String(localized: "Flagged")
         case .completed: return String(localized: "Completed")
         case .list: return String(localized: "List")
+        case .tag(let name): return name
         }
     }
 
@@ -23,6 +24,7 @@ private enum ReminderScope: Equatable {
         case .flagged: return "flag"
         case .completed: return "checkmark.circle"
         case .list: return "list.bullet"
+        case .tag: return "number"
         }
     }
 
@@ -36,6 +38,7 @@ private enum ReminderScope: Equatable {
 
 final class RemindersViewController: UIViewController {
     private let store = ReminderStore.shared
+    private let detailsStore = ReminderDetailsStore.shared
     private let table = UITableView(frame: .zero, style: .plain)
     private let search = UISearchController(searchResultsController: nil)
     private let heading = UILabel()
@@ -69,7 +72,6 @@ final class RemindersViewController: UIViewController {
         search.searchResultsUpdater = self
         search.obscuresBackgroundDuringPresentation = false
         search.searchBar.placeholder = String(localized: "Find a reminder")
-        navigationItem.searchController = search
         definesPresentationContext = true
 
         let add = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in
@@ -167,9 +169,9 @@ final class RemindersViewController: UIViewController {
 
     private func render() {
         let calendar = Calendar.current
-        let flags = store.flaggedIDs
         let query = search.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         visible = all.filter { reminder in
+            let details = detailsStore.details(for: reminder.calendarItemIdentifier)
             let due = ReminderDue(reminder.dueDateComponents)
             let matchesScope: Bool
             switch scope {
@@ -177,14 +179,17 @@ final class RemindersViewController: UIViewController {
             case .today:
                 matchesScope = !reminder.isCompleted && (due.map { $0.date < calendar.startOfDay(for: .now) || calendar.isDateInToday($0.date) } ?? false)
             case .scheduled: matchesScope = !reminder.isCompleted && due != nil
-            case .flagged: matchesScope = !reminder.isCompleted && flags.contains(reminder.calendarItemIdentifier)
+            case .flagged: matchesScope = !reminder.isCompleted && details.isFlagged
             case .completed: matchesScope = reminder.isCompleted
+            case .tag(let name):
+                matchesScope = !reminder.isCompleted && details.tags.contains { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
             case .list(let id):
                 matchesScope = reminder.calendar?.calendarIdentifier == id && (showsCompletedInList || !reminder.isCompleted)
             }
             guard matchesScope else { return false }
             return query.isEmpty || (reminder.title?.localizedStandardContains(query) ?? false)
                 || (reminder.notes?.localizedStandardContains(query) ?? false)
+                || details.tags.contains(where: { $0.localizedStandardContains(query) })
         }.sorted { left, right in
             if left.isCompleted != right.isCompleted { return !left.isCompleted }
             return order.compare(left, right)
@@ -196,7 +201,7 @@ final class RemindersViewController: UIViewController {
         counter.isHidden = ReminderStore.authorization != .fullAccess
         emblem.image = UIImage(systemName: scope.symbol, withConfiguration: UIImage.SymbolConfiguration(weight: .light))
         if let color = calendarList?.cgColor {
-            emblem.tintColor = UIColor(cgColor: color).withAlphaComponent(1)
+            emblem.tintColor = RemindersStyle.listAccent(color)
         } else {
             emblem.tintColor = RemindersStyle.mint
         }
@@ -259,7 +264,8 @@ final class RemindersViewController: UIViewController {
 
     private func updateMenus(list: EKCalendar?) {
         let authorized = ReminderStore.authorization == .fullAccess
-        search.searchBar.isUserInteractionEnabled = authorized
+        let searchController = authorized ? search : nil
+        if navigationItem.searchController !== searchController { navigationItem.searchController = searchController }
         navigationItem.rightBarButtonItems?.first?.isEnabled =
             authorized && (list?.allowsContentModifications ?? store.lists.contains(where: \.allowsContentModifications))
         navigationItem.rightBarButtonItems?.last?.isEnabled = authorized
@@ -281,11 +287,21 @@ final class RemindersViewController: UIViewController {
         let newList = UIAction(title: String(localized: "New List"), image: UIImage(systemName: "plus")) {
             [weak self] _ in self?.editList(nil)
         }
-        navigationItem.leftBarButtonItem?.menu = UIMenu(children: [
+        var sections: [UIMenuElement] = [
             UIMenu(options: .displayInline, children: views),
-            UIMenu(title: String(localized: "My Lists"), options: .displayInline, children: lists),
-            newList
-        ])
+            UIMenu(title: String(localized: "My Lists"), options: .displayInline, children: lists)
+        ]
+        let tags = ReminderDetails.tags(from: all.flatMap {
+            detailsStore.details(for: $0.calendarItemIdentifier).tags
+        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.joined(separator: ","))
+        if !tags.isEmpty {
+            sections.append(UIMenu(title: String(localized: "Tags"), image: UIImage(systemName: "number"), children: tags.map { tag in
+                let item = ReminderScope.tag(tag)
+                return UIAction(title: tag, state: scope == item ? .on : .off) { [weak self] _ in self?.select(item) }
+            }))
+        }
+        sections.append(newList)
+        navigationItem.leftBarButtonItem?.menu = UIMenu(children: sections)
 
         let sort = UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"),
                           children: ReminderOrder.allCases.map { option in
@@ -343,7 +359,10 @@ final class RemindersViewController: UIViewController {
         if let reminder, !reminder.calendar.allowsContentModifications { return }
         let initiallySelected = scope.listID ?? store.defaultList?.calendarIdentifier
             ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
-        let editor = ReminderEditorViewController(reminder: reminder, listID: initiallySelected) { [weak self] in self?.reload() }
+        let suggestedDue = reminder == nil && scope == .today
+            ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
+        let editor = ReminderEditorViewController(reminder: reminder, listID: initiallySelected,
+                                                  suggestedDue: suggestedDue) { [weak self] in self?.reload() }
         present(UINavigationController(rootViewController: editor), animated: true)
     }
 
@@ -364,7 +383,9 @@ final class RemindersViewController: UIViewController {
         alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             do {
-                try store.deleteList(list.calendarIdentifier)
+                let id = list.calendarIdentifier
+                let reminderIDs = all.filter { $0.calendar?.calendarIdentifier == id }.map(\.calendarItemIdentifier)
+                try store.deleteList(id, knownReminderIDs: reminderIDs)
                 select(.all)
                 reload()
             } catch {
@@ -414,8 +435,15 @@ extension RemindersViewController: UITableViewDataSource, UITableViewDelegate, U
         if scope.listID == nil, let list = reminder.calendar { details.append(list.title) }
         if let notes = reminder.notes, !notes.isEmpty { details.append(notes) }
         let id = reminder.calendarItemIdentifier
+        let annotations = detailsStore.details(for: id)
+        for tag in annotations.tags { details.append("#" + tag) }
+        if !annotations.steps.isEmpty {
+            let done = annotations.steps.filter(\.isComplete).count
+            let total = annotations.steps.count
+            details.append(String(localized: "\(done)/\(total) subtasks"))
+        }
         cell.configure(title: reminder.title ?? "", details: details, completed: reminder.isCompleted,
-                       canComplete: reminder.calendar.allowsContentModifications, flagged: store.isFlagged(id)) {
+                       canComplete: reminder.calendar.allowsContentModifications, flagged: annotations.isFlagged) {
             [weak self] in self?.toggleCompletion(id)
         }
         return cell
@@ -430,12 +458,20 @@ extension RemindersViewController: UITableViewDataSource, UITableViewDelegate, U
                    leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         let reminder = visible[indexPath.row]
         let id = reminder.calendarItemIdentifier
-        let flagged = store.isFlagged(id)
+        let flagged = detailsStore.details(for: id).isFlagged
         let flag = UIContextualAction(style: .normal, title: flagged ? String(localized: "Unflag") : String(localized: "Flag")) {
             [weak self] _, _, reply in
-            self?.store.setFlagged(!flagged, id: id)
-            reply(true)
-            self?.render()
+            guard let self else { reply(false); return }
+            do {
+                var details = detailsStore.details(for: id)
+                details.isFlagged.toggle()
+                try detailsStore.save(details, id: id)
+                reply(true)
+                render()
+            } catch {
+                reply(false)
+                presentReminderError(error)
+            }
         }
         flag.backgroundColor = .systemOrange
         return UISwipeActionsConfiguration(actions: [flag])

@@ -3,7 +3,10 @@ import UIKit
 
 final class ReminderEditorViewController: UIViewController {
     private let store = ReminderStore.shared
-    private let id: String?
+    private var id: String?
+    private var detailsID: String?
+    private var details: ReminderDetails
+    private var newPhotos: [UUID: Data] = [:]
     private let didSave: () -> Void
 
     private let form = ReminderForm()
@@ -33,9 +36,11 @@ final class ReminderEditorViewController: UIViewController {
     private var priority: Int
     private var saveTask: Task<Void, Never>?
 
-    init(reminder: EKReminder? = nil, listID: String?, didSave: @escaping () -> Void) {
+    init(reminder: EKReminder? = nil, listID: String?, suggestedDue: ReminderDue? = nil, didSave: @escaping () -> Void) {
         id = reminder?.calendarItemIdentifier
-        initialDue = ReminderDue(reminder?.dueDateComponents)
+        detailsID = id
+        details = ReminderDetailsStore.shared.details(for: id)
+        initialDue = ReminderDue(reminder?.dueDateComponents) ?? suggestedDue
         initialRepeat = ReminderRepeat(reminder?.recurrenceRules?.first?.frequency)
         initialLocation = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil })
             .flatMap { alarm in
@@ -47,14 +52,14 @@ final class ReminderEditorViewController: UIViewController {
         self.listID = reminder?.calendar?.calendarIdentifier ?? listID
         repeatChoice = initialRepeat
         proximity = initialLocation?.proximity ?? .arriving
-        radius = initialLocation.map { Int($0.radius) } ?? 200
+        radius = initialLocation.flatMap { Int(exactly: $0.radius.rounded()) } ?? 200
         priority = reminder?.priority ?? 0
         self.didSave = didSave
         super.init(nibName: nil, bundle: nil)
         text.text = reminder?.title
         notes.text = reminder?.notes
         link.text = reminder?.url?.absoluteString
-        flagSwitch.isOn = id.map(store.isFlagged) ?? false
+        flagSwitch.isOn = details.isFlagged
     }
 
     @available(*, unavailable)
@@ -107,6 +112,18 @@ final class ReminderEditorViewController: UIViewController {
         form.add(row: proximityButton)
         form.add(row: radiusButton)
 
+        var detailsConfig = UIButton.Configuration.tinted()
+        detailsConfig.title = String(localized: "Tags, Subtasks & Photos")
+        detailsConfig.image = UIImage(systemName: "chevron.right")
+        detailsConfig.imagePlacement = .trailing
+        detailsConfig.imagePadding = 10
+        let detailsButton = UIButton(configuration: detailsConfig, primaryAction: UIAction { [weak self] _ in
+            self?.showDetails()
+        })
+        detailsButton.contentHorizontalAlignment = .leading
+        detailsButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        form.add(row: detailsButton)
+
         updateVisibility()
         updateMenus()
     }
@@ -157,13 +174,36 @@ final class ReminderEditorViewController: UIViewController {
                 self?.updateMenus()
             }
         })
-        radiusButton.configuration?.title = String(localized: "\(radius) m")
-        radiusButton.menu = UIMenu(children: [100, 200, 500, 1000].map { value in
-            UIAction(title: String(localized: "\(value) m"), state: value == radius ? .on : .off) { [weak self] _ in
+        radiusButton.configuration?.title = Self.radiusName(radius)
+        let presets = [0, 100, 200, 500, 1000].map { value in
+            UIAction(title: Self.radiusName(value), state: value == radius ? .on : .off) { [weak self] _ in
                 self?.radius = value
                 self?.updateMenus()
             }
+        }
+        let custom = UIAction(title: String(localized: "Custom Radius…")) { [weak self] _ in self?.editRadius() }
+        radiusButton.menu = UIMenu(children: presets + [custom])
+    }
+
+    private static func radiusName(_ value: Int) -> String {
+        value == 0 ? String(localized: "Automatic Radius") : String(localized: "\(value) m")
+    }
+
+    private func editRadius() {
+        let alert = UIAlertController(title: String(localized: "Radius in Metres"), message: nil, preferredStyle: .alert)
+        alert.addTextField {
+            $0.keyboardType = .numberPad
+            $0.text = self.radius.formatted(.number.grouping(.never))
+        }
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Done"), style: .default) { [weak self, weak alert] _ in
+            guard let self, let text = alert?.textFields?.first?.text else { return }
+            if let value = try? Int(text, format: .number), value >= 0 {
+                radius = value
+                updateMenus()
+            }
         })
+        present(alert, animated: true)
     }
 
     private static func priorityName(_ value: Int) -> String {
@@ -173,6 +213,14 @@ final class ReminderEditorViewController: UIViewController {
         case 6...9: return String(localized: "Low")
         default: return String(localized: "None")
         }
+    }
+
+    private func showDetails() {
+        let controller = ReminderDetailsViewController(details: details, newPhotos: newPhotos) { [weak self] details, photos in
+            self?.details = details
+            self?.newPhotos = photos
+        }
+        navigationController?.pushViewController(controller, animated: true)
     }
 
     private func save() {
@@ -192,10 +240,10 @@ final class ReminderEditorViewController: UIViewController {
         let useLocation = placeSwitch.isOn
         let locationChanged = useLocation != (initialLocation != nil)
             || (useLocation && (addressText != initialLocation?.place.address || proximity != initialLocation?.proximity
-                                || radius != initialLocation.map { Int($0.radius) }))
+                                || radius != initialLocation.flatMap { Int(exactly: $0.radius.rounded()) }))
         let text = self.text.text ?? ""
         let notes = self.notes.text ?? ""
-        let flagged = flagSwitch.isOn
+        details.isFlagged = flagSwitch.isOn
 
         saveTask = Task { [weak self] in
             guard let self else { return }
@@ -228,8 +276,12 @@ final class ReminderEditorViewController: UIViewController {
                     draft.location = ReminderLocation(place: place, proximity: proximity, radius: Double(radius))
                 }
                 try Task.checkCancellation()
-                let reminder = try store.save(draft, editing: id, updateDue: initialDue != due, updateLocation: locationChanged)
-                store.setFlagged(flagged, id: reminder.calendarItemIdentifier)
+                let reminder = try store.save(draft, editing: id, updateDue: id == nil || initialDue != due,
+                                              updateLocation: locationChanged)
+                id = reminder.calendarItemIdentifier
+                // If local details fail to save, a retry must edit the reminder already written to EventKit.
+                try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier,
+                                                     replacing: detailsID, newPhotos: newPhotos)
                 didSave()
                 dismiss(animated: true)
             } catch is CancellationError {

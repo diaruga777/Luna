@@ -7,8 +7,9 @@ Luna uses EventKit for lists, reminders, due dates, recurrence, and arrival and
 departure alerts. It requests full Reminders access. The accounts configured
 in iOS handle sync, and Apple's Reminders service delivers the alerts. Location
 alerts need Location Services enabled in iOS. The editor resolves street
-addresses with MapKit. Luna stores its local flags and default-list preference
-on the device. Without a Luna default, both actions use the system default list.
+addresses with MapKit. Luna stores its flags, tags, subtasks, photo attachments,
+and default-list preference on the device. Without a Luna default, both actions
+use the system default list.
 
 ## Shortcuts
 

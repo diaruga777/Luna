@@ -7,7 +7,6 @@ final class ReminderStore {
     private let eventStore = EKEventStore()
     private let preferences = UserDefaults.standard
     private let defaultListKey = "reminders.defaultListID"
-    private let flagsKey = "reminders.flaggedIDs"
     private var accessRequest: Task<Bool, Error>?
 
     static var authorization: EKAuthorizationStatus { EKEventStore.authorizationStatus(for: .reminder) }
@@ -53,16 +52,6 @@ final class ReminderStore {
     }
 
     var hasCustomDefault: Bool { preferences.string(forKey: defaultListKey) != nil }
-
-    var flaggedIDs: Set<String> { Set(preferences.stringArray(forKey: flagsKey) ?? []) }
-
-    func isFlagged(_ id: String) -> Bool { flaggedIDs.contains(id) }
-
-    func setFlagged(_ flagged: Bool, id: String) {
-        var ids = flaggedIDs
-        if flagged { ids.insert(id) } else { ids.remove(id) }
-        preferences.set(ids.sorted(), forKey: flagsKey)
-    }
 
     func list(id: String?) throws -> EKCalendar {
         if let id {
@@ -155,7 +144,7 @@ final class ReminderStore {
         let reminder = try reminder(id: id)
         guard reminder.calendar.allowsContentModifications else { throw ReminderProblem.readOnly }
         try eventStore.remove(reminder, commit: true)
-        setFlagged(false, id: id)
+        try? ReminderDetailsStore.shared.remove(ids: [id])
     }
 
     @discardableResult
@@ -180,10 +169,11 @@ final class ReminderStore {
         return calendar
     }
 
-    func deleteList(_ id: String) throws {
+    func deleteList(_ id: String, knownReminderIDs: [String]) throws {
         let calendar = try list(id: id)
         guard !calendar.isImmutable else { throw ReminderProblem.readOnly }
         try eventStore.removeCalendar(calendar, commit: true)
+        try? ReminderDetailsStore.shared.remove(ids: knownReminderIDs)
         if preferences.string(forKey: defaultListKey) == id { setDefaultList(nil) }
     }
 }

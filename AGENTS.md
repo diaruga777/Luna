@@ -30,6 +30,11 @@ Luna is a family of native apps (UIKit, deployment target iOS 26).
   (with optional local eviction), or on a user-owned Mac. AWS/S3-compatible
   providers and hosted Luna infrastructure are deferred.
 
+- **Luna Reminders** (`com.hsanabria.luna.reminders`, target `LunaReminders`) —
+  an EventKit reminder and list editor with time and location alerts, a create
+  reminder App Intent, and a Lock Screen wallpaper App Intent. See
+  `claudedocs/reminders.md`.
+
 - **Orbit** is the standalone source editor, Mac build/install companion and
   JavaScript widget host in `/Users/hsp/Desktop/Orbit` and the
   [Orbit repository](https://github.com/diaruga777/Orbit). Luna Mac serves Vault
@@ -56,7 +61,7 @@ See `claudedocs/saves.md`. Keep feature docs in `claudedocs/` current.
 
 **Targets.** `LunaReader` links `LunaKit` and embeds its own Share, Action, Safari and
 Live Activity extensions. `LunaTests` hosts on Luna Reader. Vault, Music,
-Keyboard and Writer remain independent. Dev uses Xcode 27 beta; archive/upload
+Keyboard, Writer and Reminders remain independent. Dev uses Xcode 27 beta; archive/upload
 uses stable Xcode 26.2. Preserve the existing handmade Action extension icons.
 
 **Luna Mac signing.** `script/build_and_run.sh` stages and signs the

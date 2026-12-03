@@ -7,18 +7,23 @@ Luna uses EventKit for lists, reminders, due dates, recurrence, and arrival and
 departure alerts. It requests full Reminders access. The accounts configured
 in iOS handle sync, and Apple's Reminders service delivers the alerts. Location
 alerts need Location Services enabled in iOS. With a date and time selected,
-Early Alert adds an extra alert before the due time. Use the editor’s map to
-search for a place, drop a pin, or pick your current location. Luna requests
-foreground location access when you choose Current Location. Luna stores its
-flags, tags, subtasks, photo attachments, and default-list preference on the
-device. Without a Luna default, both actions use the system default list.
+Early Alert adds an extra alert before the due time. Repeat includes weekday,
+weekend, and biweekly presets. Custom Repeat lets you set an interval, weekly
+days or monthly dates, and an optional end date or occurrence count. Luna keeps
+other EventKit recurrence patterns when you edit reminder details. Use the
+editor’s map to search for a place, drop a pin, or pick your current location.
+Luna requests foreground location access when you choose Current Location.
+It stores flags, tags, subtasks, photo attachments, and the default-list
+preference on the device. Without a Luna default, both actions use the system
+default list.
 
 ## Shortcuts
 
 - **Create Reminder** requires **Text**. Leave **List** blank to use the default,
   or pick a writable list. **Alert Time** is optional. **Repeat** and
-  **Early Alert in Minutes** require an alert time. **Location** accepts a
-  Shortcuts location. It defaults to **Arriving** and a 200 m radius. Date and
+  **Early Alert in Minutes** require an alert time. **Repeat** includes
+  weekday, weekend, and biweekly presets. **Location** accepts a Shortcuts
+  location. It defaults to **Arriving** and a 200 m radius. Date and
   location can be used together.
 - **Generate Reminder Wallpaper** accepts an optional **List Name**. It returns
   an opaque portrait PNG at the built-in display's native pixel dimensions.

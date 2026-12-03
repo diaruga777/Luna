@@ -48,14 +48,25 @@ enum LocationTrigger: String, AppEnum {
 }
 
 enum RepeatTrigger: String, AppEnum {
-    case daily, weekly, monthly, yearly
+    case daily, weekly, monthly, yearly, weekdays, weekends, biweekly
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Repeat"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .daily: "Daily", .weekly: "Weekly", .monthly: "Monthly", .yearly: "Yearly"
+        .daily: "Daily", .weekly: "Weekly", .monthly: "Monthly", .yearly: "Yearly",
+        .weekdays: "Weekdays", .weekends: "Weekends", .biweekly: "Every 2 Weeks"
     ]
 
-    var reminderRepeat: ReminderRepeat? { ReminderRepeat(rawValue: rawValue) }
+    var reminderRepeat: ReminderRepeat {
+        switch self {
+        case .daily: return .daily
+        case .weekly: return .weekly
+        case .monthly: return .monthly
+        case .yearly: return .yearly
+        case .weekdays: return .weekdays
+        case .weekends: return .weekends
+        case .biweekly: return .biweekly
+        }
+    }
 }
 
 struct CreateLunaReminderIntent: AppIntent {

@@ -206,6 +206,112 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertTrue(matches.isEmpty)
     }
 
+    func testShortcutsSaveWeekdaysAndBiweeklyRecurrence() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+        let action = CreateLunaReminderIntent()
+        action.text = "Workday reminder"
+        action.list = ReminderListEntity(id: list.calendarIdentifier, name: list.title, account: list.source.title)
+        action.alertTime = Date.now.addingTimeInterval(86_400)
+        action.repeatFrequency = .weekdays
+        _ = try await action.perform()
+
+        action.text = "Fortnightly reminder"
+        action.repeatFrequency = .biweekly
+        _ = try await action.perform()
+        let reminders = try await store.reminders(in: list)
+        let weekdays = try XCTUnwrap(reminders.first { $0.title == "Workday reminder" })
+        let biweekly = try XCTUnwrap(reminders.first { $0.title == "Fortnightly reminder" })
+        XCTAssertEqual(ReminderRepeat(rules: weekdays.recurrenceRules), .weekdays)
+        XCTAssertEqual(ReminderRepeat(rules: biweekly.recurrenceRules), .biweekly)
+        XCTAssertEqual(biweekly.recurrenceRules?.first?.interval, 2)
+    }
+
+    func testCustomWeeklyAndMonthlyRulesRoundTrip() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+        let date = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down) + 86_400)
+        let due = ReminderDue(date: date, includesTime: true)
+        let everyOtherWeek = ReminderRepeatPattern(frequency: .weekly, interval: 2, weekdays: [.tuesday, .thursday],
+                                                   limit: .date(date.addingTimeInterval(90 * 86_400)))
+        let twiceAMonth = ReminderRepeatPattern(frequency: .monthly, monthDays: [15, -1], limit: .occurrences(8))
+        for pattern in [everyOtherWeek, twiceAMonth] {
+            let repeatChoice = ReminderRepeat.pattern(pattern)
+            let saved = try store.save(ReminderDraft(title: "Custom schedule", listID: list.calendarIdentifier, due: due,
+                                                      repeatChoice: repeatChoice, earlyAlert: .minutesBefore(15)))
+            let fetched = try store.reminder(id: saved.calendarItemIdentifier)
+            XCTAssertEqual(ReminderRepeat(rules: fetched.recurrenceRules), repeatChoice)
+            XCTAssertEqual(ReminderEarlyAlert(reminder: fetched), .minutesBefore(15))
+        }
+    }
+
+    func testImportedOrdinalRecurrenceSurvivesTitleEdits() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+        let eventStore = EKEventStore()
+        let reminder = EKReminder(eventStore: eventStore)
+        reminder.calendar = try XCTUnwrap(eventStore.calendar(withIdentifier: list.calendarIdentifier))
+        reminder.title = "Second Tuesday"
+        let due = ReminderDue(date: Date.now.addingTimeInterval(86_400), includesTime: true)
+        reminder.dueDateComponents = due.components
+        let secondTuesday = EKRecurrenceDayOfWeek(.tuesday, weekNumber: 2)
+        reminder.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, daysOfTheWeek: [secondTuesday],
+                                                   daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil,
+                                                   daysOfTheYear: nil, setPositions: nil, end: nil))
+        try eventStore.save(reminder, commit: true)
+
+        let id = reminder.calendarItemIdentifier
+        let imported = try store.reminder(id: id)
+        XCTAssertEqual(ReminderRepeat(rules: imported.recurrenceRules), .existing)
+        let edited = try store.save(ReminderDraft(title: "Team check-in", listID: list.calendarIdentifier), editing: id,
+                                    updateDue: false, updateLocation: false)
+        let fetched = try store.reminder(id: edited.calendarItemIdentifier)
+        XCTAssertEqual(fetched.title, "Team check-in")
+        XCTAssertEqual(fetched.recurrenceRules?.first?.daysOfTheWeek?.first?.dayOfTheWeek, .tuesday)
+        XCTAssertEqual(fetched.recurrenceRules?.first?.daysOfTheWeek?.first?.weekNumber, 2)
+    }
+
+    func testCompletingFridaySchedulesMonday() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+
+        let calendar = Calendar.current
+        let friday = try XCTUnwrap(calendar.nextDate(after: .now, matching: DateComponents(hour: 9, minute: 0, second: 0, weekday: 6),
+                                                     matchingPolicy: .nextTime))
+        let monday = try XCTUnwrap(calendar.date(byAdding: .day, value: 3, to: friday))
+        let reminder = try store.save(ReminderDraft(title: "Weekday reminder", listID: list.calendarIdentifier,
+                                                    due: ReminderDue(date: friday, includesTime: true), repeatChoice: .weekdays))
+        try store.toggleCompletion(reminder.calendarItemIdentifier)
+
+        let matches = try await store.reminders(in: list)
+        let next = try XCTUnwrap(matches.first { !$0.isCompleted })
+        XCTAssertEqual(ReminderDue(next.dueDateComponents)?.date, monday)
+    }
+
+    func testRepeatCountStopsAfterLastOccurrence() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+
+        let date = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down) + 86_400)
+        let pattern = ReminderRepeatPattern(frequency: .daily, limit: .occurrences(2))
+        let first = try store.save(ReminderDraft(title: "Two occurrences", listID: list.calendarIdentifier,
+                                                 due: ReminderDue(date: date, includesTime: true), repeatChoice: .pattern(pattern)))
+        try store.toggleCompletion(first.calendarItemIdentifier)
+        let afterFirst = try await store.reminders(in: list)
+        let second = try XCTUnwrap(afterFirst.first { !$0.isCompleted })
+        XCTAssertEqual(second.recurrenceRules?.first?.recurrenceEnd?.occurrenceCount, 1)
+
+        try store.toggleCompletion(second.calendarItemIdentifier)
+        let afterSecond = try await store.reminders(in: list)
+        XCTAssertEqual(afterSecond.filter(\.isCompleted).count, 2)
+        XCTAssertFalse(afterSecond.contains { !$0.isCompleted })
+    }
+
     private func requireSimulatorAccess() throws {
         #if targetEnvironment(simulator)
         XCTAssertEqual(ReminderStore.authorization, .fullAccess, "Grant Reminders permission to the app on the test simulator.")

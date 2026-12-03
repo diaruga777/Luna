@@ -37,6 +37,22 @@ final class ReminderFlowTests: XCTestCase {
         earlyAlert.tap()
         app.buttons["15 minutes before"].tap()
         XCTAssertEqual(earlyAlert.value as? String, "15 minutes before")
+
+        let repeatButton = app.buttons["reminder-repeat"]
+        repeatButton.tap()
+        app.buttons["Custom Repeat…"].tap()
+        let done = app.buttons["save-reminder-repeat"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        app.switches["repeat-weekday-3"].tap()
+        app.switches["repeat-weekday-5"].tap()
+        let afterCount = app.segmentedControls["reminder-repeat-limit"].buttons["After Count"]
+        for _ in 0..<4 where !afterCount.isHittable { app.swipeUp() }
+        afterCount.tap()
+        let count = app.textFields["reminder-repeat-count"]
+        count.tap()
+        count.typeText("1")
+        done.tap()
+        XCTAssertEqual(repeatButton.label, "Repeat: Custom")
         app.buttons["save-reminder"].tap()
 
         let row = app.staticTexts[originalTitle]
@@ -44,6 +60,7 @@ final class ReminderFlowTests: XCTestCase {
         row.tap()
         XCTAssertTrue(text.waitForExistence(timeout: 5))
         XCTAssertEqual(earlyAlert.value as? String, "15 minutes before")
+        XCTAssertEqual(repeatButton.label, "Repeat: Custom")
         text.tap()
         text.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: originalTitle.count) + editedTitle)
         app.buttons["save-reminder"].tap()

@@ -108,9 +108,11 @@ final class ReminderStore {
 
         let previousDue = ReminderDue(reminder.dueDateComponents)
         let due = updateDue ? draft.due : previousDue
-        let repeats = draft.repeatChoice.map { $0 != .never } ?? reminder.hasRecurrenceRules
+        let repeatUpdate = draft.repeatChoice == .existing ? nil : draft.repeatChoice
+        let repeats = repeatUpdate.map { $0 != .never } ?? reminder.hasRecurrenceRules
         guard !repeats || due != nil else { throw ReminderProblem.repeatNeedsDate }
-        let rebuildTimeAlarms = updateDue || (due?.includesTime == true && draft.repeatChoice != nil) || draft.earlyAlert != nil
+        let recurrence = try due.flatMap { try repeatUpdate?.editablePattern?.makeRule(dueDate: $0.date) }
+        let rebuildTimeAlarms = updateDue || (due?.includesTime == true && repeatUpdate != nil) || draft.earlyAlert != nil
         let earlyOffsets = rebuildTimeAlarms
             ? try advanceOffsets(draft.earlyAlert, due: due, previousDue: previousDue, in: reminder)
             : []
@@ -129,8 +131,8 @@ final class ReminderStore {
             reminder.alarms?.filter { $0.structuredLocation != nil }.forEach { reminder.removeAlarm($0) }
             if let locationAlarm { reminder.addAlarm(locationAlarm) }
         }
-        if let repeatChoice = draft.repeatChoice {
-            reminder.recurrenceRules = repeatChoice.rule.map { [$0] }
+        if repeatUpdate != nil {
+            reminder.recurrenceRules = recurrence.map { [$0] }
         }
         try eventStore.save(reminder, commit: true)
         return reminder

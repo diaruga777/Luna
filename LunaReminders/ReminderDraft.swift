@@ -6,6 +6,7 @@ enum ReminderProblem: LocalizedError {
     case emptyText, emptyListName, noAccount, invalidLink, placeNotFound
     case missingPlace, invalidRadius, repeatNeedsDate, missingReminder, fetchFailed
     case wallpaperFailed, photoFailed, earlyAlertNeedsTime, invalidEarlyAlert
+    case invalidRepeatInterval, invalidRepeatDays, invalidRepeatEnd
 
     var errorDescription: String? {
         switch self {
@@ -22,46 +23,15 @@ enum ReminderProblem: LocalizedError {
         case .missingPlace: return String(localized: "Choose a location for the alert.")
         case .invalidRadius: return String(localized: "Enter a radius of zero or more metres.")
         case .repeatNeedsDate: return String(localized: "Add a due date to repeat this reminder.")
+        case .invalidRepeatInterval: return String(localized: "Enter a positive number between repeats.")
+        case .invalidRepeatDays: return String(localized: "Enter days from 1 to 31, separated by commas. Use -1 for the last day.")
+        case .invalidRepeatEnd: return String(localized: "Choose an end date on or after the due date, or enter a positive number of occurrences.")
         case .earlyAlertNeedsTime: return String(localized: "Set a date and time for an early alert.")
         case .invalidEarlyAlert: return String(localized: "Choose a valid number of minutes before the due time.")
         case .missingReminder: return String(localized: "That reminder could not be found.")
         case .fetchFailed: return String(localized: "Couldn’t load your reminders. Try again.")
         case .photoFailed: return String(localized: "Couldn’t open that photo.")
         case .wallpaperFailed: return String(localized: "Couldn’t make the wallpaper.")
-        }
-    }
-}
-
-enum ReminderRepeat: String, CaseIterable {
-    case never, daily, weekly, monthly, yearly
-
-    var title: String {
-        switch self {
-        case .never: return String(localized: "Never")
-        case .daily: return String(localized: "Daily")
-        case .weekly: return String(localized: "Weekly")
-        case .monthly: return String(localized: "Monthly")
-        case .yearly: return String(localized: "Yearly")
-        }
-    }
-
-    var rule: EKRecurrenceRule? {
-        switch self {
-        case .never: return nil
-        case .daily: return EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: nil)
-        case .weekly: return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil)
-        case .monthly: return EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, end: nil)
-        case .yearly: return EKRecurrenceRule(recurrenceWith: .yearly, interval: 1, end: nil)
-        }
-    }
-
-    init(_ frequency: EKRecurrenceFrequency?) {
-        switch frequency {
-        case .daily: self = .daily
-        case .weekly: self = .weekly
-        case .monthly: self = .monthly
-        case .yearly: self = .yearly
-        default: self = .never
         }
     }
 }

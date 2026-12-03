@@ -44,7 +44,7 @@ final class ReminderEditorViewController: UIViewController {
         detailsID = id
         details = ReminderDetailsStore.shared.details(for: id)
         savedDue = ReminderDue(reminder?.dueDateComponents) ?? suggestedDue
-        savedRepeat = ReminderRepeat(reminder?.recurrenceRules?.first?.frequency)
+        savedRepeat = ReminderRepeat(rules: reminder?.recurrenceRules)
         savedEarlyAlert = ReminderEarlyAlert(reminder: reminder)
         earlyAlert = savedEarlyAlert
         savedLocation = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil })
@@ -187,12 +187,17 @@ final class ReminderEditorViewController: UIViewController {
         })
         let repeatTitle = repeatChoice.title
         repeatButton.configuration?.title = String(localized: "Repeat: \(repeatTitle)")
-        repeatButton.menu = UIMenu(children: ReminderRepeat.allCases.map { option in
+        let repeatActions = ReminderRepeat.presets.map { option in
             UIAction(title: option.title, state: option == repeatChoice ? .on : .off) { [weak self] _ in
                 self?.repeatChoice = option
                 self?.updateMenus()
             }
-        })
+        }
+        let customRepeat = UIAction(title: String(localized: "Custom Repeat…"),
+                                    state: ReminderRepeat.presets.contains(repeatChoice) ? .off : .on) { [weak self] _ in
+            self?.showRepeatEditor()
+        }
+        repeatButton.menu = UIMenu(children: repeatActions + [customRepeat])
         proximityButton.configuration?.title = proximity.title
         proximityButton.menu = UIMenu(children: ReminderProximity.allCases.map { option in
             UIAction(title: option.title, state: option == proximity ? .on : .off) { [weak self] _ in
@@ -209,6 +214,15 @@ final class ReminderEditorViewController: UIViewController {
         }
         let custom = UIAction(title: String(localized: "Custom Radius…")) { [weak self] _ in self?.editRadius() }
         radiusButton.menu = UIMenu(children: presets + [custom])
+    }
+
+    private func showRepeatEditor() {
+        let pattern = repeatChoice.editablePattern ?? ReminderRepeatPattern(frequency: .weekly)
+        let editor = ReminderRepeatEditorViewController(pattern: pattern, dueDate: datePicker.date) { [weak self] updated in
+            self?.repeatChoice = .pattern(updated)
+            self?.updateMenus()
+        }
+        navigationController?.pushViewController(editor, animated: true)
     }
 
     private func updateEarlyAlertMenu() {

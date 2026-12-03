@@ -1,3 +1,6 @@
 {
-  "description": "Luna: Save Anything"
+  "description": "Luna Reader is the most flexible and extensible offline reader out there.\n\n• Read in app, speed read, listen to articles as podcasts, or sync to an e-reader.\n• Fast & Convenient: save websites and links with an Action Button press\n• Import and export common document formats; use Luna Reader to convert and move documents\n• Extend Luna Reader with email integration and custom plugins\n• Deep Shortcuts integration lets you infinitely customize what and where you read\n• Integrated with other Luna apps: Luna Music & Podcasts lets you add articles as audio to your podcast queue\n\nLuna Reader is vibe coded and completely free. You can see the source code at https://github.com/diaruga777/Luna.\n\nScreenshot credits\n“Solar eclipse” by Wikipedia contributors (CC BY-SA 4.0), shown as extracted by Luna Reader. https://en.wikipedia.org/wiki/Solar_eclipse\nEclipse photos via Wikimedia Commons. Displayed at app size, with the 1999 image cropped for the article banner.\n• Luc Viatour (CC BY-SA 3.0) https://commons.wikimedia.org/wiki/File:Solar_eclipse_1999_4.jpg\n• Dpickd1 (CC BY 4.0) https://commons.wikimedia.org/wiki/File:2023_Annual_Eclipse.jpg\n• Yurakum (CC BY-SA 4.0) https://commons.wikimedia.org/wiki/File:Sun_eclipse_25_oct_2022_in_Saratov.jpg",
+  "keywords": "readlater,webclipper,epub,pdf,rsvp,kindle,xteink,reading,speedread,tts,safari,shortcuts",
+  "promotionalText": "The most powerful and flexible offline reader",
+  "supportUrl": "https://luna-site-bm6.pages.dev/support/reader/"
 }

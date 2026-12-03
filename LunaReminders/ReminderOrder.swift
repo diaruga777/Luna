@@ -1,10 +1,13 @@
 import EventKit
 
 enum ReminderOrder: String, CaseIterable {
-    case due, newest, title, priority
+    case automatic, due, newest, title, priority
+
+    private static let soonWindow: TimeInterval = 24 * 60 * 60
 
     var label: String {
         switch self {
+        case .automatic: return String(localized: "Due Soon, Then Newest")
         case .due: return String(localized: "Due Date")
         case .newest: return String(localized: "Newest First")
         case .title: return String(localized: "Title")
@@ -12,14 +15,50 @@ enum ReminderOrder: String, CaseIterable {
         }
     }
 
-    func compare(_ a: EKReminder, _ b: EKReminder) -> Bool {
+    func sorted(_ reminders: [EKReminder], now: Date = .now, calendar: Calendar = .current) -> [EKReminder] {
+        guard self == .automatic else {
+            return reminders.sorted { a, b in
+                if a.isCompleted != b.isCompleted { return !a.isCompleted }
+                return compare(a, b)
+            }
+        }
+        let endOfToday = calendar.dateInterval(of: .day, for: now)?.end ?? now
+        let soon = now.addingTimeInterval(Self.soonWindow)
+        let ranked = reminders.map { reminder in
+            let rank: Int
+            if reminder.isCompleted {
+                rank = 3
+            } else if let date = Self.firstScheduledDate(for: reminder) {
+                if date < endOfToday || date <= now { rank = 0 }
+                else if date <= soon { rank = 1 }
+                else { rank = 2 }
+            } else {
+                rank = 2
+            }
+            return (reminder: reminder, rank: rank)
+        }
+        return ranked.sorted { a, b in
+            if a.rank != b.rank { return a.rank < b.rank }
+            return Self.newest(a.reminder, b.reminder)
+        }.map(\.reminder)
+    }
+
+    static func firstScheduledDate(for reminder: EKReminder) -> Date? {
+        let due = ReminderDue(reminder.dueDateComponents)?.date
+        let reference = due ?? ReminderDue(reminder.startDateComponents)?.date
+        var first = due
+        for alarm in reminder.alarms ?? [] where alarm.structuredLocation == nil {
+            guard let date = alarm.absoluteDate ?? reference?.addingTimeInterval(alarm.relativeOffset),
+                  date.timeIntervalSinceReferenceDate.isFinite else { continue }
+            first = min(first ?? date, date)
+        }
+        return first
+    }
+
+    private func compare(_ a: EKReminder, _ b: EKReminder) -> Bool {
         switch self {
+        case .automatic, .newest: return Self.newest(a, b)
         case .due: return Self.due(a, b)
-        case .newest:
-            let left = a.creationDate ?? .distantPast
-            let right = b.creationDate ?? .distantPast
-            if left != right { return left > right }
-            return Self.title(a, b)
         case .title: return Self.title(a, b)
         case .priority:
             let left = a.priority == 0 ? Int.max : a.priority
@@ -27,6 +66,13 @@ enum ReminderOrder: String, CaseIterable {
             if left != right { return left < right }
             return Self.due(a, b)
         }
+    }
+
+    private static func newest(_ a: EKReminder, _ b: EKReminder) -> Bool {
+        let left = a.creationDate ?? .distantPast
+        let right = b.creationDate ?? .distantPast
+        if left != right { return left > right }
+        return a.calendarItemIdentifier < b.calendarItemIdentifier
     }
 
     private static func due(_ a: EKReminder, _ b: EKReminder) -> Bool {

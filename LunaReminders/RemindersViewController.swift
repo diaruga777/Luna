@@ -168,9 +168,10 @@ final class RemindersViewController: UIViewController {
 
     private func render() {
         let calendar = Calendar.current
+        let now = Date.now
         let query = search.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let order = store.reminderOrder
-        visible = all.filter { reminder in
+        let matching = all.filter { reminder in
             let details = detailsStore.details(for: reminder.calendarItemIdentifier)
             let due = ReminderDue(reminder.dueDateComponents)
             let matchesScope: Bool
@@ -190,10 +191,8 @@ final class RemindersViewController: UIViewController {
             return query.isEmpty || (reminder.title?.localizedStandardContains(query) ?? false)
                 || (reminder.notes?.localizedStandardContains(query) ?? false)
                 || details.tags.contains(where: { $0.localizedStandardContains(query) })
-        }.sorted { left, right in
-            if left.isCompleted != right.isCompleted { return !left.isCompleted }
-            return order.compare(left, right)
         }
+        visible = order.sorted(matching, now: now, calendar: calendar)
         let calendarList = scope.listID.flatMap { try? store.list(id: $0) }
         heading.text = calendarList?.title ?? scope.title
         let count = visible.count

@@ -18,7 +18,7 @@ enum ReminderWallpaper {
     static func make(list: EKCalendar, store: ReminderStore, screen: UIScreen) async throws -> Data {
         let name = list.title
         let reminders = try await store.reminders(in: list)
-        let titles = reminders.filter { !$0.isCompleted }.sorted(by: store.reminderOrder.compare).compactMap(\.title)
+        let titles = store.reminderOrder.sorted(reminders.filter { !$0.isCompleted }).compactMap(\.title)
         let pixelSize = screen.nativeBounds.size
         let portraitPixels = CGSize(width: min(pixelSize.width, pixelSize.height),
                                     height: max(pixelSize.width, pixelSize.height))

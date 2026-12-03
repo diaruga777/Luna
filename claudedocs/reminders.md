@@ -17,6 +17,11 @@ It stores flags, tags, subtasks, photo attachments, and the default-list
 preference on the device. Without a Luna default, both actions use the system
 default list.
 
+The default sort puts overdue reminders and reminders due or alerting today
+first, followed by those due or alerting within the next 24 hours. Within each
+group, and for everything else, the newest-created reminders come first.
+Location alerts do not have a scheduled time. Choose another order in Sort By.
+
 ## Shortcuts
 
 - **Create Reminder** requires **Text**. Leave **List** blank to use the default,

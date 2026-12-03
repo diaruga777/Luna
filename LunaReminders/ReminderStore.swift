@@ -53,7 +53,7 @@ final class ReminderStore {
     }
 
     var reminderOrder: ReminderOrder {
-        get { preferences.string(forKey: reminderOrderKey).flatMap(ReminderOrder.init(rawValue:)) ?? .due }
+        get { preferences.string(forKey: reminderOrderKey).flatMap(ReminderOrder.init(rawValue:)) ?? .automatic }
         set { preferences.set(newValue.rawValue, forKey: reminderOrderKey) }
     }
 

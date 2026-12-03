@@ -35,6 +35,12 @@
                BuildableName="LunaRemindersTests.xctest" BlueprintName="LunaRemindersTests"
                ReferencedContainer="container:Luna.xcodeproj"/>
          </TestableReference>
+
+         <TestableReference skipped="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4DAE1B00000000000000002F"
+               BuildableName="LunaRemindersUITests.xctest" BlueprintName="LunaRemindersUITests"
+               ReferencedContainer="container:Luna.xcodeproj"/>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

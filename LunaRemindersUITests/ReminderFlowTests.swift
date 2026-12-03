@@ -1,0 +1,117 @@
+import XCTest
+
+final class ReminderFlowTests: XCTestCase {
+    func testCreateListEditReminderAndPreviewWallpaper() throws {
+        #if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let listName = "Weekend " + UUID().uuidString.prefix(5)
+        let originalTitle = "Pick up film"
+        let editedTitle = "Pick up developed film"
+        app.launch()
+
+        let lists = app.buttons["reminder-lists"]
+        XCTAssertTrue(lists.waitForExistence(timeout: 10))
+        lists.tap()
+        app.buttons["New List"].tap()
+        let name = app.textFields["list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(String(listName))
+        app.buttons["save-list"].tap()
+
+        let heading = app.staticTexts["reminder-heading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertEqual(heading.label, listName)
+
+        app.buttons["new-reminder"].tap()
+        let text = app.textFields["reminder-text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText(originalTitle)
+        app.buttons["save-reminder"].tap()
+
+        let row = app.staticTexts[originalTitle]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: originalTitle.count) + editedTitle)
+        app.buttons["save-reminder"].tap()
+        XCTAssertTrue(app.staticTexts[editedTitle].waitForExistence(timeout: 5))
+
+        let options = app.buttons["reminder-options"]
+        options.tap()
+        app.buttons["Make Wallpaper"].tap()
+        let preview = app.images["Reminder wallpaper preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 6))
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Reminder wallpaper preview"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        app.navigationBars["Reminder Wallpaper"].buttons["Done"].tap()
+
+        let marker = app.buttons.matching(identifier: "complete-reminder").firstMatch
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        marker.tap()
+        XCTAssertTrue(app.staticTexts["All caught up"].waitForExistence(timeout: 5))
+
+        options.tap()
+        app.buttons["Delete List"].tap()
+        app.alerts.buttons["Delete"].tap()
+        let allReminders = NSPredicate(format: "label == %@", "All Reminders")
+        expectation(for: allReminders, evaluatedWith: heading)
+        waitForExpectations(timeout: 5)
+        #else
+        throw XCTSkip("Run the UI flow on an isolated simulator.")
+        #endif
+    }
+
+    func testAppShortcutsCreatesReminderAndRunsWallpaper() throws {
+        #if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let reminders = XCUIApplication()
+        reminders.launch()
+        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+        shortcuts.launch()
+        let library = shortcuts.buttons["Library"]
+        if library.exists, library.isHittable { library.tap() }
+        let allShortcuts = shortcuts.buttons["All Shortcuts"]
+        if allShortcuts.exists, allShortcuts.isHittable { allShortcuts.tap() }
+
+        let create = shortcuts.otherElements["Create Reminder"].firstMatch
+        let wallpaper = shortcuts.otherElements["Reminder Wallpaper"].firstMatch
+        if !create.exists {
+            let appHeading = shortcuts.staticTexts["Luna Reminders"].firstMatch
+            for _ in 0..<8 where !appHeading.isHittable {
+                shortcuts.swipeUp()
+            }
+            XCTAssertTrue(appHeading.isHittable)
+            appHeading.tap()
+        }
+        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        XCTAssertTrue(wallpaper.exists)
+        if shortcuts.alerts.buttons["OK"].exists { shortcuts.alerts.buttons["OK"].tap() }
+        wallpaper.tap()
+        XCTAssertFalse(shortcuts.alerts.firstMatch.exists)
+        create.tap()
+        let prompt = XCUIApplication(bundleIdentifier: "com.apple.ShortcutsUI")
+        let input = prompt.textFields.firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        let title = "Luna shortcut QA " + UUID().uuidString.prefix(5)
+        input.tap()
+        input.typeText(String(title))
+        let done = prompt.buttons["Done"].firstMatch
+        XCTAssertTrue(done.exists)
+        done.tap()
+
+        reminders.activate()
+        let saved = reminders.staticTexts[String(title)]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        saved.swipeLeft()
+        reminders.buttons["Delete"].tap()
+        #else
+        throw XCTSkip("Run the Shortcuts flow on an isolated simulator.")
+        #endif
+    }
+}

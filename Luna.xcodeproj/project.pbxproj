@@ -302,6 +302,13 @@
 			remoteGlobalIDString = 4DAE1B000000000000000001;
 			remoteInfo = LunaReminders;
 		};
+		4DAE1B000000000000000028 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AAA000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4DAE1B000000000000000001;
+			remoteInfo = LunaReminders;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -496,6 +503,7 @@
 		46A48B0E563D455DB012ECD4 /* LunaMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaMacApp.swift; sourceTree = "<group>"; };
 		4DAE1B000000000000000002 /* LunaReminders.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaReminders.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DAE1B000000000000000016 /* LunaRemindersTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaRemindersTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaRemindersUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -678,6 +686,11 @@
 		4DAE1B000000000000000017 /* LunaRemindersTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = LunaRemindersTests;
+			sourceTree = "<group>";
+		};
+		4DAE1B00000000000000002B /* LunaRemindersUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LunaRemindersUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -930,6 +943,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4DAE1B00000000000000002D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -1074,6 +1094,7 @@
 				FD2843812F73AFFCF36C5886 /* LunaVaultShare */,
 				5C570000000000000000AA03 /* LunaWriter */,
 				4DAE1B000000000000000003 /* LunaReminders */,
+				4DAE1B00000000000000002B /* LunaRemindersUITests */,
 				4DAE1B000000000000000017 /* LunaRemindersTests */,
 				4473B31E063C62F84F85FF6E /* LunaLaunchTests */,
 				32F2F3F1CEBA14248C076A3D /* LunaVaultTests */,
@@ -1112,6 +1133,7 @@
 				03209A3839713E5B2151D087 /* LunaVaultShare.appex */,
 				5C570000000000000000AA02 /* LunaWriter.app */,
 				4DAE1B000000000000000002 /* LunaReminders.app */,
+				4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */,
 				4DAE1B000000000000000016 /* LunaRemindersTests.xctest */,
 				644462699E3679C7B4128524 /* LunaLaunchTests.xctest */,
 				3003C6B47040D86EA7FDF019 /* LunaVaultTests.xctest */,
@@ -1859,6 +1881,27 @@
 			productReference = 4DAE1B000000000000000016 /* LunaRemindersTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		4DAE1B00000000000000002F /* LunaRemindersUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DAE1B000000000000000032 /* Build configuration list for PBXNativeTarget "LunaRemindersUITests" */;
+			buildPhases = (
+				4DAE1B00000000000000002C /* Sources */,
+				4DAE1B00000000000000002D /* Frameworks */,
+				4DAE1B00000000000000002E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4DAE1B000000000000000029 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4DAE1B00000000000000002B /* LunaRemindersUITests */,
+			);
+			name = LunaRemindersUITests;
+			productName = LunaRemindersUITests;
+			productReference = 4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1918,6 +1961,7 @@
 				0CEBC49567245F50D79EA991 /* LunaVault */,
 				5C570000000000000000AA01 /* LunaWriter */,
 				4DAE1B000000000000000001 /* LunaReminders */,
+				4DAE1B00000000000000002F /* LunaRemindersUITests */,
 				4DAE1B00000000000000001B /* LunaRemindersTests */,
 				7E30034D8CFBB706C24C9448 /* LunaVaultShare */,
 				5C57000000000000000000B1 /* LunaWriterUITests */,
@@ -2134,6 +2178,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4DAE1B00000000000000001A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B00000000000000002E /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -2563,6 +2614,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4DAE1B00000000000000002C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -2678,6 +2736,11 @@
 			isa = PBXTargetDependency;
 			target = 4DAE1B000000000000000001 /* LunaReminders */;
 			targetProxy = 4DAE1B000000000000000014 /* PBXContainerItemProxy */;
+		};
+		4DAE1B000000000000000029 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4DAE1B000000000000000001 /* LunaReminders */;
+			targetProxy = 4DAE1B000000000000000028 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -4168,6 +4231,38 @@
 			};
 			name = Release;
 		};
+		4DAE1B000000000000000030 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LunaReminders;
+			};
+			name = Debug;
+		};
+		4DAE1B000000000000000031 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LunaReminders;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -4411,6 +4506,15 @@
 			buildConfigurations = (
 				4DAE1B00000000000000001C /* Debug */,
 				4DAE1B00000000000000001D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DAE1B000000000000000032 /* Build configuration list for PBXNativeTarget "LunaRemindersUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DAE1B000000000000000030 /* Debug */,
+				4DAE1B000000000000000031 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

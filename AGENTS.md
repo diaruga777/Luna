@@ -79,15 +79,13 @@ existing app and keychain; if it is still uncertain, ask the user instead of
 guessing or signing ad hoc. Verify the staged app's signature before launch
 with `codesign -dv --verbose=2`.
 
-**Plugins and premium.** Only Kindle and Xteink under
+**Plugins.** Only Kindle and Xteink under
 `LunaLibraries/Sources/LunaBundledPlugins/Plugins` ship in app resources. Media
 and transcript sources live under `docs/plugins/media`; regenerate the optional
 `docs/plugins/bundles/Luna-Media.lunabundle` with
 `scripts/build_media_plugin_bundle.py` after changing those sources. Never copy
 that bundle into app resources. Plugin bundle import previews and consents each
-member before activation. Plugin creation is gated by `LunaPremium`; paid access
-is shared in the App Group after StoreKit verification. Free access is strictly
-in memory for the current app launch. See `claudedocs/premium.md`.
+member before activation.
 
 ## User-facing copy
 

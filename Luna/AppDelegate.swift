@@ -13,7 +13,6 @@ import LunaDesignSystem
 import LunaStorage
 import LunaWeekly
 import BackgroundTasks
-import LunaPremium
 import LunaURLClassification
 import UIKit
 import UserNotifications
@@ -81,8 +80,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         assert(AppConfig.resolvedFromInfoPlist, "LunaAppGroupID did not resolve from Info.plist")
         #endif
 
-        if NSClassFromString("XCTestCase") == nil { PremiumAccess.shared.start() }
-
         // Install only what the saved-card hierarchy reads while it is built.
         // Plugins, ingest handlers and maintenance wait for a displayed frame.
         KindWiring.installPresentation()
@@ -112,7 +109,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         // a sending account (`CredentialViewController`), and committing a price
         // alert threshold (the two price editors). `requestAuthorization` is a no-op
         // once the choice has been made, so each of those may ask unconditionally.
-        UNUserNotificationCenter.current().delegate = self
+        let notificationCenter = UNUserNotificationCenter.current()
+        notificationCenter.delegate = self
+        // Older installs can still have repeating requests for the retired offer.
+        let retiredNotificationIDs = ["luna.premium.happyhour.saturday", "luna.premium.happyhour.sunday"]
+        notificationCenter.removePendingNotificationRequests(withIdentifiers: retiredNotificationIDs)
+        notificationCenter.removeDeliveredNotifications(withIdentifiers: retiredNotificationIDs)
 
         // Mail fetch only where there's a mailbox to read: Downloader and Price
         // Tracker share by plain URL and connect no account (see `sharesByEmail`).
@@ -485,12 +487,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        if PremiumHappyHourReminders.identifiers.contains(response.notification.request.identifier) {
-            guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-            let url = URL(string: "\(LunaDeepLink.ownScheme)://premium")!
-            await UIApplication.shared.open(url)
-            return
-        }
         let info = response.notification.request.content.userInfo
         guard let link = info[Self.pluginDeepLinkUserInfoKey] as? String,
               let url = URL(string: link)

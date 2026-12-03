@@ -51,7 +51,7 @@ def owner(path):
         return 'Writer'
     if 'Vault' in module:
         return 'Vault'
-    if module in ['LunaAppConfig', 'LunaPremium']:
+    if module == 'LunaAppConfig':
         return 'All apps'
     return 'Reader'
 
@@ -141,7 +141,6 @@ def contracts():
         ('Reader', 'Weekly proposal', 'A new proposed weekly pick is available to the key holder.', 'LunaLibraries/Sources/LunaWeekly/WeeklySaveRefresher.swift', 'weeklyProposal-<UUID>', 'lunaNotificationType = weeklyProposal', 'Alert and sound; no dedicated proposal-tap handler in AppDelegate.'),
         ('Reader', 'Plugin notification', 'A consented plugin calls luna.notifications.post; clear removes that plugin’s own notifications.', 'LunaLibraries/Sources/LunaPluginExport/Bridges/PluginNotificationsBridge.swift', 'plugin.<pluginID>.<identifier>', 'Optional lunaPluginDeepLink', 'App-process only; requires existing notification permission. Tapping a deep link routes through Reader’s URL handler.'),
         ('Reader', 'Xteink Wi-Fi transfer', 'The reader is ready for a Wi-Fi transfer; foreground Luna to continue.', 'LunaLibraries/Sources/LunaSend/XteinkCrossPointTransfer.swift', 'xteink-wifi-transfer', 'No custom payload', 'Alert and sound; opens the app.'),
-        ('All apps', 'Premium happy-hour reminder', 'Explicitly enabled weekend reminders, local time Saturday and Sunday at 14:00. Shared premium UI schedules under the calling app’s identity.', 'LunaLibraries/Sources/LunaPremium/PremiumHappyHourReminders.swift', 'luna.premium.happyhour.saturday / .sunday', 'No custom payload', 'Repeating calendar alerts. Reader’s tap handler opens its premium screen; no equivalent special route was found in companion delegates.'),
         ('Music', 'New podcast episode', 'A followed show has notifications enabled and a new episode arrives during refresh.', 'LunaLibraries/Sources/LunaMusicCore/PodcastEpisodeNotifications.swift', 'podcast.<showID>.<episodeID>', 'podcastEpisodeID; category podcast.new-episode', 'Tap opens episode. Actions: podcast.add-to-queue and podcast.play-next enqueue without starting playback. Declined/disabled alerts are discarded.'),
     ]
     for app, title, description, source, identifier, payload, handling in notices:

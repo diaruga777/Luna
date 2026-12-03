@@ -54,7 +54,7 @@ xcodebuild build -project Luna.xcodeproj -scheme LunaReader \
 open .build-dd/Build/Products/Debug-iphonesimulator/LunaReader.app
 ```
 
-The App Store listing remains **Luna: Save Anything**, and the bundle ID remains
+The App Store listing is **Luna Reader**, and the bundle ID is
 `com.hsanabria.luna`. The former standalone Reader, Shopping/Price Tracker and
 Downloader apps are retired. `LunaReader` is the unit-test host.
 

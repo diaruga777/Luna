@@ -1,4 +1,3 @@
-import LunaPremium
 import UIKit
 import UserNotifications
 import LunaWriterLibraryUI
@@ -9,7 +8,6 @@ final class WriterAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotific
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        PremiumAccess.shared.start()
         WriterWiring.install()
         UNUserNotificationCenter.current().delegate = self
         if NSClassFromString("XCTestCase") == nil {

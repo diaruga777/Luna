@@ -72,7 +72,7 @@ settings, passwords, pairing keys and granted permissions stay on the device.
 Single `.js`, pasted source and existing `.luna` handoffs still work. The paste editor keeps the source available for correction when its header fails preview.
 
 Creating a new plugin from Settings, a failed save or a handoff uses the shared
-premium gate in `PluginCreateViewController`; see [premium.md](premium.md).
+plugin authoring screen in `PluginCreateViewController`.
 Creation always exposes the system navigation bar: pushed screens use Back,
 and modal roots offer Cancel. Show Source uses the system Back button too;
 custom settings headers restore the navigation bar before opening it.

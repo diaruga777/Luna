@@ -25,7 +25,7 @@ ICLOUD_CONTAINER_ID = iCloud.$(PRODUCT_BUNDLE_PREFIX)
 // Human-visible app name prefix, e.g. "Luna Reader".
 DISPLAY_NAME_PREFIX = Luna
 
-// The central app's App Store Connect record ("Luna: Save Anything", created
+// The central app's App Store Connect record ("Luna Reader", created
 // 2026-08-13 with app id 6800900997).
 // `$()` preserves `//` inside an xcconfig value instead of starting a comment.
 LUNA_READER_APP_STORE_URL = https:/$()/apps.apple.com/app/id6800900997

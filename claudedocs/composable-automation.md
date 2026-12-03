@@ -50,8 +50,7 @@ and their contents are private to command history.
 Entities expose properties for Shortcuts magic variables. Actions resolve IDs
 against current storage instead of trusting stale snapshots. Queries do not
 request Apple Music access or auto-pair a Mac. Vault export/delete require device
-authentication. Destructive intents ask for confirmation. Existing premium and
-voice credentials still apply. Private implementation objects such as caches,
+authentication. Destructive intents ask for confirmation. Existing voice credentials still apply. Private implementation objects such as caches,
 credentials, transfer internals and search sidecars are not public entities.
 
 IndexedEntity projections refresh at app launch, foreground and local mutations.

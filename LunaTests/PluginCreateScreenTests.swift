@@ -8,7 +8,6 @@
 
 import LunaDesignSystem
 import LunaModels
-import LunaPremium
 import LunaPluginUI
 import LunaStorage
 import UIKit
@@ -21,7 +20,7 @@ final class PluginCreateScreenTests: XCTestCase {
         let window = try await hostExitFlow(root)
         defer { window.isHidden = true }
         let screen = PluginCreateViewController(prefill: "Save recipes", handoffStore: temporaryHandoffStore(),
-            launcher: RecordingCreateLauncher(), premiumState: unlockedState())
+            launcher: RecordingCreateLauncher())
         let navigation = UINavigationController(rootViewController: screen)
         root.present(navigation, animated: false)
         try await Task.sleep(for: .milliseconds(100))
@@ -41,7 +40,7 @@ final class PluginCreateScreenTests: XCTestCase {
         defer { window.isHidden = true }
         navigation.setNavigationBarHidden(true, animated: false)
         let screen = PluginCreateViewController(prefill: "Save recipes", handoffStore: temporaryHandoffStore(),
-            launcher: RecordingCreateLauncher(), premiumState: unlockedState())
+            launcher: RecordingCreateLauncher())
         navigation.pushViewController(screen, animated: false)
         for _ in 0..<100 {
             if !navigation.isNavigationBarHidden { break }
@@ -59,30 +58,6 @@ final class PluginCreateScreenTests: XCTestCase {
         controller.view.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(100))
         return window
-    }
-    private func unlockedState() -> PremiumAccessState {
-        let defaults = UserDefaults(suiteName: "test.premium.\(UUID().uuidString)")!
-        let state = PremiumAccessState(defaults: defaults)
-        state.continueForFree()
-        return state
-    }
-
-
-    func testTryingToCreateWithoutAccessShowsPremiumAndNeverHandsOff() {
-        let launcher = RecordingCreateLauncher()
-        let store = temporaryHandoffStore()
-        let state = PremiumAccessState(defaults: UserDefaults(suiteName: "test.premium.locked.\(UUID().uuidString)")!)
-        let screen = PluginCreateViewController(prefill: "https://example.com", handoffStore: store,
-            launcher: launcher, premiumState: state)
-        let window = UITestSupport.host(screen)
-        screen.row(LLMHandoffRowView(), didChoose: .chatGPT)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertTrue(launcher.opened.isEmpty)
-        XCTAssertNil(store.pluginRecord())
-        let sheet = screen.presentedViewController as? UINavigationController
-        XCTAssertEqual(sheet?.topViewController?.title, "Premium features")
-        sheet?.dismiss(animated: false)
-        window.isHidden = true
     }
 
     func testAFailedSavePrefillsTheURLTheFailureAndTheMatchedPlugins() {
@@ -116,7 +91,7 @@ final class PluginCreateScreenTests: XCTestCase {
         let launcher = RecordingCreateLauncher()
         let screen = PluginCreateViewController(
             prefill: "https://recipes.example.com/slow-roast — save the recipe",
-            handoffStore: temporaryHandoffStore(), launcher: launcher, premiumState: unlockedState())
+            handoffStore: temporaryHandoffStore(), launcher: launcher)
         _ = UITestSupport.host(screen)
 
         screen.row(LLMHandoffRowView(), didChoose: .chatGPT)
@@ -133,7 +108,7 @@ final class PluginCreateScreenTests: XCTestCase {
         let store = temporaryHandoffStore()
         let first = PluginCreateViewController(
             prefill: "https://recipes.example.com/a — save the recipe",
-            handoffStore: store, launcher: RecordingCreateLauncher(), premiumState: unlockedState())
+            handoffStore: store, launcher: RecordingCreateLauncher())
         _ = UITestSupport.host(first)
         first.row(LLMHandoffRowView(), didChoose: .chatGPT)
 
@@ -145,7 +120,7 @@ final class PluginCreateScreenTests: XCTestCase {
         XCTAssertEqual(host, "recipes.example.com")
 
         let second = PluginCreateViewController(
-            handoffStore: store, launcher: RecordingCreateLauncher(), premiumState: unlockedState())
+            handoffStore: store, launcher: RecordingCreateLauncher())
         _ = UITestSupport.host(second)
         XCTAssertTrue(
             textViews(in: second).contains(
@@ -154,7 +129,7 @@ final class PluginCreateScreenTests: XCTestCase {
 
     func testAnEmptyDescriptionAsksForOneRatherThanOpeningAProvider() {
         let launcher = RecordingCreateLauncher()
-        let screen = PluginCreateViewController(handoffStore: temporaryHandoffStore(), launcher: launcher, premiumState: unlockedState())
+        let screen = PluginCreateViewController(handoffStore: temporaryHandoffStore(), launcher: launcher)
         _ = UITestSupport.host(screen)
 
         screen.row(LLMHandoffRowView(), didChoose: .claude)
@@ -167,7 +142,7 @@ final class PluginCreateScreenTests: XCTestCase {
         let store = temporaryHandoffStore()
         let description = String(repeating: "保存", count: 600)
         let screen = PluginCreateViewController(
-            prefill: description, handoffStore: store, launcher: launcher, premiumState: unlockedState())
+            prefill: description, handoffStore: store, launcher: launcher)
         _ = UITestSupport.host(screen)
         let prompt = LLMHandoffPrompts.pluginCreation(description: description, host: nil)
         XCTAssertNil(LLMDeepLink.url(for: .chatGPT, prompt: prompt))

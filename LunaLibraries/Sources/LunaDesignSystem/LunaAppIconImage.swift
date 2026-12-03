@@ -27,7 +27,7 @@ public enum LunaAppIconImage {
 
     private static func assetName(for app: LunaApp) -> String {
         switch app {
-        case .luna, .reader, .downloader, .priceTracker: return "LunaAppIconLuna"
+        case .luna, .reader, .downloader, .priceTracker: return "LunaAppIconReader"
         case .vault: return "LunaAppIconVault"
         case .writer: return "LunaAppIconWriter"
         }

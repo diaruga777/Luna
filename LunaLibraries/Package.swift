@@ -15,14 +15,14 @@ let package = Package(
         .library(name: "LunaCompanionSharing", targets: ["LunaCompanionSharing"]),
         .library(name: "LunaKeyboardKit", type: .dynamic, targets: [
             "LunaKeyboardCore", "LunaKeyboardUI", "LunaStorage", "LunaAppConfig",
-            "LunaPremium", "LunaCompanionSharing",
+            "LunaCompanionSharing",
         ]),
         .library(name: "LunaPodcastCore", targets: ["LunaPodcastCore"]),
         .library(name: "LunaMusicFiles", targets: ["LunaMusicFiles"]),
         .library(name: "LunaMusicKit", type: .dynamic, targets: [
             "LunaMusicCore", "LunaMusicUI", "LunaPodcastCore", "LunaMusicFiles",
             "LunaMusicSharing", "LunaCompanionShareCore", "LunaCompanionSharing",
-            "LunaPremium", "LunaModels", "LunaStorage", "LunaDesignSystem",
+            "LunaModels", "LunaStorage", "LunaDesignSystem",
             "LunaAudioPlayback",
         ]),
         // MARK: - Per-app kits
@@ -39,7 +39,7 @@ let package = Package(
         // Each kit lists every target its app group reaches directly.
         // Transitive dependencies come along on their own.
         .library(name: "LunaKit", type: .dynamic, targets: [
-            "LunaAppConfig", "LunaPremium", "LunaArchiveReader", "LunaArticleIngest", "LunaAudioPlayback",
+            "LunaAppConfig", "LunaArchiveReader", "LunaArticleIngest", "LunaAudioPlayback",
             "LunaBundledPlugins", "LunaDesignSystem", "LunaDocuments", "LunaEpub",
             "LunaFetch", "LunaGaze", "LunaHTMLClassification", "LunaIngest",
             "LunaIntents", "LunaMailAccount", "LunaMailTransport", "LunaMediaDownload",
@@ -94,7 +94,6 @@ let package = Package(
         .library(name: "LunaSocialUI", targets: ["LunaSocialUI"]),
         .library(name: "LunaIntents", targets: ["LunaIntents"]),
         .library(name: "LunaSavesUI", targets: ["LunaSavesUI"]),
-        .library(name: "LunaPremium", targets: ["LunaPremium"]),
         .library(name: "LunaPluginKit", targets: ["LunaPluginKit"]),
         .library(name: "LunaPluginRuntime", targets: ["LunaPluginRuntime"]),
         .library(name: "LunaPluginIngest", targets: ["LunaPluginIngest"]),
@@ -136,7 +135,6 @@ let package = Package(
     targets: [
         .target(name: "LunaCompanionShareCore", dependencies: ["LunaAppConfig"]),
         .target(name: "LunaCompanionSharing", dependencies: ["LunaCompanionShareCore", "LunaMusicSharing", "LunaStorage"]),
-        .target(name: "LunaPremium", dependencies: ["LunaAppConfig", "LunaModels"]),
         .target(name: "LunaKeyboardCore", dependencies: ["LunaStorage"], resources: [.process("Resources")]),
         .target(name: "LunaKeyboardUI", dependencies: ["LunaKeyboardCore", "LunaStorage"]),
         .target(name: "LunaMusicFiles"),
@@ -365,7 +363,7 @@ let package = Package(
         // the prompts and the browser lock modal.
         .target(name: "LunaPluginUI", dependencies: [
             "LunaPluginRuntime", "LunaPluginIngest", "LunaPluginExport",
-            "LunaDesignSystem", "LunaSavesUI", "LunaArchiveReader", "LunaPremium",
+            "LunaDesignSystem", "LunaSavesUI", "LunaArchiveReader",
         ]),
         // Resources only: the plugins Luna ships with. `.copy` keeps the
         // directory shape, so the catalog enumerates one folder rather than a

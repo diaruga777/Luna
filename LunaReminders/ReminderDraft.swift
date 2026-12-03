@@ -5,7 +5,7 @@ enum ReminderProblem: LocalizedError {
     case permission, noDefaultList, missingList, duplicateList, readOnly
     case emptyText, emptyListName, noAccount, invalidLink, placeNotFound
     case missingPlace, invalidRadius, repeatNeedsDate, missingReminder, fetchFailed
-    case wallpaperFailed, photoFailed
+    case wallpaperFailed, photoFailed, earlyAlertNeedsTime, invalidEarlyAlert
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +22,8 @@ enum ReminderProblem: LocalizedError {
         case .missingPlace: return String(localized: "Choose a location for the alert.")
         case .invalidRadius: return String(localized: "Enter a radius of zero or more metres.")
         case .repeatNeedsDate: return String(localized: "Add a due date to repeat this reminder.")
+        case .earlyAlertNeedsTime: return String(localized: "Set a date and time for an early alert.")
+        case .invalidEarlyAlert: return String(localized: "Choose a valid number of minutes before the due time.")
         case .missingReminder: return String(localized: "That reminder could not be found.")
         case .fetchFailed: return String(localized: "Couldn’t load your reminders. Try again.")
         case .photoFailed: return String(localized: "Couldn’t open that photo.")
@@ -88,12 +90,19 @@ struct ReminderDue: Equatable {
 
     init?(_ components: DateComponents?) {
         guard let components,
-              let date = (components.calendar ?? .current).date(from: components) else { return nil }
+              let date = (components.calendar ?? Self.eventCalendar).date(from: components) else { return nil }
         self.init(date: date, includesTime: components.hour != nil)
     }
 
+    private static var eventCalendar: Calendar {
+        // EventKit expects Gregorian components even when the date picker uses another calendar.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+
     var components: DateComponents {
-        let calendar = Calendar.current
+        let calendar = Self.eventCalendar
         let units: Set<Calendar.Component> = includesTime
             ? [.year, .month, .day, .hour, .minute, .second] : [.year, .month, .day]
         var result = calendar.dateComponents(units, from: date)
@@ -105,6 +114,28 @@ struct ReminderDue: Equatable {
     var label: String {
         if includesTime { return date.formatted(date: .abbreviated, time: .shortened) }
         return date.formatted(date: .abbreviated, time: .omitted)
+    }
+}
+
+enum ReminderEarlyAlert: Equatable {
+    case off
+    case minutesBefore(Int)
+
+    init(reminder: EKReminder?) {
+        self = .off
+        guard let reminder, let due = ReminderDue(reminder.dueDateComponents),
+              let offset = Self.existingOffsets(in: reminder, due: due).max(),
+              let minutes = Int(exactly: (-offset / 60).rounded(.up)) else { return }
+        self = .minutesBefore(minutes)
+    }
+
+    static func existingOffsets(in reminder: EKReminder, due: ReminderDue) -> [TimeInterval] {
+        guard due.includesTime else { return [] }
+        return reminder.alarms?.compactMap { alarm in
+            guard alarm.structuredLocation == nil else { return nil }
+            let offset = alarm.absoluteDate?.timeIntervalSince(due.date) ?? alarm.relativeOffset
+            return offset.isFinite && offset < 0 ? offset : nil
+        } ?? []
     }
 }
 
@@ -144,5 +175,6 @@ struct ReminderDraft {
     var due: ReminderDue?
     var location: ReminderLocation?
     var repeatChoice: ReminderRepeat?
+    var earlyAlert: ReminderEarlyAlert?
     var priority = 0
 }

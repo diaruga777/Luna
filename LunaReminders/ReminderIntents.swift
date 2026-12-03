@@ -74,6 +74,9 @@ struct CreateLunaReminderIntent: AppIntent {
     @Parameter(title: "Alert Time")
     var alertTime: Date?
 
+    @Parameter(title: "Early Alert in Minutes", description: "How many minutes before the alert time to send an extra alert.")
+    var earlyAlertMinutes: Int?
+
     @Parameter(title: "Repeat")
     var repeatFrequency: RepeatTrigger?
 
@@ -90,6 +93,7 @@ struct CreateLunaReminderIntent: AppIntent {
         Summary("Create reminder \(\.$text)") {
             \.$list
             \.$alertTime
+            \.$earlyAlertMinutes
             \.$repeatFrequency
             \.$location
             \.$locationTrigger
@@ -102,6 +106,7 @@ struct CreateLunaReminderIntent: AppIntent {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ReminderProblem.emptyText }
         if repeatFrequency != nil, alertTime == nil { throw ReminderProblem.repeatNeedsDate }
+        if earlyAlertMinutes != nil, alertTime == nil { throw ReminderProblem.earlyAlertNeedsTime }
         let coordinate = location?.location?.coordinate
         if coordinate == nil, location != nil || locationTrigger != nil || radius != nil {
             throw ReminderProblem.missingPlace
@@ -112,7 +117,8 @@ struct CreateLunaReminderIntent: AppIntent {
         try await store.requireAccess()
         var draft = ReminderDraft(title: text, listID: list?.id,
                                   due: alertTime.map { ReminderDue(date: $0, includesTime: true) },
-                                  repeatChoice: repeatFrequency?.reminderRepeat)
+                                  repeatChoice: repeatFrequency?.reminderRepeat,
+                                  earlyAlert: earlyAlertMinutes.map(ReminderEarlyAlert.minutesBefore))
         if let coordinate {
             let name = location?.name ?? String(localized: "Selected location")
             draft.location = ReminderLocation(place: ReminderPlace(address: name, coordinate: coordinate),

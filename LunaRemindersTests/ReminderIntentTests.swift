@@ -140,6 +140,72 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertEqual(saved.alarms?.first?.relativeOffset, 0)
     }
 
+    func testEarlyAlertRetainsItsLeadTimeAndLocationWhenRescheduled() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+
+        let date = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down) + 86_400)
+        let action = CreateLunaReminderIntent()
+        action.text = "Meet the delivery"
+        action.list = ReminderListEntity(id: list.calendarIdentifier, name: list.title, account: list.source.title)
+        action.alertTime = date
+        action.repeatFrequency = .weekly
+        action.earlyAlertMinutes = 15
+        action.location = MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: -33.867, longitude: 151.209))
+        _ = try await action.perform()
+
+        let matches = try await store.reminders(in: list)
+        let recurring = try XCTUnwrap(matches.first)
+        let id = recurring.calendarItemIdentifier
+        XCTAssertEqual(ReminderEarlyAlert(reminder: recurring), .minutesBefore(15))
+        XCTAssertEqual(Set(recurring.alarms?.filter { $0.structuredLocation == nil }.map(\.relativeOffset) ?? []), [-900, 0])
+
+        let newDate = date.addingTimeInterval(7200)
+        var changes = ReminderDraft(title: "Meet the delivery", listID: list.calendarIdentifier,
+                                    due: ReminderDue(date: newDate, includesTime: true), repeatChoice: .never)
+        let updated = try store.save(changes, editing: id, updateLocation: false)
+        let rescheduled = try store.reminder(id: updated.calendarItemIdentifier)
+        XCTAssertFalse(rescheduled.hasRecurrenceRules)
+        XCTAssertEqual(ReminderDue(rescheduled.dueDateComponents)?.date, newDate)
+        XCTAssertEqual(ReminderEarlyAlert(reminder: rescheduled), .minutesBefore(15))
+        XCTAssertEqual(Set(rescheduled.alarms?.filter { $0.structuredLocation == nil }.compactMap(\.absoluteDate) ?? []),
+                       [newDate, newDate.addingTimeInterval(-900)])
+        XCTAssertEqual(rescheduled.alarms?.first(where: { $0.structuredLocation != nil })?.proximity, .enter)
+
+        changes.repeatChoice = nil
+        changes.earlyAlert = .off
+        let cleared = try store.save(changes, editing: updated.calendarItemIdentifier, updateDue: false, updateLocation: false)
+        let fetched = try store.reminder(id: cleared.calendarItemIdentifier)
+        XCTAssertEqual(ReminderDue(fetched.dueDateComponents)?.date, newDate)
+        XCTAssertEqual(ReminderEarlyAlert(reminder: fetched), .off)
+        XCTAssertEqual(fetched.alarms?.filter { $0.structuredLocation == nil }.compactMap(\.absoluteDate), [newDate])
+        XCTAssertEqual(fetched.alarms?.first(where: { $0.structuredLocation != nil })?.proximity, .enter)
+    }
+
+    func testEarlyAlertNeedsADueTimeAndPositiveLead() async throws {
+        let action = CreateLunaReminderIntent()
+        action.text = "Prepare documents"
+        action.earlyAlertMinutes = 15
+        do {
+            _ = try await action.perform()
+            XCTFail("An early alert needs a due time")
+        } catch ReminderProblem.earlyAlertNeedsTime { }
+
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+        action.list = ReminderListEntity(id: list.calendarIdentifier, name: list.title, account: list.source.title)
+        action.alertTime = Date.now.addingTimeInterval(3600)
+        action.earlyAlertMinutes = 0
+        do {
+            _ = try await action.perform()
+            XCTFail("An early alert must have a positive lead time")
+        } catch ReminderProblem.invalidEarlyAlert { }
+        let matches = try await store.reminders(in: list)
+        XCTAssertTrue(matches.isEmpty)
+    }
+
     private func requireSimulatorAccess() throws {
         #if targetEnvironment(simulator)
         XCTAssertEqual(ReminderStore.authorization, .fullAccess, "Grant Reminders permission to the app on the test simulator.")

@@ -106,9 +106,14 @@ final class ReminderStore {
         let reminder = try id.map { try self.reminder(id: $0) } ?? EKReminder(eventStore: eventStore)
         if id != nil, !reminder.calendar.allowsContentModifications { throw ReminderProblem.readOnly }
 
-        let hasDue = updateDue ? draft.due != nil : reminder.dueDateComponents != nil
+        let previousDue = ReminderDue(reminder.dueDateComponents)
+        let due = updateDue ? draft.due : previousDue
         let repeats = draft.repeatChoice.map { $0 != .never } ?? reminder.hasRecurrenceRules
-        guard !repeats || hasDue else { throw ReminderProblem.repeatNeedsDate }
+        guard !repeats || due != nil else { throw ReminderProblem.repeatNeedsDate }
+        let rebuildTimeAlarms = updateDue || (due?.includesTime == true && draft.repeatChoice != nil) || draft.earlyAlert != nil
+        let earlyOffsets = rebuildTimeAlarms
+            ? try advanceOffsets(draft.earlyAlert, due: due, previousDue: previousDue, in: reminder)
+            : []
         let locationAlarm = updateLocation ? try draft.location?.alarm() : nil
 
         reminder.title = title
@@ -116,9 +121,9 @@ final class ReminderStore {
         reminder.url = draft.link
         reminder.calendar = calendar
         reminder.priority = draft.priority
-        if updateDue { applyDue(draft.due, repeats: repeats, to: reminder) }
-        else if draft.repeatChoice != nil, draft.due?.includesTime == true {
-            applyDue(draft.due, repeats: repeats, to: reminder)
+        if updateDue { reminder.dueDateComponents = due?.components }
+        if rebuildTimeAlarms {
+            applyTimeAlarms(due: due, repeats: repeats, earlyOffsets: earlyOffsets, to: reminder)
         }
         if updateLocation {
             reminder.alarms?.filter { $0.structuredLocation != nil }.forEach { reminder.removeAlarm($0) }
@@ -131,12 +136,31 @@ final class ReminderStore {
         return reminder
     }
 
-    private func applyDue(_ due: ReminderDue?, repeats: Bool, to reminder: EKReminder) {
+    private func advanceOffsets(_ choice: ReminderEarlyAlert?, due: ReminderDue?,
+                                previousDue: ReminderDue?, in reminder: EKReminder) throws -> [TimeInterval] {
+        switch choice {
+        case .minutesBefore(let minutes):
+            guard let due, due.includesTime else { throw ReminderProblem.earlyAlertNeedsTime }
+            let offset = -Double(minutes) * 60
+            guard minutes > 0, due.date.addingTimeInterval(offset) >= .distantPast else {
+                throw ReminderProblem.invalidEarlyAlert
+            }
+            return [offset]
+        case .off:
+            return []
+        case nil:
+            guard let previousDue else { return [] }
+            return ReminderEarlyAlert.existingOffsets(in: reminder, due: previousDue)
+        }
+    }
+
+    private func applyTimeAlarms(due: ReminderDue?, repeats: Bool, earlyOffsets: [TimeInterval], to reminder: EKReminder) {
         reminder.alarms?.filter { $0.structuredLocation == nil }.forEach { reminder.removeAlarm($0) }
-        reminder.dueDateComponents = due?.components
         guard let due, due.includesTime else { return }
-        // Relative alarms follow the due time when EventKit advances a repeating reminder.
-        reminder.addAlarm(repeats ? EKAlarm(relativeOffset: 0) : EKAlarm(absoluteDate: due.date))
+        for offset in [0] + earlyOffsets {
+            let alarm = repeats ? EKAlarm(relativeOffset: offset) : EKAlarm(absoluteDate: due.date.addingTimeInterval(offset))
+            reminder.addAlarm(alarm)
+        }
     }
 
     func toggleCompletion(_ id: String) throws {

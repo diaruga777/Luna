@@ -29,12 +29,21 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(text.waitForExistence(timeout: 5))
         text.tap()
         text.typeText(originalTitle)
+        let timed = app.segmentedControls["reminder-schedule"].buttons["Date & Time"]
+        for _ in 0..<4 where !timed.isHittable { app.swipeUp() }
+        timed.tap()
+        let earlyAlert = app.buttons["reminder-early-alert"]
+        for _ in 0..<4 where !earlyAlert.isHittable { app.swipeUp() }
+        earlyAlert.tap()
+        app.buttons["15 minutes before"].tap()
+        XCTAssertEqual(earlyAlert.value as? String, "15 minutes before")
         app.buttons["save-reminder"].tap()
 
         let row = app.staticTexts[originalTitle]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
         XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertEqual(earlyAlert.value as? String, "15 minutes before")
         text.tap()
         text.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: originalTitle.count) + editedTitle)
         app.buttons["save-reminder"].tap()

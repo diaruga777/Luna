@@ -19,6 +19,7 @@ final class ReminderEditorViewController: UIViewController {
     ])
     private let datePicker = UIDatePicker()
     private let repeatButton = ReminderForm.menuButton(id: "reminder-repeat")
+    private let earlyAlertButton = ReminderForm.menuButton(id: "reminder-early-alert")
     private let placeSwitch = UISwitch()
     private let placeButton = UIButton(configuration: .tinted())
     private let proximityButton = ReminderForm.menuButton(id: "reminder-proximity")
@@ -28,6 +29,8 @@ final class ReminderEditorViewController: UIViewController {
 
     private var savedDue: ReminderDue?
     private var savedRepeat: ReminderRepeat
+    private var savedEarlyAlert: ReminderEarlyAlert
+    private var earlyAlert: ReminderEarlyAlert
     private var savedLocation: ReminderLocation?
     private var selectedPlace: ReminderPlace?
     private var listID: String?
@@ -42,6 +45,8 @@ final class ReminderEditorViewController: UIViewController {
         details = ReminderDetailsStore.shared.details(for: id)
         savedDue = ReminderDue(reminder?.dueDateComponents) ?? suggestedDue
         savedRepeat = ReminderRepeat(reminder?.recurrenceRules?.first?.frequency)
+        savedEarlyAlert = ReminderEarlyAlert(reminder: reminder)
+        earlyAlert = savedEarlyAlert
         savedLocation = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil })
             .flatMap { alarm in
                 guard let location = alarm.structuredLocation, let point = location.geoLocation else { return nil }
@@ -103,7 +108,7 @@ final class ReminderEditorViewController: UIViewController {
         schedule.addAction(UIAction { [weak self] _ in self?.updateVisibility() }, for: .valueChanged)
         datePicker.date = savedDue?.date ?? Date.now.addingTimeInterval(3600)
         datePicker.accessibilityIdentifier = "reminder-due"
-        form.add(String(localized: "When"), schedule, datePicker, repeatButton)
+        form.add(String(localized: "When"), schedule, datePicker, repeatButton, earlyAlertButton)
 
         placeSwitch.isOn = savedLocation != nil
         placeSwitch.addAction(UIAction { [weak self] _ in self?.updateVisibility() }, for: .valueChanged)
@@ -152,12 +157,14 @@ final class ReminderEditorViewController: UIViewController {
         datePicker.isHidden = !hasDate
         if hasDate { datePicker.datePickerMode = schedule.selectedSegmentIndex == 2 ? .dateAndTime : .date }
         repeatButton.isHidden = !hasDate
+        earlyAlertButton.isHidden = schedule.selectedSegmentIndex != 2
         placeButton.isHidden = !placeSwitch.isOn
         proximityButton.isHidden = !placeSwitch.isOn
         radiusButton.isHidden = !placeSwitch.isOn
     }
 
     private func updateMenus() {
+        updateEarlyAlertMenu()
         let calendars = store.lists.filter(\.allowsContentModifications)
         let selectedName = (try? store.list(id: listID))?.title ?? String(localized: "Default List")
         listButton.configuration?.title = selectedName
@@ -202,6 +209,51 @@ final class ReminderEditorViewController: UIViewController {
         }
         let custom = UIAction(title: String(localized: "Custom Radius…")) { [weak self] _ in self?.editRadius() }
         radiusButton.menu = UIMenu(children: presets + [custom])
+    }
+
+    private func updateEarlyAlertMenu() {
+        let choices: [ReminderEarlyAlert] = [.off] + [5, 15, 30, 60, 120, 1440, 2880, 10080].map(ReminderEarlyAlert.minutesBefore)
+        earlyAlertButton.configuration?.title = String(localized: "Early Alert")
+        let selection = Self.earlyAlertLabel(earlyAlert)
+        earlyAlertButton.configuration?.subtitle = selection
+        earlyAlertButton.accessibilityLabel = String(localized: "Early Alert")
+        earlyAlertButton.accessibilityValue = selection
+        let actions = choices.map { choice in
+            UIAction(title: Self.earlyAlertLabel(choice), state: earlyAlert == choice ? .on : .off) { [weak self] _ in
+                self?.earlyAlert = choice
+                self?.updateEarlyAlertMenu()
+            }
+        }
+        let custom = UIAction(title: String(localized: "Custom…")) { [weak self] _ in self?.editEarlyAlert() }
+        earlyAlertButton.menu = UIMenu(children: actions + [custom])
+    }
+
+    private static func earlyAlertLabel(_ choice: ReminderEarlyAlert) -> String {
+        guard case let .minutesBefore(minutes) = choice else { return String(localized: "None") }
+        let duration = Duration.seconds(Double(minutes) * 60).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide))
+        return String(localized: "\(duration) before")
+    }
+
+    private func editEarlyAlert() {
+        let alert = UIAlertController(title: String(localized: "Minutes Before Due Time"), message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.keyboardType = .numberPad
+            if case let .minutesBefore(minutes) = self.earlyAlert {
+                field.text = minutes.formatted(.number.grouping(.never))
+            }
+        }
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Done"), style: .default) { [weak self, weak alert] _ in
+            guard let self, let text = alert?.textFields?.first?.text else { return }
+            guard let minutes = try? Int(text, format: .number), minutes > 0,
+                  datePicker.date.addingTimeInterval(-Double(minutes) * 60) >= .distantPast else {
+                presentReminderError(ReminderProblem.invalidEarlyAlert)
+                return
+            }
+            earlyAlert = .minutesBefore(minutes)
+            updateEarlyAlertMenu()
+        })
+        present(alert, animated: true)
     }
 
     private static func radiusName(_ value: Int) -> String {
@@ -252,6 +304,8 @@ final class ReminderEditorViewController: UIViewController {
                           includesTime: schedule.selectedSegmentIndex == 2)
         let repeatValue: ReminderRepeat? = due == nil ? (savedRepeat == .never ? nil : .never)
             : (repeatChoice == savedRepeat ? nil : repeatChoice)
+        let effectiveEarlyAlert = due?.includesTime == true ? earlyAlert : .off
+        let earlyAlertChange = effectiveEarlyAlert == savedEarlyAlert ? nil : effectiveEarlyAlert
         let linkText = (link.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let useLocation = placeSwitch.isOn
         let locationChanged = useLocation != (savedLocation != nil)
@@ -264,7 +318,7 @@ final class ReminderEditorViewController: UIViewController {
         do {
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ReminderProblem.emptyText }
             var draft = ReminderDraft(title: text, notes: notes, listID: listID, due: due,
-                                      repeatChoice: repeatValue, priority: priority)
+                                      repeatChoice: repeatValue, earlyAlert: earlyAlertChange, priority: priority)
             if !linkText.isEmpty {
                 if let existing = id.flatMap({ try? store.reminder(id: $0).url }), existing.absoluteString == linkText {
                     draft.link = existing
@@ -286,6 +340,7 @@ final class ReminderEditorViewController: UIViewController {
             id = reminder.calendarItemIdentifier
             savedDue = due
             if let repeatValue { savedRepeat = repeatValue }
+            savedEarlyAlert = effectiveEarlyAlert
             if locationChanged { savedLocation = draft.location }
             try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier,
                                                  replacing: detailsID, newPhotos: newPhotos)

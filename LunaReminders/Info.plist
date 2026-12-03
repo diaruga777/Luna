@@ -4,6 +4,8 @@
 <dict>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Use your current location when you choose where a reminder should alert you.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
     <string>See and edit your reminder lists, schedule alerts, and make reminder wallpapers.</string>
     <key>UIApplicationSceneManifest</key>

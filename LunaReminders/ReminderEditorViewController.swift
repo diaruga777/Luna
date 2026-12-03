@@ -20,39 +20,41 @@ final class ReminderEditorViewController: UIViewController {
     private let datePicker = UIDatePicker()
     private let repeatButton = ReminderForm.menuButton(id: "reminder-repeat")
     private let placeSwitch = UISwitch()
-    private let address = ReminderForm.field(placeholder: String(localized: "Street address"), id: "reminder-address")
+    private let placeButton = UIButton(configuration: .tinted())
     private let proximityButton = ReminderForm.menuButton(id: "reminder-proximity")
     private let radiusButton = ReminderForm.menuButton(id: "reminder-radius")
     private let priorityButton = ReminderForm.menuButton(id: "reminder-priority")
     private let flagSwitch = UISwitch()
 
-    private let initialDue: ReminderDue?
-    private let initialRepeat: ReminderRepeat
-    private let initialLocation: ReminderLocation?
+    private var savedDue: ReminderDue?
+    private var savedRepeat: ReminderRepeat
+    private var savedLocation: ReminderLocation?
+    private var selectedPlace: ReminderPlace?
     private var listID: String?
     private var repeatChoice: ReminderRepeat
     private var proximity: ReminderProximity
     private var radius: Int
     private var priority: Int
-    private var saveTask: Task<Void, Never>?
 
     init(reminder: EKReminder? = nil, listID: String?, suggestedDue: ReminderDue? = nil, didSave: @escaping () -> Void) {
         id = reminder?.calendarItemIdentifier
         detailsID = id
         details = ReminderDetailsStore.shared.details(for: id)
-        initialDue = ReminderDue(reminder?.dueDateComponents) ?? suggestedDue
-        initialRepeat = ReminderRepeat(reminder?.recurrenceRules?.first?.frequency)
-        initialLocation = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil })
+        savedDue = ReminderDue(reminder?.dueDateComponents) ?? suggestedDue
+        savedRepeat = ReminderRepeat(reminder?.recurrenceRules?.first?.frequency)
+        savedLocation = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil })
             .flatMap { alarm in
                 guard let location = alarm.structuredLocation, let point = location.geoLocation else { return nil }
-                return ReminderLocation(place: ReminderPlace(address: location.title ?? "", coordinate: point.coordinate),
+                let name = location.title ?? String(localized: "Selected Location")
+                return ReminderLocation(place: ReminderPlace(address: name, coordinate: point.coordinate),
                                         proximity: alarm.proximity == .leave ? .leaving : .arriving,
                                         radius: location.radius)
             }
         self.listID = reminder?.calendar?.calendarIdentifier ?? listID
-        repeatChoice = initialRepeat
-        proximity = initialLocation?.proximity ?? .arriving
-        radius = initialLocation.flatMap { Int(exactly: $0.radius.rounded()) } ?? 200
+        repeatChoice = savedRepeat
+        selectedPlace = savedLocation?.place
+        proximity = savedLocation?.proximity ?? .arriving
+        radius = savedLocation.flatMap { Int(exactly: $0.radius.rounded()) } ?? 200
         priority = reminder?.priority ?? 0
         self.didSave = didSave
         super.init(nibName: nil, bundle: nil)
@@ -71,7 +73,6 @@ final class ReminderEditorViewController: UIViewController {
         super.viewDidLoad()
         title = id == nil ? String(localized: "New Reminder") : String(localized: "Edit Reminder")
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
-            self?.saveTask?.cancel()
             self?.dismiss(animated: true)
         })
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .save, primaryAction: UIAction { [weak self] _ in
@@ -96,19 +97,25 @@ final class ReminderEditorViewController: UIViewController {
         form.add(String(localized: "Priority"), priorityButton)
         form.add(row: ReminderForm.toggle(String(localized: "Flag"), control: flagSwitch, id: "reminder-flag"))
 
-        schedule.selectedSegmentIndex = initialDue.map { $0.includesTime ? 2 : 1 } ?? 0
+        schedule.selectedSegmentIndex = savedDue.map { $0.includesTime ? 2 : 1 } ?? 0
         schedule.accessibilityLabel = String(localized: "Schedule")
         schedule.accessibilityIdentifier = "reminder-schedule"
         schedule.addAction(UIAction { [weak self] _ in self?.updateVisibility() }, for: .valueChanged)
-        datePicker.date = initialDue?.date ?? Date.now.addingTimeInterval(3600)
+        datePicker.date = savedDue?.date ?? Date.now.addingTimeInterval(3600)
         datePicker.accessibilityIdentifier = "reminder-due"
         form.add(String(localized: "When"), schedule, datePicker, repeatButton)
 
-        placeSwitch.isOn = initialLocation != nil
+        placeSwitch.isOn = savedLocation != nil
         placeSwitch.addAction(UIAction { [weak self] _ in self?.updateVisibility() }, for: .valueChanged)
-        address.text = initialLocation?.place.address
+        placeButton.configuration?.image = UIImage(systemName: "mappin.and.ellipse")
+        placeButton.configuration?.imagePadding = 10
+        placeButton.contentHorizontalAlignment = .leading
+        placeButton.accessibilityIdentifier = "reminder-place"
+        placeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        placeButton.addAction(UIAction { [weak self] _ in self?.showPlacePicker() }, for: .touchUpInside)
+        updatePlaceButton()
         form.add(row: ReminderForm.toggle(String(localized: "Location Alert"), control: placeSwitch, id: "reminder-location"))
-        form.add(row: address)
+        form.add(row: placeButton)
         form.add(row: proximityButton)
         form.add(row: radiusButton)
 
@@ -128,12 +135,24 @@ final class ReminderEditorViewController: UIViewController {
         updateMenus()
     }
 
+    private func updatePlaceButton() {
+        placeButton.configuration?.title = selectedPlace?.address ?? String(localized: "Choose Location")
+    }
+
+    private func showPlacePicker() {
+        let picker = ReminderLocationPickerViewController(place: selectedPlace, radius: Double(radius)) { [weak self] place in
+            self?.selectedPlace = place
+            self?.updatePlaceButton()
+        }
+        navigationController?.pushViewController(picker, animated: true)
+    }
+
     private func updateVisibility() {
         let hasDate = schedule.selectedSegmentIndex > 0
         datePicker.isHidden = !hasDate
         if hasDate { datePicker.datePickerMode = schedule.selectedSegmentIndex == 2 ? .dateAndTime : .date }
         repeatButton.isHidden = !hasDate
-        address.isHidden = !placeSwitch.isOn
+        placeButton.isHidden = !placeSwitch.isOn
         proximityButton.isHidden = !placeSwitch.isOn
         radiusButton.isHidden = !placeSwitch.isOn
     }
@@ -224,72 +243,57 @@ final class ReminderEditorViewController: UIViewController {
     }
 
     private func save() {
-        guard saveTask == nil else { return }
         view.endEditing(true)
-        isModalInPresentation = true
         navigationItem.rightBarButtonItem?.isEnabled = false
 
         let date = datePicker.date
         let due = schedule.selectedSegmentIndex == 0 ? nil
             : ReminderDue(date: schedule.selectedSegmentIndex == 2 ? date : Calendar.current.startOfDay(for: date),
                           includesTime: schedule.selectedSegmentIndex == 2)
-        let repeatValue: ReminderRepeat? = due == nil ? (initialRepeat == .never ? nil : .never)
-            : (repeatChoice == initialRepeat ? nil : repeatChoice)
-        let addressText = (address.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let repeatValue: ReminderRepeat? = due == nil ? (savedRepeat == .never ? nil : .never)
+            : (repeatChoice == savedRepeat ? nil : repeatChoice)
         let linkText = (link.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let useLocation = placeSwitch.isOn
-        let locationChanged = useLocation != (initialLocation != nil)
-            || (useLocation && (addressText != initialLocation?.place.address || proximity != initialLocation?.proximity
-                                || radius != initialLocation.flatMap { Int(exactly: $0.radius.rounded()) }))
+        let locationChanged = useLocation != (savedLocation != nil)
+            || (useLocation && (selectedPlace != savedLocation?.place || proximity != savedLocation?.proximity
+                                || radius != savedLocation.flatMap { Int(exactly: $0.radius.rounded()) }))
         let text = self.text.text ?? ""
         let notes = self.notes.text ?? ""
         details.isFlagged = flagSwitch.isOn
 
-        saveTask = Task { [weak self] in
-            guard let self else { return }
-            defer {
-                saveTask = nil
-                isModalInPresentation = false
-                navigationItem.rightBarButtonItem?.isEnabled = true
-            }
-            do {
-                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ReminderProblem.emptyText }
-                var draft = ReminderDraft(title: text, notes: notes, listID: listID, due: due,
-                                          repeatChoice: repeatValue, priority: priority)
-                if !linkText.isEmpty {
-                    if let existing = id.flatMap({ try? self.store.reminder(id: $0).url }), existing.absoluteString == linkText {
-                        draft.link = existing
-                    } else {
-                        guard let url = URL(string: linkText), let scheme = url.scheme?.lowercased(),
-                              ["https", "http"].contains(scheme), url.host != nil else { throw ReminderProblem.invalidLink }
-                        draft.link = url
-                    }
+        do {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ReminderProblem.emptyText }
+            var draft = ReminderDraft(title: text, notes: notes, listID: listID, due: due,
+                                      repeatChoice: repeatValue, priority: priority)
+            if !linkText.isEmpty {
+                if let existing = id.flatMap({ try? store.reminder(id: $0).url }), existing.absoluteString == linkText {
+                    draft.link = existing
+                } else {
+                    guard let url = URL(string: linkText), let scheme = url.scheme?.lowercased(),
+                          ["https", "http"].contains(scheme), url.host != nil else { throw ReminderProblem.invalidLink }
+                    draft.link = url
                 }
-                if useLocation, locationChanged {
-                    guard !addressText.isEmpty else { throw ReminderProblem.missingPlace }
-                    let place: ReminderPlace
-                    if let existing = initialLocation?.place, existing.address == addressText {
-                        place = existing
-                    } else {
-                        place = try await ReminderPlace.resolve(addressText)
-                    }
-                    draft.location = ReminderLocation(place: place, proximity: proximity, radius: Double(radius))
-                }
-                try Task.checkCancellation()
-                let reminder = try store.save(draft, editing: id, updateDue: id == nil || initialDue != due,
-                                              updateLocation: locationChanged)
-                id = reminder.calendarItemIdentifier
-                // If local details fail to save, a retry must edit the reminder already written to EventKit.
-                try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier,
-                                                     replacing: detailsID, newPhotos: newPhotos)
-                didSave()
-                dismiss(animated: true)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                presentReminderError(error)
             }
+            if useLocation {
+                guard let selectedPlace else { throw ReminderProblem.missingPlace }
+                if locationChanged {
+                    draft.location = ReminderLocation(place: selectedPlace, proximity: proximity, radius: Double(radius))
+                }
+            }
+            let reminder = try store.save(draft, editing: id, updateDue: id == nil || savedDue != due,
+                                          updateLocation: locationChanged)
+            // A retry edits the EventKit reminder already saved, even if saving local details fails.
+            id = reminder.calendarItemIdentifier
+            savedDue = due
+            if let repeatValue { savedRepeat = repeatValue }
+            if locationChanged { savedLocation = draft.location }
+            try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier,
+                                                 replacing: detailsID, newPhotos: newPhotos)
+            didSave()
+            dismiss(animated: true)
+        } catch {
+            navigationItem.rightBarButtonItem?.isEnabled = true
+            presentReminderError(error)
         }
     }
 }

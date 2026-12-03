@@ -67,6 +67,56 @@ final class ReminderFlowTests: XCTestCase {
         #endif
     }
 
+    func testDropPinForReminderAndReopenAlert() throws {
+        #if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        let title = "Luna map QA " + UUID().uuidString.prefix(5)
+        let addReminder = app.buttons["new-reminder"]
+        XCTAssertTrue(addReminder.waitForExistence(timeout: 8))
+        addReminder.tap()
+        let text = app.textFields["reminder-text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText(String(title))
+
+        let alarm = app.switches["reminder-location"]
+        for _ in 0..<4 where !alarm.isHittable { app.swipeUp() }
+        XCTAssertTrue(alarm.isHittable)
+        alarm.tap()
+        let place = app.buttons["reminder-place"]
+        XCTAssertTrue(place.waitForExistence(timeout: 5))
+        place.tap()
+        let useLocation = app.buttons["use-reminder-location"]
+        let dropPin = app.buttons["drop-reminder-pin"]
+        XCTAssertTrue(dropPin.waitForExistence(timeout: 5))
+        XCTAssertFalse(useLocation.isEnabled)
+        dropPin.tap()
+        XCTAssertTrue(useLocation.isEnabled)
+        useLocation.tap()
+
+        app.buttons["save-reminder"].tap()
+        let row = app.staticTexts[String(title)]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        for _ in 0..<4 where !place.isHittable { app.swipeUp() }
+        XCTAssertEqual(alarm.value as? String, "1")
+        XCTAssertEqual(place.label, "Dropped Pin")
+        place.tap()
+        XCTAssertTrue(dropPin.waitForExistence(timeout: 5))
+        XCTAssertTrue(useLocation.isEnabled)
+
+        app.navigationBars["Location"].buttons["Edit Reminder"].tap()
+        app.navigationBars["Edit Reminder"].buttons["Cancel"].tap()
+        row.swipeLeft()
+        app.buttons["Delete"].tap()
+        #else
+        throw XCTSkip("Run the location picker flow on an isolated simulator.")
+        #endif
+    }
+
     func testAppShortcutsCreatesReminderAndRunsWallpaper() throws {
         #if targetEnvironment(simulator)
         continueAfterFailure = false

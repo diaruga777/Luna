@@ -1,6 +1,5 @@
 import CoreLocation
 import EventKit
-import MapKit
 
 enum ReminderProblem: LocalizedError {
     case permission, noDefaultList, missingList, duplicateList, readOnly
@@ -19,7 +18,7 @@ enum ReminderProblem: LocalizedError {
         case .emptyListName: return String(localized: "Enter a list name.")
         case .noAccount: return String(localized: "There’s no account available for new reminder lists.")
         case .invalidLink: return String(localized: "Enter a link that starts with https:// or http://.")
-        case .placeNotFound: return String(localized: "Couldn’t find that address. Try a full street address.")
+        case .placeNotFound: return String(localized: "Choose a valid location on the map.")
         case .missingPlace: return String(localized: "Choose a location for the alert.")
         case .invalidRadius: return String(localized: "Enter a radius of zero or more metres.")
         case .repeatNeedsDate: return String(localized: "Add a due date to repeat this reminder.")
@@ -109,16 +108,13 @@ struct ReminderDue: Equatable {
     }
 }
 
-struct ReminderPlace {
+struct ReminderPlace: Equatable {
     let address: String
     let coordinate: CLLocationCoordinate2D
 
-    static func resolve(_ address: String) async throws -> Self {
-        guard let request = MKGeocodingRequest(addressString: address) else {
-            throw ReminderProblem.placeNotFound
-        }
-        guard let item = try await request.mapItems.first else { throw ReminderProblem.placeNotFound }
-        return Self(address: address, coordinate: item.location.coordinate)
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.address == rhs.address && lhs.coordinate.latitude == rhs.coordinate.latitude
+            && lhs.coordinate.longitude == rhs.coordinate.longitude
     }
 }
 

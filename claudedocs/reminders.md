@@ -19,11 +19,12 @@ use the system default list.
   **Arriving** and a 200 m radius. Date and location can be used together.
 - **Generate Reminder Wallpaper** accepts an optional **List Name**. It returns
   an opaque portrait PNG at the built-in display's native pixel dimensions.
-  It shows incomplete reminders, ordered by due date, with an overflow count
-  if the list does not fit. The wallpaper leaves space for the default clock,
-  widgets, and Lock Screen controls. In Shortcuts, pass the image to Apple's
-  wallpaper action. In Luna, use **Make Wallpaper** from the list's options to
-  preview or share it. Run the action again to refresh the snapshot.
+  It shows incomplete reminders in Luna’s selected sort order, with an
+  overflow count if the list does not fit. The wallpaper leaves room for the
+  default clock, widgets, and a compact notification area. In Shortcuts, pass
+  the image to Apple's wallpaper action. In Luna, use **Make Wallpaper** from
+  the list's options to preview or share it. Run the action again to refresh
+  the snapshot.
 
 ## Simulator checks
 

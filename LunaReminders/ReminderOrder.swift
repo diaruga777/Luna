@@ -1,6 +1,6 @@
 import EventKit
 
-enum ReminderOrder: CaseIterable {
+enum ReminderOrder: String, CaseIterable {
     case due, newest, title, priority
 
     var label: String {
@@ -29,7 +29,7 @@ enum ReminderOrder: CaseIterable {
         }
     }
 
-    static func due(_ a: EKReminder, _ b: EKReminder) -> Bool {
+    private static func due(_ a: EKReminder, _ b: EKReminder) -> Bool {
         let left = ReminderDue(a.dueDateComponents)?.date ?? .distantFuture
         let right = ReminderDue(b.dueDateComponents)?.date ?? .distantFuture
         if left != right { return left < right }

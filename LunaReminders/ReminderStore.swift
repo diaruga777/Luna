@@ -7,6 +7,7 @@ final class ReminderStore {
     private let eventStore = EKEventStore()
     private let preferences = UserDefaults.standard
     private let defaultListKey = "reminders.defaultListID"
+    private let reminderOrderKey = "reminders.order"
     private var accessRequest: Task<Bool, Error>?
 
     static var authorization: EKAuthorizationStatus { EKEventStore.authorizationStatus(for: .reminder) }
@@ -49,6 +50,11 @@ final class ReminderStore {
 
     func setDefaultList(_ id: String?) {
         preferences.set(id, forKey: defaultListKey)
+    }
+
+    var reminderOrder: ReminderOrder {
+        get { preferences.string(forKey: reminderOrderKey).flatMap(ReminderOrder.init(rawValue:)) ?? .due }
+        set { preferences.set(newValue.rawValue, forKey: reminderOrderKey) }
     }
 
     var hasCustomDefault: Bool { preferences.string(forKey: defaultListKey) != nil }

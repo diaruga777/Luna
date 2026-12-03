@@ -55,18 +55,43 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertEqual(point.longitude, coordinate.longitude, accuracy: 0.0001)
     }
 
+    func testCreateReminderWithOnlyAnArrivalTrigger() async throws {
+        try requireSimulatorAccess()
+        let list = try testList()
+        defer { try? store.deleteList(list.calendarIdentifier, knownReminderIDs: []) }
+        let action = CreateLunaReminderIntent()
+        action.text = "Get a coffee"
+        action.list = ReminderListEntity(id: list.calendarIdentifier, name: list.title, account: list.source.title)
+        action.location = MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: -33.867, longitude: 151.209))
+        _ = try await action.perform()
+
+        let items = try await store.reminders(in: list)
+        let saved = try XCTUnwrap(items.first)
+        XCTAssertNil(saved.dueDateComponents)
+        XCTAssertEqual(saved.alarms?.count, 1)
+        let alarm = try XCTUnwrap(saved.alarms?.first)
+        XCTAssertEqual(alarm.proximity, .enter)
+        XCTAssertNil(alarm.absoluteDate)
+        let place = try XCTUnwrap(alarm.structuredLocation)
+        XCTAssertEqual(place.radius, 200)
+    }
+
     func testWallpaperIntentReturnsNativeSizedPNGFromDefaultOrNamedList() async throws {
         try requireSimulatorAccess()
         let previousDefault = store.hasCustomDefault ? store.defaultList?.calendarIdentifier : nil
+        let previousOrder = store.reminderOrder
         let inbox = try testList()
         let errands = try testList()
         defer {
             try? store.deleteList(errands.calendarIdentifier, knownReminderIDs: [])
             try? store.deleteList(inbox.calendarIdentifier, knownReminderIDs: [])
             store.setDefaultList(previousDefault)
+            store.reminderOrder = previousOrder
         }
         store.setDefaultList(inbox.calendarIdentifier)
+        store.reminderOrder = .priority
         try store.save(ReminderDraft(title: "Read library book", listID: inbox.calendarIdentifier))
+        try store.save(ReminderDraft(title: "Water plants", listID: inbox.calendarIdentifier, priority: 1))
         let completed = try store.save(ReminderDraft(title: "Return keys", listID: inbox.calendarIdentifier))
         try store.toggleCompletion(completed.calendarItemIdentifier)
         try store.save(ReminderDraft(title: "Buy a new notebook", listID: errands.calendarIdentifier))
@@ -75,7 +100,7 @@ final class ReminderIntentTests: XCTestCase {
         let size = CGSize(width: min(screen.width, screen.height), height: max(screen.width, screen.height))
         let implicit = try await GenerateReminderWallpaperIntent().perform()
         let implicitFile = try XCTUnwrap(implicit.value)
-        let expectedDefault = try ReminderWallpaper.render(listName: inbox.title, titles: ["Read library book"], pixels: size)
+        let expectedDefault = try ReminderWallpaper.render(listName: inbox.title, titles: ["Water plants", "Read library book"], pixels: size)
         XCTAssertEqual(implicitFile.type, .png)
         XCTAssertEqual(implicitFile.data, expectedDefault)
 

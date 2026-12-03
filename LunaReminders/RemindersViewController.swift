@@ -48,7 +48,6 @@ final class RemindersViewController: UIViewController {
     private var all: [EKReminder] = []
     private var visible: [EKReminder] = []
     private var scope = ReminderScope.all
-    private var order = ReminderOrder.due
     private var loadTask: Task<Void, Never>?
     private var loadError: Error?
     private var showsCompletedInList = false
@@ -170,6 +169,7 @@ final class RemindersViewController: UIViewController {
     private func render() {
         let calendar = Calendar.current
         let query = search.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let order = store.reminderOrder
         visible = all.filter { reminder in
             let details = detailsStore.details(for: reminder.calendarItemIdentifier)
             let due = ReminderDue(reminder.dueDateComponents)
@@ -305,8 +305,8 @@ final class RemindersViewController: UIViewController {
 
         let sort = UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"),
                           children: ReminderOrder.allCases.map { option in
-            UIAction(title: option.label, state: order == option ? .on : .off) { [weak self] _ in
-                self?.order = option
+            UIAction(title: option.label, state: store.reminderOrder == option ? .on : .off) { [weak self] _ in
+                self?.store.reminderOrder = option
                 self?.render()
             }
         })

@@ -18,7 +18,7 @@ enum ReminderWallpaper {
     static func make(list: EKCalendar, store: ReminderStore, screen: UIScreen) async throws -> Data {
         let name = list.title
         let reminders = try await store.reminders(in: list)
-        let titles = reminders.filter { !$0.isCompleted }.sorted(by: ReminderOrder.due).compactMap(\.title)
+        let titles = reminders.filter { !$0.isCompleted }.sorted(by: store.reminderOrder.compare).compactMap(\.title)
         let pixelSize = screen.nativeBounds.size
         let portraitPixels = CGSize(width: min(pixelSize.width, pixelSize.height),
                                     height: max(pixelSize.width, pixelSize.height))
@@ -47,10 +47,10 @@ enum ReminderWallpaper {
                 context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: baseWidth * 0.7, y: height), options: [])
             }
 
-            // Leave room for the Lock Screen clock/widgets above and controls
-            // below. Notifications and custom clock layouts can use that space.
+            // The default clock and widgets sit above the list. A single standard
+            // Lock Screen notification starts around the bottom quarter of the display.
             let top = height * 0.34
-            let bottom = height * 0.85
+            let bottom = height * 0.74
             let margin: CGFloat = 31
             let width = baseWidth - margin * 2
             let ink = UIColor(white: 0.96, alpha: 1)
@@ -67,7 +67,7 @@ enum ReminderWallpaper {
                      font: .systemFont(ofSize: 17), color: secondary)
                 return
             }
-            let rowHeight: CGFloat = 42
+            let rowHeight: CGFloat = 38
             let capacity = max(0, Int((bottom - y) / rowHeight))
             let visibleCount = titles.count > capacity ? max(0, capacity - 1) : titles.count
             let symbolConfig = UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)

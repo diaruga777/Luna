@@ -177,9 +177,11 @@ final class ReminderFlowTests: XCTestCase {
         let title = "Luna shortcut QA " + UUID().uuidString.prefix(5)
         input.tap()
         input.typeText(String(title))
-        let done = prompt.buttons["Done"].firstMatch
+        // The software keyboard also exposes a button with the identifier "Done".
+        let done = prompt.buttons.matching(NSPredicate(format: "label == %@", "Done")).firstMatch
         XCTAssertTrue(done.exists)
         done.tap()
+        XCTAssertTrue(input.waitForNonExistence(timeout: 5))
 
         reminders.activate()
         let saved = reminders.staticTexts[String(title)]

@@ -2,13 +2,14 @@ import EventKit
 import UIKit
 
 final class RemindersHomeViewController: UITableViewController {
-    private struct ViewSummary {
-        let scope: ReminderScope
-        let count: Int
+    private enum Tile {
+        case reminders(ReminderScope, Int)
+        case wallpaper
     }
 
     private enum Row {
-        case views([ViewSummary])
+        case views([Tile])
+        case permission
         case scope(ReminderScope, Int)
         case list(EKCalendar, Int)
         case group(ReminderGroup)
@@ -25,7 +26,7 @@ final class RemindersHomeViewController: UITableViewController {
 
     init() {
         super.init(style: .insetGrouped)
-        title = String(localized: "Luna Reminders")
+        navigationItem.backButtonDisplayMode = .minimal
     }
 
     @available(*, unavailable)
@@ -34,8 +35,7 @@ final class RemindersHomeViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = RemindersStyle.paper
-        navigationItem.largeTitleDisplayMode = .always
-        navigationController?.navigationBar.prefersLargeTitles = true
+        navigationItem.largeTitleDisplayMode = .never
 
         let add = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in
             self?.quickReminder()
@@ -83,19 +83,12 @@ final class RemindersHomeViewController: UITableViewController {
         loadTask?.cancel()
         let authorized = ReminderStore.authorization == .fullAccess
         navigationItem.rightBarButtonItems?.prefix(2).forEach { $0.isEnabled = authorized }
+        contentUnavailableConfiguration = nil
         guard authorized else {
-            sections = []
+            sections = [Section(rows: [.views([.wallpaper]), .permission])]
             tableView.reloadData()
-            var content = UIContentUnavailableConfiguration.empty()
-            content.image = UIImage(systemName: "checklist")
-            content.text = String(localized: "Connect your reminders")
-            content.button.title = ReminderStore.authorization == .notDetermined
-                ? String(localized: "Allow Access") : String(localized: "Open Settings")
-            content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.requestAccess() }
-            contentUnavailableConfiguration = content
             return
         }
-        contentUnavailableConfiguration = nil
         loadTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -121,7 +114,9 @@ final class RemindersHomeViewController: UITableViewController {
                 scope.includes($0, details: detailsStore.details(for: $0.calendarItemIdentifier), endOfToday: end)
             })
         }
-        let summaries = ReminderScope.standard.map { ViewSummary(scope: $0, count: count($0)) }
+        let summaries: [Tile] = ReminderScope.standard.map { scope in
+            scope == .flagged ? .wallpaper : .reminders(scope, count(scope))
+        }
         let columns = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 1 : 3
         let tiles = stride(from: 0, to: summaries.count, by: columns).map { start in
             Row.views(Array(summaries[start..<min(start + columns, summaries.count)]))
@@ -166,9 +161,13 @@ final class RemindersHomeViewController: UITableViewController {
     func open(_ scope: ReminderScope, searching query: String? = nil) {
         let workspace = RemindersViewController()
         workspace.navigationItem.largeTitleDisplayMode = .never
-        workspace.hidesBottomBarWhenPushed = true
         navigationController?.pushViewController(workspace, animated: true)
         workspace.show(scope, searching: query)
+    }
+
+    private func openWallpaper() {
+        guard let screen = view.window?.windowScene?.screen else { return }
+        navigationController?.pushViewController(ReminderWallpaperPreview(store: store, screen: screen), animated: true)
     }
 
     func quickReminder(text: String? = nil, listID: String? = nil) {
@@ -221,6 +220,10 @@ final class RemindersHomeViewController: UITableViewController {
         switch sections[indexPath.section].rows[indexPath.row] {
         case .views(let summaries):
             return viewTiles(summaries)
+        case .permission:
+            content.text = ReminderStore.authorization == .notDetermined
+                ? String(localized: "Allow Reminders Access") : String(localized: "Open Settings")
+            content.image = UIImage(systemName: "checklist")
         case .scope(let scope, let count):
             content.text = scope.title
             content.image = UIImage(systemName: scope.symbol)
@@ -242,7 +245,7 @@ final class RemindersHomeViewController: UITableViewController {
         return cell
     }
 
-    private func viewTiles(_ summaries: [ViewSummary]) -> UITableViewCell {
+    private func viewTiles(_ summaries: [Tile]) -> UITableViewCell {
         let cell = UITableViewCell()
         cell.selectionStyle = .none
         cell.backgroundColor = .clear
@@ -251,7 +254,25 @@ final class RemindersHomeViewController: UITableViewController {
         tiles.distribution = .fillEqually
         tiles.translatesAutoresizingMaskIntoConstraints = false
         for summary in summaries {
-            let scope = summary.scope
+            let title: String
+            let symbol: String
+            let count: Int?
+            let action: () -> Void
+            let identifier: String
+            switch summary {
+            case .reminders(let scope, let total):
+                title = scope == .all ? String(localized: "All") : scope.title
+                symbol = scope.symbol
+                count = total
+                action = { [weak self] in self?.open(scope) }
+                identifier = "reminder-view-\(symbol)"
+            case .wallpaper:
+                title = String(localized: "Wallpaper")
+                symbol = "photo"
+                count = nil
+                action = { [weak self] in self?.openWallpaper() }
+                identifier = "home-wallpaper"
+            }
             var configuration = UIButton.Configuration.tinted()
             configuration.baseForegroundColor = RemindersStyle.accent
             configuration.background.backgroundColor = RemindersStyle.surface
@@ -259,11 +280,11 @@ final class RemindersHomeViewController: UITableViewController {
             configuration.background.strokeWidth = 1
             configuration.cornerStyle = .medium
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 10, bottom: 12, trailing: 10)
-            configuration.image = UIImage(systemName: scope.symbol)
+            configuration.image = UIImage(systemName: symbol)
             configuration.imagePlacement = .top
             configuration.imagePadding = 7
-            configuration.title = scope == .all ? String(localized: "All") : scope.title
-            configuration.subtitle = summary.count.formatted()
+            configuration.title = title
+            configuration.subtitle = count?.formatted()
             configuration.titleLineBreakMode = .byWordWrapping
             configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
                 var attributes = attributes
@@ -276,12 +297,12 @@ final class RemindersHomeViewController: UITableViewController {
                 attributes.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font)
                 return attributes
             }
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
-                self?.open(scope)
+            let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
+                action()
             })
-            button.accessibilityLabel = scope.title
-            button.accessibilityValue = summary.count.formatted()
-            button.accessibilityIdentifier = "reminder-view-\(scope.symbol)"
+            button.accessibilityLabel = title
+            button.accessibilityValue = count?.formatted()
+            button.accessibilityIdentifier = identifier
             tiles.addArrangedSubview(button)
         }
         cell.contentView.addSubview(tiles)
@@ -298,6 +319,7 @@ final class RemindersHomeViewController: UITableViewController {
         tableView.deselectRow(at: indexPath, animated: true)
         switch sections[indexPath.section].rows[indexPath.row] {
         case .views: break
+        case .permission: requestAccess()
         case .scope(let scope, _): open(scope)
         case .list(let list, _): open(.list(list.calendarIdentifier))
         case .group(let group): editGroup(group)

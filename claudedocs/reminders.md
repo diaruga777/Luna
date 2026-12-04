@@ -3,11 +3,11 @@
 `LunaReminders` is a standalone UIKit app for iOS 26+. It uses
 `$(PRODUCT_BUNDLE_PREFIX).reminders` and the `LunaReminders` scheme.
 
-The **Reminders** tab is Luna’s workspace for the lists in your Reminders
-accounts. The overview shows Today, Scheduled, All Reminders, Flagged, Urgent,
-and Completed as shortcuts, followed by your lists and groups. In a list,
-tap a reminder or use the add button to edit a title in place. Open Reminder
-Details for scheduling, sections, and other fields. Completed rows briefly
+The overview shows Today, Scheduled, All, Wallpaper, Urgent, and Completed
+as cards, followed by your lists and groups. Lists follow the order EventKit
+returns. Flagged is available in the Lists menu within the workspace. Tap the
+floating add button in a list to start typing in an empty row. Tap an existing reminder
+to edit its title. Open Reminder Details for scheduling, sections, and other fields. Completed rows briefly
 show their checked state before leaving views that hide completed items.
 Select multiple tasks to complete, reopen, move, or delete them together.
 Set dates, early alerts, repeats, location alerts, priority, notes, and links
@@ -28,15 +28,18 @@ Reminders permission to access them.
 
 ## Wallpaper settings
 
-The **Wallpaper** tab opens a live preview with sample Lock Screen elements.
-**Reminders** sets the list, sort order, maximum rows, and details to show.
+The **Wallpaper** card opens a live preview with sample Lock Screen elements.
+Tap the outlined reminder area or its **Reminders** control to change the list,
+sort order, maximum rows, or details to show. **Detail Position** puts enabled
+details below the title or on its right. Right-side details share the title’s
+line and truncate as needed.
 **Default List** follows Apple Reminders' default list, or a default set in Luna,
 and shows **Reminders** as the heading.
 An explicitly selected list shows its own name. The automatic sort puts
 overdue reminders and items due or alerting today first, then items due or
 alerting in the next 24 hours. Each group is sorted newest first.
 
-**Appearance** sets the font, text size, heading, dividers, colors, and bullet
+Tap **Appearance** on the preview to set the font, text size, heading, dividers, colors, and bullet
 symbol. Dots are the default. Choose a dash, diamond, square, or no bullet.
 **Background** offers a solid color, gradient, or photo. Drag or pinch the
 preview to frame a photo. Edits save as you go. Share exports the wallpaper
@@ -77,7 +80,7 @@ Luna’s default list, sort order, and notification switches.
 
 ## Change notifications
 
-Open **Automations** from the gear in either tab or the options menu inside a list.
+Open **Automations** from More on the overview or the options menu inside a list.
 Switch on **Change Notifications** to send a quiet notification after Luna
 creates, edits, moves, completes, reopens, or deletes a reminder. Changes to
 lists, groups, sections, Smart Lists, and Luna’s default list also send it.

@@ -19,21 +19,6 @@ enum RemindersStyle {
         return UIColor(red: 0.99, green: 0.995, blue: 0.985, alpha: 1)
     }
 
-    static func heading(_ size: CGFloat) -> UIFont {
-        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
-        return font.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? font
-    }
-
-    static func listAccent(_ color: CGColor) -> UIColor {
-        var hue: CGFloat = 0
-        var saturation: CGFloat = 0
-        var brightness: CGFloat = 0
-        guard UIColor(cgColor: color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil) else {
-            return mint
-        }
-        return UIColor(hue: hue, saturation: min(saturation, 0.5), brightness: max(brightness, 0.83), alpha: 1)
-    }
-
     static func completionSymbol(_ completed: Bool) -> String {
         completed ? "checkmark.circle.fill" : "circle"
     }

@@ -31,13 +31,7 @@ final class ReminderStore {
     }
 
     var lists: [EKCalendar] {
-        eventStore.calendars(for: .reminder).sorted {
-            let nameOrder = $0.title.localizedStandardCompare($1.title)
-            if nameOrder == .orderedSame {
-                return $0.source.title.localizedStandardCompare($1.source.title) == .orderedAscending
-            }
-            return nameOrder == .orderedAscending
-        }
+        eventStore.calendars(for: .reminder)
     }
 
     var defaultList: EKCalendar? {

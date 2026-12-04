@@ -63,13 +63,21 @@ final class RemindersViewController: UIViewController {
     private let detailsStore = ReminderDetailsStore.shared
     private let table = UITableView(frame: .zero, style: .plain)
     private let search = UISearchController(searchResultsController: nil)
+    private let emptyState = UIContentUnavailableView(configuration: .empty())
     private let heading = UILabel()
-    private let counter = UILabel()
-    private let emblem = UIImageView()
     private let refreshControl = UIRefreshControl()
+    private let addButton = UIButton(configuration: .prominentGlass())
+    private lazy var cancelDraftButton: UIBarButtonItem = {
+        let item = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
+            self?.cancelDraft()
+            self?.render()
+        })
+        item.accessibilityIdentifier = "cancel-new-reminder"
+        return item
+    }()
     private var all: [EKReminder] = []
     private enum GroupID: Hashable {
-        case workspace, section(String), aisle(ReminderGroceryAisle), unsectioned
+        case workspace, section(String), aisle(ReminderGroceryAisle), unsectioned, draft
     }
 
     private struct RowGroup {
@@ -94,7 +102,11 @@ final class RemindersViewController: UIViewController {
     private var composerItem: EKReminder?
     private var tableComposerBottom: NSLayoutConstraint!
     private var tableBottom: NSLayoutConstraint!
-
+    private let draftID = UUID().uuidString
+    private var hasDraft = false
+    private let draftTitle = ReminderForm.field(placeholder: "", id: "inline-reminder-title")
+    private let draftSave = UIButton(configuration: .tinted())
+    private lazy var draftCell = makeDraftCell()
 
     private var visible: [EKReminder] = []
     private var scope = ReminderScope.all
@@ -106,9 +118,9 @@ final class RemindersViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = String(localized: "Luna Reminders")
         view.backgroundColor = RemindersStyle.paper
         configureTable()
+        configureAddButton()
         configureComposer()
         configureNavigation()
         NotificationCenter.default.addObserver(self, selector: #selector(storeChanged),
@@ -119,6 +131,8 @@ final class RemindersViewController: UIViewController {
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(revealDraft),
+                                               name: UIResponder.keyboardDidShowNotification, object: nil)
         reload()
     }
 
@@ -130,16 +144,13 @@ final class RemindersViewController: UIViewController {
         search.obscuresBackgroundDuringPresentation = false
         search.searchBar.placeholder = String(localized: "Find a reminder")
         definesPresentationContext = true
+        navigationItem.preferredSearchBarPlacement = .integratedButton
+        navigationItem.searchBarPlacementAllowsToolbarIntegration = false
 
-        let add = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in
-            self?.beginComposing(nil)
-        })
-        add.accessibilityLabel = String(localized: "New Reminder")
-        add.accessibilityIdentifier = "new-reminder"
         let options = UIBarButtonItem(image: UIImage(systemName: "ellipsis"))
         options.accessibilityLabel = String(localized: "Options")
         options.accessibilityIdentifier = "reminder-options"
-        navigationItem.rightBarButtonItems = [add, options]
+        navigationItem.rightBarButtonItems = [options]
         let lists = UIBarButtonItem(title: String(localized: "Lists"), image: UIImage(systemName: "line.3.horizontal"))
         lists.accessibilityLabel = String(localized: "Lists")
         lists.accessibilityIdentifier = "reminder-lists"
@@ -148,33 +159,15 @@ final class RemindersViewController: UIViewController {
     }
 
     private func configureTable() {
-        let header = UIStackView()
-        header.alignment = .center
-        header.spacing = 16
-        header.isLayoutMarginsRelativeArrangement = true
-        header.layoutMargins = UIEdgeInsets(top: 12, left: 24, bottom: 12, right: 24)
-        header.backgroundColor = RemindersStyle.deepTeal
-        header.translatesAutoresizingMaskIntoConstraints = false
-
-        let labels = UIStackView(arrangedSubviews: [heading, counter])
-        labels.axis = .vertical
-        labels.spacing = 7
-        heading.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: RemindersStyle.heading(34))
+        heading.translatesAutoresizingMaskIntoConstraints = false
+        heading.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: .systemFont(ofSize: 25, weight: .bold))
         heading.adjustsFontForContentSizeCategory = true
-        heading.textColor = .white
+        heading.textColor = .label
         heading.accessibilityTraits.insert(.header)
-        heading.numberOfLines = 0
+        heading.numberOfLines = 2
+        heading.setContentHuggingPriority(.required, for: .vertical)
+        heading.setContentCompressionResistancePriority(.required, for: .vertical)
         heading.accessibilityIdentifier = "reminder-heading"
-        counter.font = .preferredFont(forTextStyle: .subheadline)
-        counter.adjustsFontForContentSizeCategory = true
-        counter.textColor = RemindersStyle.mint
-        counter.numberOfLines = 0
-        emblem.tintColor = RemindersStyle.mint
-        emblem.contentMode = .scaleAspectFit
-        emblem.widthAnchor.constraint(equalToConstant: 42).isActive = true
-        emblem.heightAnchor.constraint(equalToConstant: 42).isActive = true
-        header.addArrangedSubview(labels)
-        header.addArrangedSubview(emblem)
 
         table.translatesAutoresizingMaskIntoConstraints = false
         table.backgroundColor = .clear
@@ -184,23 +177,52 @@ final class RemindersViewController: UIViewController {
         table.delegate = self
         table.register(ReminderCell.self, forCellReuseIdentifier: "Reminder")
         dataSource = RowsDataSource(tableView: table) { [weak self] table, path, id in
-            self?.reminderCell(in: table, at: path, id: id)
+            guard let self else { return nil }
+            return id == draftID ? draftCell : reminderCell(in: table, at: path, id: id)
         }
         dataSource.header = { [weak self] id in self?.groupNames[id] }
         table.refreshControl = refreshControl
         refreshControl.addAction(UIAction { [weak self] _ in self?.reload() }, for: .valueChanged)
 
-        view.addSubview(header)
+        view.addSubview(heading)
         view.addSubview(table)
-        tableBottom = table.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        emptyState.translatesAutoresizingMaskIntoConstraints = false
+        emptyState.setContentHuggingPriority(.fittingSizeLevel, for: .vertical)
+        emptyState.setContentCompressionResistancePriority(.fittingSizeLevel, for: .vertical)
+        emptyState.isHidden = true
+        view.addSubview(emptyState)
+        tableBottom = table.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            header.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            table.topAnchor.constraint(equalTo: header.bottomAnchor),
-            table.leadingAnchor.constraint(equalTo: header.leadingAnchor),
-            table.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            heading.topAnchor.constraint(equalTo: guide.topAnchor, constant: 5),
+            heading.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 22),
+            heading.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -22),
+            table.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 8),
+            table.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            table.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            emptyState.topAnchor.constraint(equalTo: table.topAnchor),
+            emptyState.bottomAnchor.constraint(equalTo: table.bottomAnchor),
+            emptyState.leadingAnchor.constraint(equalTo: table.leadingAnchor),
+            emptyState.trailingAnchor.constraint(equalTo: table.trailingAnchor),
             tableBottom
+        ])
+    }
+
+    private func configureAddButton() {
+        addButton.configuration?.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24))
+        addButton.configuration?.cornerStyle = .capsule
+        addButton.configuration?.baseBackgroundColor = RemindersStyle.accent
+        addButton.accessibilityLabel = String(localized: "New Reminder")
+        addButton.accessibilityIdentifier = "new-reminder"
+        addButton.translatesAutoresizingMaskIntoConstraints = false
+        addButton.isHidden = true
+        addButton.addAction(UIAction { [weak self] _ in self?.beginDraft() }, for: .touchUpInside)
+        view.addSubview(addButton)
+        NSLayoutConstraint.activate([
+            addButton.widthAnchor.constraint(equalToConstant: 56),
+            addButton.heightAnchor.constraint(equalTo: addButton.widthAnchor),
+            addButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            addButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -14)
         ])
     }
 
@@ -249,15 +271,124 @@ final class RemindersViewController: UIViewController {
         composer.isHidden = true
     }
 
-    private func beginComposing(_ reminder: EKReminder?) {
-        guard !tableComposerBottom.isActive, reminder?.calendar.allowsContentModifications != false else { return }
-        if search.isActive || (reminder == nil && !allowsQuickCreation)
-            || reminder.map({ detailsStore.details(for: $0.calendarItemIdentifier).alarmID != nil }) == true {
+    private func makeDraftCell() -> UITableViewCell {
+        let cell = UITableViewCell()
+        cell.selectionStyle = .none
+        cell.backgroundColor = RemindersStyle.surface
+        cell.accessibilityIdentifier = "inline-reminder-row"
+        let circle = UIImageView(image: UIImage(systemName: "circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
+        circle.tintColor = .tertiaryLabel
+        circle.contentMode = .center
+        circle.widthAnchor.constraint(equalToConstant: 44).isActive = true
+
+        draftTitle.borderStyle = .none
+        draftTitle.clearButtonMode = .never
+        draftTitle.accessibilityLabel = String(localized: "Reminder title")
+        draftTitle.returnKeyType = .done
+        draftTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        draftTitle.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            draftSave.isEnabled = !draftText.isEmpty
+        }, for: .editingChanged)
+        draftTitle.addAction(UIAction { [weak self] _ in self?.saveDraft() }, for: .editingDidEndOnExit)
+
+        let details = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            let text = draftText
+            cancelDraft()
+            render()
+            editReminder(nil, initialText: text)
+        })
+        details.configuration?.image = UIImage(systemName: "info.circle")
+        details.accessibilityLabel = String(localized: "Reminder Details")
+        details.accessibilityIdentifier = "inline-reminder-details"
+        draftSave.configuration?.image = UIImage(systemName: "checkmark")
+        draftSave.accessibilityLabel = String(localized: "Save")
+        draftSave.accessibilityIdentifier = "inline-reminder-save"
+        draftSave.addAction(UIAction { [weak self] _ in self?.saveDraft() }, for: .touchUpInside)
+
+        let row = UIStackView(arrangedSubviews: [circle, draftTitle, details, draftSave])
+        row.setCustomSpacing(9, after: circle)
+        row.alignment = .center
+        row.translatesAutoresizingMaskIntoConstraints = false
+        cell.contentView.addSubview(row)
+        for button in [details, draftSave] {
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 14),
+            row.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
+            row.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 6),
+            row.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -6)
+        ])
+        return cell
+    }
+
+    private var draftText: String {
+        (draftTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func beginDraft() {
+        guard !hasDraft else { return }
+        guard !search.isActive, allowsQuickCreation else {
+            editReminder(nil)
+            return
+        }
+        endComposing()
+        hasDraft = true
+        draftTitle.text = ""
+        draftSave.isEnabled = false
+        render { [weak self] in
+            guard let self, hasDraft else { return }
+            revealDraft()
+            draftTitle.becomeFirstResponder()
+        }
+    }
+
+    @objc private func revealDraft() {
+        guard hasDraft, let path = dataSource.indexPath(for: draftID) else { return }
+        table.layoutIfNeeded()
+        table.scrollToRow(at: path, at: .bottom, animated: false)
+        table.layoutIfNeeded()
+    }
+
+    private func cancelDraft() {
+        guard hasDraft else { return }
+        hasDraft = false
+        draftTitle.resignFirstResponder()
+    }
+
+    private func saveDraft() {
+        let title = draftText
+        guard hasDraft, !title.isEmpty else { return }
+        do {
+            let listID = scope.listID ?? store.defaultList?.calendarIdentifier
+                ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
+            let due = scope == .today ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
+            let saved = try store.save(ReminderDraft(title: title, listID: listID, due: due))
+            all.removeAll { $0.calendarItemIdentifier == saved.calendarItemIdentifier }
+            all.append(saved)
+            cancelDraft()
+            render()
+            reload()
+        } catch {
+            presentReminderError(error)
+        }
+    }
+
+    private func beginComposing(_ reminder: EKReminder) {
+        guard !tableComposerBottom.isActive, reminder.calendar.allowsContentModifications else { return }
+        if hasDraft {
+            cancelDraft()
+            render()
+        }
+        if search.isActive || detailsStore.details(for: reminder.calendarItemIdentifier).alarmID != nil {
             editReminder(reminder)
             return
         }
         composerItem = reminder
-        composerTitle.text = reminder?.title ?? ""
+        composerTitle.text = reminder.title ?? ""
         updateComposerSave()
         if composer.isHidden { composer.alpha = 0 }
         composer.isHidden = false
@@ -267,9 +398,10 @@ final class RemindersViewController: UIViewController {
         tableBottom.isActive = false
         tableComposerBottom.isActive = true
         updateEmptyState(query: "")
+        updateMenus(list: scope.listID.flatMap { try? store.list(id: $0) })
         composerTitle.becomeFirstResponder()
         animateComposer(visible: true)
-        if let reminder, let path = dataSource.indexPath(for: reminder.calendarItemIdentifier) {
+        if let path = dataSource.indexPath(for: reminder.calendarItemIdentifier) {
             table.scrollToRow(at: path, at: .none, animated: !UIAccessibility.isReduceMotionEnabled)
         }
     }
@@ -292,6 +424,7 @@ final class RemindersViewController: UIViewController {
         tableBottom.isActive = true
         animateComposer(visible: false)
         updateEmptyState(query: search.searchBar.text ?? "")
+        updateMenus(list: scope.listID.flatMap { try? store.list(id: $0) })
     }
 
     private func animateComposer(visible: Bool) {
@@ -325,26 +458,17 @@ final class RemindersViewController: UIViewController {
 
     private func saveComposer() {
         let title = (composerTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard tableComposerBottom.isActive, !title.isEmpty else { return }
+        guard tableComposerBottom.isActive, let id = composerItem?.calendarItemIdentifier, !title.isEmpty else { return }
         do {
-            let updated: EKReminder
-            if let id = composerItem?.calendarItemIdentifier {
-                let current = try store.reminder(id: id)
-                if detailsStore.details(for: id).alarmID != nil {
-                    endComposing()
-                    editReminder(current, initialText: title)
-                    return
-                }
-                let draft = ReminderDraft(title: title, notes: current.notes ?? "", link: current.url,
-                                          listID: current.calendar.calendarIdentifier, priority: current.priority)
-                updated = try store.save(draft, editing: id, updateDue: false, updateLocation: false)
-                all.removeAll { $0.calendarItemIdentifier == id }
-            } else {
-                let listID = scope.listID ?? store.defaultList?.calendarIdentifier
-                    ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
-                let due = scope == .today ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
-                updated = try store.save(ReminderDraft(title: title, listID: listID, due: due))
+            let current = try store.reminder(id: id)
+            if detailsStore.details(for: id).alarmID != nil {
+                endComposing()
+                editReminder(current, initialText: title)
+                return
             }
+            let draft = ReminderDraft(title: title, notes: current.notes ?? "", link: current.url,
+                                      listID: current.calendar.calendarIdentifier, priority: current.priority)
+            let updated = try store.save(draft, editing: id, updateDue: false, updateLocation: false)
             all.removeAll { $0.calendarItemIdentifier == updated.calendarItemIdentifier }
             all.append(updated)
             endComposing()
@@ -381,7 +505,7 @@ final class RemindersViewController: UIViewController {
         if all.isEmpty, pendingCompletions.isEmpty { render() }
     }
 
-    private func render() {
+    private func render(completion: (() -> Void)? = nil) {
         let calendar = Calendar.current
         let now = Date.now
         let endOfToday = calendar.dateInterval(of: .day, for: now)?.end ?? now
@@ -409,15 +533,6 @@ final class RemindersViewController: UIViewController {
         }
         let calendarList = scope.listID.flatMap { try? store.list(id: $0) }
         heading.text = calendarList?.title ?? scope.title
-        let count = visible.count
-        counter.text = count == 1 ? String(localized: "1 reminder") : String(localized: "\(count) reminders")
-        counter.isHidden = ReminderStore.authorization != .fullAccess
-        emblem.image = UIImage(systemName: scope.symbol, withConfiguration: UIImage.SymbolConfiguration(weight: .light))
-        if let color = calendarList?.cgColor {
-            emblem.tintColor = RemindersStyle.listAccent(color)
-        } else {
-            emblem.tintColor = RemindersStyle.mint
-        }
         let groups = rowGroups().map { group in
             var group = group
             let held = group.reminders.compactMap { reminder -> (EKReminder, Int)? in
@@ -444,10 +559,14 @@ final class RemindersViewController: UIViewController {
             snapshot.appendSections([group.id])
             snapshot.appendItems(group.reminders.map(\.calendarItemIdentifier), toSection: group.id)
         }
+        if hasDraft {
+            snapshot.appendSections([.draft])
+            snapshot.appendItems([draftID], toSection: .draft)
+        }
         let existing = Set(dataSource.snapshot().itemIdentifiers)
-        snapshot.reconfigureItems(snapshot.itemIdentifiers.filter(existing.contains))
-        let animated = view.window != nil && !table.isEditing && !UIAccessibility.isReduceMotionEnabled
-        dataSource.apply(snapshot, animatingDifferences: animated)
+        snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { $0 != draftID && existing.contains($0) })
+        let animated = completion == nil && view.window != nil && !table.isEditing && !UIAccessibility.isReduceMotionEnabled
+        dataSource.apply(snapshot, animatingDifferences: animated, completion: completion)
         if table.isEditing {
             selection.formIntersection(snapshot.itemIdentifiers)
             for id in selection {
@@ -502,10 +621,11 @@ final class RemindersViewController: UIViewController {
 
     private func updateEmptyState(query: String) {
         let authorization = ReminderStore.authorization
-        guard visible.isEmpty, !tableComposerBottom.isActive else {
-            contentUnavailableConfiguration = nil
+        guard visible.isEmpty, !hasDraft, !tableComposerBottom.isActive else {
+            emptyState.isHidden = true
             return
         }
+        emptyState.isHidden = false
         if authorization != .fullAccess {
             var content = UIContentUnavailableConfiguration.empty()
             content.image = UIImage(systemName: "checklist")
@@ -515,22 +635,22 @@ final class RemindersViewController: UIViewController {
             button.title = authorization == .notDetermined ? String(localized: "Allow Access") : String(localized: "Open Settings")
             content.button = button
             content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.requestAccess() }
-            contentUnavailableConfiguration = content
+            emptyState.configuration = content
         } else if loadError != nil {
             var content = UIContentUnavailableConfiguration.empty()
             content.text = String(localized: "Couldn’t load reminders")
             content.button.title = String(localized: "Try Again")
             content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
-            contentUnavailableConfiguration = content
+            emptyState.configuration = content
         } else if loadTask != nil {
-            contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()
+            emptyState.configuration = UIContentUnavailableConfiguration.loading()
         } else if !query.isEmpty {
-            contentUnavailableConfiguration = UIContentUnavailableConfiguration.search()
+            emptyState.configuration = UIContentUnavailableConfiguration.search()
         } else {
             var content = UIContentUnavailableConfiguration.empty()
             content.image = UIImage(systemName: "checkmark.circle")
             content.text = scope == .completed ? String(localized: "No completed reminders") : String(localized: "All caught up")
-            contentUnavailableConfiguration = content
+            emptyState.configuration = content
         }
     }
 
@@ -552,16 +672,24 @@ final class RemindersViewController: UIViewController {
     }
 
     private func updateMenus(list: EKCalendar?) {
+        let authorized = ReminderStore.authorization == .fullAccess
+        let canAdd = list?.allowsContentModifications ?? store.lists.contains(where: \.allowsContentModifications)
+        addButton.isHidden = !authorized || !canAdd || table.isEditing || search.isActive || hasDraft || tableComposerBottom.isActive
+        let bottomInset: CGFloat = addButton.isHidden ? 0 : 76
+        table.contentInset.bottom = bottomInset
+        table.verticalScrollIndicatorInsets.bottom = bottomInset
         if table.isEditing {
             updateSelectionMenu()
             return
         }
-        let authorized = ReminderStore.authorization == .fullAccess
         let searchController = authorized ? search : nil
         if navigationItem.searchController !== searchController { navigationItem.searchController = searchController }
-        navigationItem.rightBarButtonItems?.first?.isEnabled =
-            authorized && (list?.allowsContentModifications ?? store.lists.contains(where: \.allowsContentModifications))
-        navigationItem.rightBarButtonItems?.last?.isEnabled = true
+        if let options = navigationItem.rightBarButtonItems?.last {
+            let items = hasDraft ? [cancelDraftButton, options] : [options]
+            if navigationItem.rightBarButtonItems != items {
+                navigationItem.setRightBarButtonItems(items, animated: false)
+            }
+        }
         navigationItem.leftBarButtonItem?.isEnabled = authorized
         let automations = UIAction(title: String(localized: "Automations"), image: UIImage(systemName: "gearshape")) {
             [weak self] _ in
@@ -736,6 +864,7 @@ final class RemindersViewController: UIViewController {
     }
 
     private func setSelecting(_ selecting: Bool) {
+        cancelDraft()
         endComposing()
         selection.removeAll()
         if selecting {
@@ -807,6 +936,7 @@ final class RemindersViewController: UIViewController {
     }
 
     private func select(_ scope: ReminderScope) {
+        cancelDraft()
         endComposing()
         if table.isEditing { setSelecting(false) }
         self.scope = scope
@@ -892,7 +1022,10 @@ final class RemindersViewController: UIViewController {
 }
 
 extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating {
-    func updateSearchResults(for searchController: UISearchController) { render() }
+    func updateSearchResults(for searchController: UISearchController) {
+        if searchController.isActive { cancelDraft() }
+        render()
+    }
 
     private func reminderCell(in tableView: UITableView, at indexPath: IndexPath, id: String) -> UITableViewCell? {
         guard let reminder = rowsByID[id] else { return nil }
@@ -922,6 +1055,7 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating 
     }
 
     func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
+        guard dataSource.itemIdentifier(for: indexPath) != draftID else { return nil }
         if tableView.isEditing, item(at: indexPath)?.calendar.allowsContentModifications != true { return nil }
         return indexPath
     }

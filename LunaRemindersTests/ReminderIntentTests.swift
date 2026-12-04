@@ -297,6 +297,34 @@ final class ReminderIntentTests: XCTestCase {
         } catch ReminderProblem.invalidNoteImage {}
     }
 
+    func testConfiguredWallpaperExportsSavedNoteAndCanvasReturnsSquarePNG() async throws {
+        let previous = ReminderWallpaperSettings.load()
+        defer { try? ReminderWallpaperSettings.save(previous) }
+        var settings = ReminderWallpaperSettings()
+        settings.contentMode = .note
+        settings.noteText = "Meet at the picnic table"
+        settings.noteAlignment = .center
+        settings.noteFrame = .init(border: true, fill: true, rounded: true)
+        try ReminderWallpaperSettings.save(settings)
+        let configured = try await GenerateConfiguredWallpaperIntent().perform()
+        let file = try XCTUnwrap(configured.value)
+        try assertWallpaperFile(file)
+        XCTAssertEqual(file.data, try ReminderWallpaper.make(.text("Meet at the picnic table"), settings: settings))
+
+        let canvas = CreateScribbleCanvasIntent()
+        canvas.color = "#194B7C"
+        let result = try await canvas.perform()
+        let png = try XCTUnwrap(result.value)
+        XCTAssertEqual(png.type, .png)
+        let size = try XCTUnwrap(UIImage(data: png.data)?.size)
+        XCTAssertEqual(size.width, size.height)
+        canvas.color = "pink"
+        do {
+            _ = try await canvas.perform()
+            XCTFail("Expected an invalid hex color error.")
+        } catch ReminderProblem.invalidCanvasColor {}
+    }
+
     private func assertWallpaperFile(_ file: IntentFile, filePath: StaticString = #filePath, line: UInt = #line) throws {
         XCTAssertEqual(file.type, .png, file: filePath, line: line)
         let image = try XCTUnwrap(UIImage(data: file.data), file: filePath, line: line)

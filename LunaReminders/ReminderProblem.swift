@@ -2,7 +2,7 @@ import Foundation
 
 enum ReminderProblem: LocalizedError {
     case permission, notificationsDenied, noDefaultList, missingList, duplicateList, fetchFailed
-    case emptyText, textTooLong, invalidNoteImage, wallpaperFailed, photoFailed
+    case emptyText, textTooLong, invalidNoteImage, wallpaperFailed, photoFailed, invalidCanvasColor
 
     case readOnly, emptyListName, noAccount, invalidLink, placeNotFound, missingPlace, invalidRadius, missingAlertDate
     case repeatNeedsDate, missingReminder, earlyAlertNeedsTime, invalidEarlyAlert, invalidRepeatInterval, invalidRepeatDays, invalidRepeatEnd
@@ -48,6 +48,7 @@ enum ReminderProblem: LocalizedError {
         case .textTooLong: return String(localized: "This note is too long to fit. Shorten it and try again.")
         case .invalidNoteImage: return String(localized: "Choose an image that contains your note.")
         case .photoFailed: return String(localized: "Couldn’t open the wallpaper background photo.")
+        case .invalidCanvasColor: return String(localized: "Use a six-digit hex color, such as #FFFFFF.")
         case .wallpaperFailed: return String(localized: "Couldn’t make the wallpaper.")
         }
     }

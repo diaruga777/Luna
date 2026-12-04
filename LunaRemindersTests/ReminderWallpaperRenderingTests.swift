@@ -136,6 +136,69 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
         XCTAssertEqual(crop.imageRect(for: image, in: output), rect.applying(CGAffineTransform(scaleX: 6, y: 6)))
     }
 
+    func testScribbleCanvasMatchesTheLargestSquareInTheWallpaperArea() throws {
+        for pixels in [CGSize(width: 1206, height: 2622), CGSize(width: 1640, height: 2360)] {
+            let body = ReminderWallpaper.contentFrame(in: CGRect(origin: .zero, size: pixels))
+            let data = try ReminderWallpaper.scribbleCanvas(pixels: pixels, color: .blue)
+            let image = try XCTUnwrap(UIImage(data: data)?.cgImage)
+            XCTAssertEqual(CGFloat(image.width), floor(min(body.width, body.height)))
+            XCTAssertEqual(image.width, image.height)
+        }
+    }
+
+    func testScribblePreservesMulticolorArtworkAndRecolorsOnlyTheInk() throws {
+        let size = CGSize(width: 400, height: 850)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        for paper in [UIColor.white, .yellow, .clear] {
+            let artwork = UIGraphicsImageRenderer(size: CGSize(width: 338, height: 338), format: format).image { context in
+                paper.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 338, height: 338))
+                UIColor.red.setFill()
+                context.fill(CGRect(x: 0, y: 30, width: 60, height: 20))
+                UIColor.blue.setFill()
+                context.fill(CGRect(x: 245, y: 220, width: 20, height: 65))
+            }
+            let scribble = WallpaperScribble(try XCTUnwrap(artwork.cgImage))
+            XCTAssertTrue(scribble.hasInkMask)
+            var settings = solidSettings
+            settings.textColor = .init(.green)
+            let original = try XCTUnwrap(ReminderWallpaper.render(.scribble(scribble), pixels: size, settings: settings)?.cgImage)
+            let red = try bounds(of: original) { $0.red > 220 && $0.green < 30 }
+            let blue = try bounds(of: original) { $0.blue > 220 && $0.green < 30 }
+            XCTAssertLessThan(red.maxY, blue.minY)
+            XCTAssertEqual(red.minX, 31)
+            XCTAssertEqual(blue.minX, 276)
+            settings.tintScribble = true
+            let tinted = try XCTUnwrap(ReminderWallpaper.render(.scribble(scribble), pixels: size, settings: settings)?.cgImage)
+            let ink = try bounds(of: tinted) { max($0.red, $0.green, $0.blue) > 20 }
+            let green = try bounds(of: tinted) { $0.green > 220 && $0.red < 30 && $0.blue < 30 }
+            XCTAssertEqual(ink, green)
+            XCTAssertEqual(green, red.union(blue))
+        }
+    }
+
+    func testOldWallpaperSettingsKeepTheirFontSizeAndContentDefaults() throws {
+        let data = try JSONEncoder().encode(ReminderWallpaperSettings())
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy["textSize"] = 23
+        legacy["order"] = "priority"
+        var settings = try JSONDecoder().decode(ReminderWallpaperSettings.self,
+                                                from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertEqual(settings.fontSize, 23)
+        XCTAssertEqual(settings.mode, .reminders)
+        XCTAssertEqual(settings.order, .priority)
+        XCTAssertEqual(settings.textInk.cgColor.alpha, 1)
+        settings.fontSize = 24.5
+        settings.contentMode = .note
+        settings.noteText = "Take a raincoat"
+        settings.noteAlignment = .right
+        settings.noteFrame = .init(border: true, fill: true, rounded: false)
+        settings.gradient = .init(start: CGPoint(x: 0.1, y: 0.5), end: CGPoint(x: 0.9, y: 0.5))
+        XCTAssertEqual(try JSONDecoder().decode(ReminderWallpaperSettings.self, from: JSONEncoder().encode(settings)),
+                       settings)
+    }
+
     private var solidSettings: ReminderWallpaperSettings {
         var settings = ReminderWallpaperSettings()
         settings.background = .solid

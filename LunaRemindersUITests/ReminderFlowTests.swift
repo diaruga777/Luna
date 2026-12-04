@@ -270,21 +270,25 @@ final class ReminderFlowTests: XCTestCase {
 
         let preview = app.images["Reminder wallpaper preview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
-        let editReminders = app.buttons["wallpaper-edit-reminders"]
+        let editContent = app.buttons["wallpaper-edit-content"]
+        let editColors = app.buttons["wallpaper-edit-colors"]
         let editAppearance = app.buttons["wallpaper-edit-appearance"]
         let editBackground = app.buttons["wallpaper-edit-background"]
         let overview = XCTAttachment(screenshot: app.screenshot())
         overview.name = "Wallpaper preview"
         overview.lifetime = .keepAlways
         add(overview)
-        for button in [editReminders, editAppearance, editBackground] {
+        for button in [editContent, editAppearance, editColors, editBackground] {
             let frame = button.frame
             XCTAssertTrue(preview.frame.contains(CGPoint(x: frame.midX, y: frame.midY)),
                           "\(button.identifier) frame \(frame) should be on preview \(preview.frame)")
         }
         XCTAssertFalse(app.buttons["new-reminder"].exists)
 
-        editReminders.tap()
+        editContent.tap()
+        let modes = app.segmentedControls["wallpaper-content-mode"]
+        XCTAssertTrue(modes.waitForExistence(timeout: 5))
+        if !modes.buttons["Reminders"].isSelected { modes.buttons["Reminders"].tap() }
         XCTAssertTrue(app.buttons["wallpaper-list"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["wallpaper-order-0"].exists)
         let dueDate = app.switches["wallpaper-dueDate"]
@@ -295,16 +299,32 @@ final class ReminderFlowTests: XCTestCase {
         for _ in 0..<4 where !placement.isHittable { app.swipeUp() }
         placement.buttons["On the Right"].tap()
         XCTAssertTrue(placement.buttons["On the Right"].isSelected)
-        app.navigationBars["Reminders"].buttons["Done"].tap()
-
-        XCTAssertTrue(editAppearance.waitForExistence(timeout: 5))
-        editAppearance.tap()
         let bullet = app.segmentedControls["wallpaper-bullet"]
         XCTAssertTrue(bullet.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !bullet.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !bullet.isHittable { app.swipeDown() }
         let nextBullet = bullet.buttons["Diamond"].isSelected ? "Dot" : "Diamond"
         bullet.buttons[nextBullet].tap()
         XCTAssertTrue(bullet.buttons[nextBullet].isSelected)
+        app.navigationBars["Content"].buttons["Done"].tap()
+
+        XCTAssertTrue(editAppearance.waitForExistence(timeout: 5))
+        editAppearance.tap()
+        XCTAssertTrue(app.buttons["wallpaper-font-0"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.sliders["Text Size"].isHittable)
+        let fonts = XCTAttachment(screenshot: app.screenshot())
+        fonts.name = "Wallpaper font and size"
+        fonts.lifetime = .keepAlways
+        add(fonts)
+        preview.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        XCTAssertTrue(editColors.waitForExistence(timeout: 5))
+        editColors.tap()
+        let textPalette = app.buttons["Text Color, Custom Color"]
+        XCTAssertTrue(textPalette.waitForExistence(timeout: 5))
+        XCTAssertTrue(textPalette.isHittable)
+        let appearance = XCTAttachment(screenshot: app.screenshot())
+        appearance.name = "Wallpaper colors"
+        appearance.lifetime = .keepAlways
+        add(appearance)
         app.navigationBars["Appearance"].buttons["Done"].tap()
 
         XCTAssertTrue(editBackground.waitForExistence(timeout: 5))
@@ -313,25 +333,49 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(background.waitForExistence(timeout: 5))
         let nextBackground = background.buttons["Solid"].isSelected ? "Gradient" : "Solid"
         background.buttons[nextBackground].tap()
-        XCTAssertTrue(app.buttons[nextBackground == "Solid" ? "Background Color" : "Start Color"].exists)
+        XCTAssertTrue(app.buttons[nextBackground == "Solid" ? "Background Color, Custom Color" : "Start Color, Custom Color"].exists)
+        if nextBackground != "Gradient" { background.buttons["Gradient"].tap() }
+        let beforePinch = preview.screenshot().pngRepresentation
+        preview.pinch(withScale: 0.55, velocity: -1)
+        XCTAssertNotEqual(preview.screenshot().pngRepresentation, beforePinch)
+        XCTAssertTrue(app.navigationBars["Background"].exists)
 
         app.terminate()
         app.launch()
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
         wallpaper.tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 6))
-        editAppearance.tap()
+        editContent.tap()
         XCTAssertTrue(bullet.waitForExistence(timeout: 5))
         for _ in 0..<4 where !bullet.isHittable { app.swipeUp() }
         XCTAssertTrue(bullet.buttons[nextBullet].isSelected)
-        app.navigationBars["Appearance"].buttons["Done"].tap()
-        XCTAssertTrue(editReminders.waitForExistence(timeout: 5))
-        editReminders.tap()
         XCTAssertTrue(dueDate.waitForExistence(timeout: 5))
         for _ in 0..<4 where !placement.isHittable { app.swipeUp() }
         XCTAssertTrue(placement.buttons["On the Right"].isSelected)
-        app.navigationBars["Reminders"].buttons["Done"].tap()
-        XCTAssertTrue(editReminders.waitForExistence(timeout: 5))
+        app.navigationBars["Content"].buttons["Done"].tap()
+        XCTAssertTrue(editContent.waitForExistence(timeout: 5))
+        editContent.tap()
+        modes.buttons["Note"].tap()
+        let note = app.textViews["wallpaper-note-text"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        let newText = "Picnic \(UUID().uuidString.prefix(6))"
+        note.typeText(newText)
+        let editedText = try XCTUnwrap(note.value as? String)
+        XCTAssertTrue(editedText.contains(newText))
+        app.navigationBars["Content"].buttons["Done"].tap()
+        XCTAssertTrue(editContent.waitForExistence(timeout: 5))
+        XCTAssertEqual(preview.value as? String, editedText)
+        editContent.tap()
+        XCTAssertTrue(modes.buttons["Note"].isSelected)
+        XCTAssertEqual(note.value as? String, editedText)
+        modes.buttons["Scribble"].tap()
+        XCTAssertTrue(app.buttons["Choose Image"].waitForExistence(timeout: 5)
+                      || app.buttons["Change Image"].exists)
+        XCTAssertTrue(app.switches["wallpaper-tint-scribble"].exists)
+        modes.buttons["Reminders"].tap()
+        app.navigationBars["Content"].buttons["Done"].tap()
+
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "Wallpaper editor"
         attachment.lifetime = .keepAlways
@@ -379,5 +423,15 @@ final class ReminderFlowTests: XCTestCase {
         done.tap()
         XCTAssertTrue(input.waitForNonExistence(timeout: 6))
         XCTAssertFalse(shortcuts.alerts.firstMatch.exists)
+
+        let canvas = shortcuts.otherElements["Scribble Canvas"].firstMatch
+        let configured = shortcuts.otherElements["Configured Wallpaper"].firstMatch
+        if !canvas.exists {
+            let appHeading = shortcuts.staticTexts["Luna Reminders"].firstMatch
+            if appHeading.isHittable { appHeading.tap() }
+        }
+        for _ in 0..<4 where !canvas.isHittable { shortcuts.swipeUp() }
+        XCTAssertTrue(canvas.isHittable)
+        XCTAssertTrue(configured.exists)
     }
 }

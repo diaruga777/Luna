@@ -348,8 +348,15 @@ struct GenerateImageWallpaperIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let note = try WallpaperNoteImage.load(fileURL: image.fileURL) { image.data }
-        let png = try ReminderWallpaper.make(.image(note))
+        let source = try WallpaperNoteImage.loadSource(fileURL: image.fileURL) { image.data }
+        let settings = ReminderWallpaperSettings.load() ?? .init()
+        let content: ReminderWallpaper.Content
+        if source.width == source.height || settings.tintScribble == true {
+            content = .scribble(WallpaperScribble(source))
+        } else {
+            content = .image(try WallpaperNoteImage.cropped(source))
+        }
+        let png = try ReminderWallpaper.make(content, settings: settings)
         return .result(value: IntentFile(data: png, filename: "Luna Note.png", type: .png))
     }
 }
@@ -384,5 +391,11 @@ struct RemindersShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenLunaReminderViewIntent(),
                     phrases: ["Open \(\.$view) in \(.applicationName)"],
                     shortTitle: "Open View", systemImageName: "list.bullet")
+        AppShortcut(intent: GenerateConfiguredWallpaperIntent(),
+                    phrases: ["Make my wallpaper in \(.applicationName)"],
+                    shortTitle: "Configured Wallpaper", systemImageName: "rectangle.portrait")
+        AppShortcut(intent: CreateScribbleCanvasIntent(),
+                    phrases: ["Make a scribble canvas in \(.applicationName)"],
+                    shortTitle: "Scribble Canvas", systemImageName: "scribble")
     }
 }

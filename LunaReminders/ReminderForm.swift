@@ -2,11 +2,11 @@ import UIKit
 
 final class ReminderForm: UIView {
     private let stack = UIStackView()
+    private let scroll = UIScrollView()
 
     init() {
         super.init(frame: .zero)
         backgroundColor = RemindersStyle.paper
-        let scroll = UIScrollView()
         scroll.keyboardDismissMode = .interactive
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -43,6 +43,13 @@ final class ReminderForm: UIView {
     }
 
     func add(row: UIView) { stack.addArrangedSubview(row) }
+
+    func scrollTo(_ row: UIView) {
+        layoutIfNeeded()
+        let y = row.convert(row.bounds, to: scroll).minY - 10
+        let maximum = max(0, scroll.contentSize.height - scroll.bounds.height)
+        scroll.setContentOffset(CGPoint(x: 0, y: min(maximum, max(0, y))), animated: false)
+    }
 
     func updateLayout(animated: Bool, _ updates: @escaping () -> Void) {
         layoutIfNeeded()
@@ -127,7 +134,7 @@ final class ReminderForm: UIView {
         return button
     }
 
-    static func toggle(_ title: String, control: UISwitch, id: String) -> UIView {
+    static func toggle(_ title: String, control: UISwitch, id: String) -> UIStackView {
         control.accessibilityLabel = title
         control.accessibilityIdentifier = id
         control.onTintColor = RemindersStyle.accent

@@ -1,3 +1,4 @@
+import EventKit
 import ImageIO
 import UIKit
 
@@ -27,16 +28,76 @@ struct ReminderWallpaperSettings: Codable, Equatable {
         }
     }
 
-    enum TextSize: Int, CaseIterable, Codable {
+    enum TextSize: Int, Codable {
         case small = 16, medium = 19, large = 23, extraLarge = 27
+    }
+
+    enum Order: String, Codable {
+        case automatic, due, priority, newest, oldest, title
+
+        init(_ order: ReminderOrder) {
+            self = Self(rawValue: order.rawValue) ?? .automatic
+        }
+
+        var reminderOrder: ReminderOrder? { ReminderOrder(rawValue: rawValue) }
+
+        func sorted(_ reminders: [EKReminder], now: Date) -> [EKReminder] {
+            if let reminderOrder { return reminderOrder.sorted(reminders, now: now) }
+            return reminders.sorted { left, right in
+                let first = left.creationDate ?? .distantPast
+                let second = right.creationDate ?? .distantPast
+                return first == second ? left.calendarItemIdentifier < right.calendarItemIdentifier : first < second
+            }
+        }
+    }
+
+    enum ContentMode: String, CaseIterable, Codable {
+        case reminders, note, scribble
 
         var label: String {
             switch self {
-            case .small: return String(localized: "Small")
-            case .medium: return String(localized: "Medium")
-            case .large: return String(localized: "Large")
-            case .extraLarge: return String(localized: "Extra Large")
+            case .reminders: return String(localized: "Reminders")
+            case .note: return String(localized: "Note")
+            case .scribble: return String(localized: "Scribble")
             }
+        }
+    }
+
+    enum NoteAlignment: String, CaseIterable, Codable {
+        case left, center, right
+
+        var label: String {
+            switch self {
+            case .left: return String(localized: "Left")
+            case .center: return String(localized: "Center")
+            case .right: return String(localized: "Right")
+            }
+        }
+
+        var textAlignment: NSTextAlignment {
+            switch self {
+            case .left: return .left
+            case .center: return .center
+            case .right: return .right
+            }
+        }
+    }
+
+    struct ContentFrame: Codable, Equatable {
+        var border = false
+        var fill = false
+        var rounded = false
+    }
+
+    struct Gradient: Codable, Equatable {
+        var start = CGPoint.zero
+        var end = CGPoint(x: 0.45, y: 1)
+
+        func points(in frame: CGRect) -> (start: CGPoint, end: CGPoint) {
+            func point(_ value: CGPoint) -> CGPoint {
+                CGPoint(x: frame.minX + value.x * frame.width, y: frame.minY + value.y * frame.height)
+            }
+            return (point(start), point(end))
         }
     }
 
@@ -139,6 +200,15 @@ struct ReminderWallpaperSettings: Codable, Equatable {
                           y: frame.minY - (height - frame.height) * y, width: width, height: height)
         }
 
+        mutating func magnify(by scale: CGFloat, around point: CGPoint, image: CGSize, in frame: CGRect) {
+            let before = imageRect(for: image, in: frame)
+            zoom = min(Self.zoomRange.upperBound, max(Self.zoomRange.lowerBound, zoom * scale))
+            let after = imageRect(for: image, in: frame)
+            let x = after.minX + (point.x - before.minX) * after.width / before.width
+            let y = after.minY + (point.y - before.minY) * after.height / before.height
+            pan(by: CGPoint(x: point.x - x, y: point.y - y), image: image, in: frame)
+        }
+
         mutating func pan(by translation: CGPoint, image: CGSize, in frame: CGRect) {
             let rect = imageRect(for: image, in: frame)
             if rect.width > frame.width {
@@ -154,10 +224,17 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     private static let key = "reminders.wallpaper"
 
     var listID: String?
-    var order: ReminderOrder?
+    var order: Order?
     var rowLimit = 8
     var typeface = Typeface.classic
     var textSize = TextSize.medium
+    private var customTextSize: CGFloat?
+    static let fontSizeRange: ClosedRange<CGFloat> = 12...34
+
+    var fontSize: CGFloat {
+        get { customTextSize ?? CGFloat(textSize.rawValue) }
+        set { customTextSize = newValue }
+    }
     var rowStyle = Bullet.dot
     var showHeading = true
     var showDividers = true
@@ -170,6 +247,23 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     var crop = Crop()
     var metadata: Set<Metadata> = []
     var metadataPlacement: MetadataPlacement?
+
+    // Optional stored fields preserve wallpaper settings saved by earlier releases.
+    var textOpacity: CGFloat?
+    var accentOpacity: CGFloat?
+    var gradient: Gradient?
+    var contentMode: ContentMode?
+    var noteText: String?
+    var noteAlignment: NoteAlignment?
+    var noteFrame: ContentFrame?
+    var scribbleFrame: ContentFrame?
+    var tintScribble: Bool?
+
+    var mode: ContentMode { contentMode ?? .reminders }
+    var textInk: UIColor { textColor.uiColor.withAlphaComponent(textOpacity ?? 1) }
+    var accentInk: UIColor { accentColor.uiColor.withAlphaComponent(accentOpacity ?? 1) }
+
+    func sortOrder(fallback: ReminderOrder) -> Order { order ?? Order(fallback) }
 
     static func load(from defaults: UserDefaults = .standard) -> Self? {
         guard let data = defaults.data(forKey: key) else { return nil }
@@ -191,19 +285,23 @@ enum ReminderWallpaperPhoto {
         try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    static func prepare(from url: URL) -> Data? {
+    static func downsample(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return downsample(source)
+    }
+
+    static func downsample(_ source: CGImageSource) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: 4096
         ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return UIImage(cgImage: image).jpegData(compressionQuality: 0.9)
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    private static var file: URL {
+    static var folder: URL {
         URL.applicationSupportDirectory.appending(path: "Wallpaper", directoryHint: .isDirectory)
-            .appending(path: "Background.jpg")
     }
+
+    private static var file: URL { folder.appending(path: "Background.jpg") }
 }

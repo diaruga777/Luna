@@ -45,7 +45,7 @@ enum ReminderChangeNotifications {
             let listReminders = reminders.filter {
                 !$0.isCompleted && $0.calendar.calendarIdentifier == calendar?.calendarIdentifier
             }
-            let order = settings.order ?? store.reminderOrder
+            let order = settings.sortOrder(fallback: store.reminderOrder)
             let now = Date.now
 
             func presentation(for reminders: [EKReminder]) -> Presentation {

@@ -54,41 +54,56 @@ elsewhere to open the list in Luna Reminders. Read-only lists open the same way.
 ## Wallpaper settings
 
 The **Wallpaper** card opens a live preview with sample Lock Screen elements.
-Tap the outlined reminder area or its **Reminders** control to change the list,
-sort order, maximum rows, or details to show. **Detail Position** puts enabled
-details below the title or on its right. Right-side details share the title’s
-line and truncate as needed.
-**Default List** follows Apple Reminders' default list, or a default set in Luna,
-and shows **Reminders** as the heading.
-An explicitly selected list shows its own name. The automatic sort puts
-overdue reminders and items due or alerting today first, then items due or
-alerting in the next 24 hours. Each group is sorted newest first.
+Tap the outlined content area to switch between **Reminders**, **Note**, and
+**Scribble**. Tap the preview above a sheet or its checkmark to close it.
+Edits save as you go. Share exports the wallpaper without the sample clock,
+widgets, notification, and controls.
 
-Tap **Appearance** on the preview to set the font, text size, heading, dividers, colors, and bullet
-symbol. Dots are the default. Choose a dash, diamond, square, or no bullet.
-**Background** offers a solid color, gradient, or photo. Drag or pinch the
-preview to frame a photo. Edits save as you go. Share exports the wallpaper
-without the sample clock, widgets, notification, and controls.
+- **Reminders** lets you choose the list, sorting, maximum rows, bullets,
+  dividers, and whether to use the list name as the heading. **Show Details**
+  adds reminder information below the title or on its right. Right-side
+  details share the title’s line and truncate as needed. **Default List**
+  follows the default list set in Luna or Apple Reminders. **Default** sort
+  puts overdue and today’s reminders first, then items due or alerting in
+  the next 24 hours. Each group sorts newest first.
+- **Note** lets you edit multiline text, align it left, center, or right,
+  and add a border, fill, or rounded corners.
+- **Scribble** lets you pick an image and style its frame. A solid paper
+  background becomes transparent so the wallpaper shows through. **Use Text
+  Color** recolors the strokes on flat or transparent backgrounds. Artwork
+  keeps its original layout and uses its original colors by default.
+
+Use **Aa** for font and size or the palette button to jump to text and accent
+colors and their opacity. The color suggestions adapt to the current
+background. The **Background** thumbnail opens solid, gradient, and photo
+settings. Move two fingers on the preview to rotate or resize the gradient.
+Drag or pinch to frame a photo.
 
 ## Shortcuts
 
-The three wallpaper actions return a portrait PNG at the built-in display's native
+Wallpaper actions return a portrait PNG at the built-in display's native
 resolution. Pass the output to Apple's wallpaper action to use it on the
 Lock Screen.
 
+- **Generate Configured Wallpaper** follows the selected content and settings
+  in Luna Reminders. Use it in an automation that should follow changes
+  between Reminders, Note, and Scribble.
 - **Generate Reminder Wallpaper** reads incomplete reminders and uses Luna's
   wallpaper settings. It shows the number of additional reminders if the list
   exceeds the space or row limit. Shortcuts created before the wallpaper
   editor can use **List Name** until wallpaper settings are saved in Luna.
 - **Generate Text Wallpaper** takes text and fits it to the same area as
-  reminders. It wraps lines and uses the saved wallpaper font, text color,
-  and background.
+  reminders, using the saved Note style and wallpaper appearance.
 - **Generate Image Wallpaper** takes one image. It trims transparent borders
-  or margins of an even paper color, then fits the drawing into the same
-  area as reminders with its proportions intact. It uses the saved wallpaper
-  background around the image.
+  or margins of an even paper color around non-square images. Square
+  canvases keep the original placement of the artwork. Turn on **Use Text
+  Color** in Scribble to recolor the strokes.
+- **Create Scribble Canvas** returns the largest square PNG that fits the
+  wallpaper's content area on the current device. The canvas defaults to
+  white and accepts any six-digit hex color. Draw on the canvas, save it as
+  an image, and choose it under **Content → Scribble**.
 
-The text and image actions work without Reminders access.
+The Note, Scribble, text, image, and canvas actions work without Reminders access.
 
 To check off tasks from the Lock Screen wallpaper, add **Get Last Wallpaper
 Reminders** to a shortcut. Feed its output into **Choose from List** with
@@ -126,9 +141,8 @@ Open **Automations** from More on the overview or the options menu inside a list
 Switch on **Change Notifications** to send a quiet notification after Luna
 creates, edits, moves, completes, reopens, or deletes a reminder. Changes to
 lists, groups, sections, Smart Lists, and Luna’s default list also send it.
-Changes to wallpaper appearance, background photos, the wallpaper list, and
-sort order also send it. Luna groups rapid edits to wallpaper appearance into
-one notification. Notifications carry no title or notes from the reminder
+Wallpaper edits also send it when you finish editing. Luna groups rapid edits
+into one notification. Notifications carry no title or notes from the reminder
 itself. Creations and updates made through Shortcuts skip the change trigger.
 Reminders completed through Shortcuts also skip the completion trigger.
 
@@ -140,11 +154,11 @@ Luna for EventKit changes while Luna is suspended or closed.
 
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.
-Run **Generate Reminder Wallpaper** and pass the PNG to Apple’s wallpaper
+Run **Generate Configured Wallpaper** and pass the PNG to Apple’s wallpaper
 action. Add **Clear Reminder Change Notifications** as the last action to
-remove all delivered change and completion notifications from Notification
-Center. Reminder alerts stay visible. Each wallpaper run reads the selected
-list again.
+remove delivered change and completion notifications from Notification Center.
+Reminder alerts stay visible. In Reminders mode, each wallpaper run reads the
+selected list again.
 
 **Completion Notifications** remains available for automations that filter
 for `Luna.reminders.reminder.completed`. Luna checks for these completions on

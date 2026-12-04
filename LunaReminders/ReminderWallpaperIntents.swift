@@ -1,5 +1,6 @@
 import AppIntents
 import EventKit
+import UIKit
 
 struct WallpaperReminderEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Wallpaper Reminder"
@@ -69,5 +70,44 @@ struct CompleteWallpaperRemindersIntent: AppIntent {
             try store.setCompletion(ids, completed: true)
         }
         return .result()
+    }
+}
+
+struct GenerateConfiguredWallpaperIntent: AppIntent {
+    static let title: LocalizedStringResource = "Generate Configured Wallpaper"
+    static let description = IntentDescription("Make a Lock Screen wallpaper from the content and appearance saved in Luna Reminders.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+        let png = try await ReminderWallpaper.generateConfigured(store: .shared)
+        return .result(value: IntentFile(data: png, filename: "Luna Wallpaper.png", type: .png))
+    }
+}
+
+struct CreateScribbleCanvasIntent: AppIntent {
+    static let title: LocalizedStringResource = "Create Scribble Canvas"
+    static let description = IntentDescription("Make a square PNG sized for your device’s wallpaper. Draw on it, then choose it in Scribble.")
+
+    @Parameter(title: "Color", description: "A hex color such as #FFFFFF.", default: "#FFFFFF")
+    var color: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Create a scribble canvas in \(\.$color)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+        let hex = color.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digits = hex.first == "#" ? String(hex.dropFirst()) : hex
+        guard digits.utf8.count == 6, digits.utf8.allSatisfy({
+            (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
+        }), let rgb = UInt32(digits, radix: 16) else {
+            throw ReminderProblem.invalidCanvasColor
+        }
+        let fill = UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        let png = try ReminderWallpaper.scribbleCanvas(pixels: ReminderWallpaper.portraitPixels(for: ReminderWallpaper.deviceScreen),
+                                                       color: fill)
+        return .result(value: IntentFile(data: png, filename: "Scribble Canvas.png", type: .png))
     }
 }

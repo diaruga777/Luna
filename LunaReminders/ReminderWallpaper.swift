@@ -70,7 +70,7 @@ enum ReminderWallpaper {
         let heading: String
         let reminders: [EKReminder]
 
-        func rows(using settings: ReminderWallpaperSettings, order: ReminderOrder, now: Date = .now) -> [Row] {
+        func rows(using settings: ReminderWallpaperSettings, order: ReminderWallpaperSettings.Order, now: Date = .now) -> [Row] {
             order.sorted(reminders, now: now)
                 .prefix(ReminderWallpaperSettings.rowRange.upperBound)
                 .map { Row($0, showing: settings.metadata) }
@@ -81,6 +81,7 @@ enum ReminderWallpaper {
         case reminders(String, [Row], total: Int)
         case text(String)
         case image(UIImage)
+        case scribble(WallpaperScribble)
     }
 
     static var deviceScreen: UIScreen {
@@ -95,13 +96,17 @@ enum ReminderWallpaper {
     }
 
     static func generate(listName: String?, store: ReminderStore) async throws -> Data {
-        try await store.requireAccess()
         let saved = ReminderWallpaperSettings.load()
-        let settings = saved ?? ReminderWallpaperSettings()
-        // Shortcuts created before the wallpaper editor can still use their list name
-        // until the user saves wallpaper settings in Luna.
-        let list = try await load(listID: settings.listID, listName: saved == nil ? listName : nil, from: store)
-        let rows = list.rows(using: settings, order: settings.order ?? store.reminderOrder)
+        // Shortcuts created before the editor can use their list name until wallpaper settings are saved.
+        return try await generateReminders(listName: saved == nil ? listName : nil,
+                                           settings: saved ?? .init(), store: store)
+    }
+
+    private static func generateReminders(listName: String?, settings: ReminderWallpaperSettings,
+                                          store: ReminderStore) async throws -> Data {
+        try await store.requireAccess()
+        let list = try await load(listID: settings.listID, listName: listName, from: store)
+        let rows = list.rows(using: settings, order: settings.sortOrder(fallback: store.reminderOrder))
         let photo = settings.background == .photo ? ReminderWallpaperPhoto.load() : nil
         let (data, visibleCount) = try renderPNG(.reminders(list.heading, rows, total: list.reminders.count),
                                                  pixels: portraitPixels(for: deviceScreen), settings: settings, photo: photo)
@@ -110,6 +115,39 @@ enum ReminderWallpaper {
         }
         UserDefaults.standard.set(try JSONEncoder().encode(displayed), forKey: lastGeneratedRemindersKey)
         return data
+    }
+
+    static func generateConfigured(store: ReminderStore) async throws -> Data {
+        let settings = ReminderWallpaperSettings.load() ?? .init()
+        switch settings.mode {
+        case .reminders:
+            return try await generateReminders(listName: nil, settings: settings, store: store)
+        case .note:
+            return try make(.text(settings.noteText ?? ""), settings: settings)
+        case .scribble:
+            guard let scribble = WallpaperScribble.load() else { throw ReminderProblem.invalidNoteImage }
+            return try make(.scribble(scribble), settings: settings)
+        }
+    }
+
+    static func contentFrame(in frame: CGRect) -> CGRect {
+        let margin = frame.width * 31 / 400
+        return CGRect(x: frame.minX + margin, y: frame.minY + frame.height * 0.34,
+                      width: frame.width - 2 * margin, height: frame.height * 0.40)
+    }
+
+    static func scribbleCanvas(pixels: CGSize, color: UIColor) throws -> Data {
+        let content = contentFrame(in: CGRect(origin: .zero, size: pixels))
+        let side = floor(min(content.width, content.height))
+        guard side > 0 else { throw ReminderProblem.wallpaperFailed }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { renderer in
+            color.setFill()
+            renderer.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        }
     }
 
     static func load(listID: String?, listName: String? = nil, from store: ReminderStore) async throws -> List {
@@ -149,9 +187,11 @@ enum ReminderWallpaper {
         guard pixels.width > 0, pixels.height > 0 else { return nil }
         let scale = pixels.width / 400
         let frame = CGRect(x: 0, y: 0, width: 400, height: pixels.height / scale)
-        let body = CGRect(x: 31, y: frame.height * 0.34, width: frame.width - 62, height: frame.height * 0.40)
+        let body = contentFrame(in: frame)
+        let noteFrame = settings.noteFrame ?? .init()
+        let textBounds = noteFrame.border || noteFrame.fill || noteFrame.rounded ? body.insetBy(dx: 12, dy: 12) : body
         let text: NSAttributedString?
-        if case .text(let note) = content { text = try fittedText(note, in: body, settings: settings) }
+        if case .text(let note) = content { text = try fittedText(note, in: textBounds, settings: settings) }
         else { text = nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -166,12 +206,23 @@ enum ReminderWallpaper {
             case .reminders(let heading, let rows, let total):
                 visibleCount = drawList(heading, rows: rows, total: total, in: body, context: context, settings: settings)
             case .text:
-                text?.draw(with: body, options: textDrawingOptions, context: nil)
+                drawContentFrame(body, style: noteFrame, settings: settings, context: context) {
+                    text?.draw(with: textBounds, options: textDrawingOptions, context: nil)
+                }
             case .image(let image):
-                let scale = min(body.width / image.size.width, body.height / image.size.height)
-                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                image.draw(in: CGRect(x: body.midX - size.width / 2, y: body.minY,
-                                      width: size.width, height: size.height))
+                let style = settings.scribbleFrame ?? .init()
+                drawContentFrame(body, style: style, settings: settings, context: context) {
+                    image.draw(in: aspectFit(image.size, in: body, centeredVertically: false))
+                }
+            case .scribble(let scribble):
+                let style = settings.scribbleFrame ?? .init()
+                let image = settings.tintScribble == true && scribble.hasInkMask
+                    ? scribble.image.withTintColor(settings.textInk, renderingMode: .alwaysOriginal)
+                    : scribble.image
+                let rect = aspectFit(image.size, in: body)
+                drawContentFrame(rect, style: style, settings: settings, context: context) {
+                    image.draw(in: rect)
+                }
             case nil:
                 break
             }
@@ -192,8 +243,9 @@ enum ReminderWallpaper {
             let second = settings.secondColor.uiColor.cgColor
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
                                          colors: [first, second] as CFArray, locations: nil) {
-                context.drawLinearGradient(gradient, start: .zero,
-                                           end: CGPoint(x: frame.width * 0.45, y: frame.height), options: [.drawsAfterEndLocation])
+                let points = (settings.gradient ?? .init()).points(in: frame)
+                context.drawLinearGradient(gradient, start: points.start, end: points.end,
+                                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
             }
         case .photo:
             if let photo {
@@ -212,17 +264,18 @@ enum ReminderWallpaper {
         guard !note.isEmpty else { throw ReminderProblem.emptyText }
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byWordWrapping
+        style.alignment = settings.noteAlignment?.textAlignment ?? .natural
         let measurement = CGSize(width: body.width, height: .greatestFiniteMagnitude)
 
         // Find the largest size that fits all lines, in quarter-point steps.
         var lower = 4
-        var upper = settings.textSize.rawValue * 8
+        var upper = Int(settings.fontSize * 8)
         var best: NSAttributedString?
         while lower <= upper {
             let step = (lower + upper) / 2
             let text = NSAttributedString(string: note, attributes: [
                 .font: settings.typeface.font(CGFloat(step) / 4, weight: .medium),
-                .foregroundColor: settings.textColor.uiColor, .paragraphStyle: style
+                .foregroundColor: settings.textInk, .paragraphStyle: style
             ])
             let bounds = text.boundingRect(with: measurement, options: textDrawingOptions, context: nil)
             if bounds.height <= body.height && bounds.width <= body.width {
@@ -240,11 +293,11 @@ enum ReminderWallpaper {
                                  context: CGContext, settings: ReminderWallpaperSettings) -> Int {
         let margin = body.minX
         let width = body.width
-        let ink = settings.textColor.uiColor
-        let accent = settings.accentColor.uiColor
-        let divider = accent.withAlphaComponent(0.3)
+        let ink = settings.textInk
+        let accent = settings.accentInk
+        let divider = accent.withAlphaComponent(accent.cgColor.alpha * 0.3)
         let typeface = settings.typeface
-        let size = CGFloat(settings.textSize.rawValue)
+        let size = settings.fontSize
         let titleFont = typeface.font(size, weight: .medium)
         let detailFont = typeface.font(max(13, size * 0.72), weight: .regular)
         let detailsHeight = ceil(detailFont.lineHeight) + 1
@@ -364,10 +417,38 @@ enum ReminderWallpaper {
             let y = height * 0.923
             fill(CGRect(x: x - 21, y: y - 21, width: 42, height: 42), radius: 21,
                  color: UIColor.black.withAlphaComponent(0.4))
-            UIImage(systemName: name)?.withTintColor(ink, renderingMode: .alwaysOriginal)
-                .draw(in: CGRect(x: x - 8, y: y - 8, width: 16, height: 16))
+            if let symbol = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(weight: .semibold)) {
+                let box = CGRect(x: x - 9, y: y - 9, width: 18, height: 18)
+                symbol.withTintColor(ink, renderingMode: .alwaysOriginal).draw(in: aspectFit(symbol.size, in: box))
+            }
         }
         fill(CGRect(x: 145, y: height - 13, width: 110, height: 4), radius: 2, color: ink.withAlphaComponent(0.8))
+    }
+
+    private static func aspectFit(_ size: CGSize, in bounds: CGRect, centeredVertically: Bool = true) -> CGRect {
+        let scale = min(bounds.width / size.width, bounds.height / size.height)
+        let width = size.width * scale
+        let height = size.height * scale
+        return CGRect(x: bounds.midX - width / 2, y: centeredVertically ? bounds.midY - height / 2 : bounds.minY,
+                      width: width, height: height)
+    }
+
+    private static func drawContentFrame(_ rect: CGRect, style: ReminderWallpaperSettings.ContentFrame,
+                                         settings: ReminderWallpaperSettings, context: CGContext, draw: () -> Void) {
+        let path = UIBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: style.rounded ? 22 : 0)
+        context.saveGState()
+        if style.rounded { path.addClip() }
+        if style.fill {
+            settings.textColor.uiColor.withAlphaComponent(0.15).setFill()
+            path.fill()
+        }
+        draw()
+        context.restoreGState()
+        if style.border {
+            settings.accentInk.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        }
     }
 
     private static func fill(_ rect: CGRect, radius: CGFloat, color: UIColor) {

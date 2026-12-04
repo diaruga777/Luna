@@ -3,17 +3,20 @@ import UIKit
 
 enum WallpaperNoteImage {
     static func load(fileURL: URL?, data: () -> Data) throws -> UIImage {
+        try cropped(loadSource(fileURL: fileURL, data: data))
+    }
+
+    static func loadSource(fileURL: URL?, data: () -> Data) throws -> CGImage {
         let source = fileURL.flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
             ?? CGImageSourceCreateWithData(data() as CFData, nil)
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 4096
-        ]
-        guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+        guard let source, let image = ReminderWallpaperPhoto.downsample(source) else {
             throw ReminderProblem.invalidNoteImage
         }
-        return UIImage(cgImage: try cropMargins(of: image))
+        return image
+    }
+
+    static func cropped(_ image: CGImage) throws -> UIImage {
+        UIImage(cgImage: try cropMargins(of: image))
     }
 
     private static func cropMargins(of image: CGImage) throws -> CGImage {

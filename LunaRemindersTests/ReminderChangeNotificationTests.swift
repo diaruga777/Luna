@@ -5,26 +5,36 @@ import XCTest
 
 @MainActor
 final class ReminderChangeNotificationTests: XCTestCase {
-    func testIntentAndStoreWritesPostChangeNotifications() async throws {
+    func testIntentWritesAreQuietAndStoreWritesPostChangeNotifications() async throws {
         let fixture = try SimulatorReminderFixture()
         let list = try fixture.makeList()
         let destination = try fixture.makeList()
         let center = UNUserNotificationCenter.current()
         let store = ReminderStore.shared
         let wasEnabled = ReminderChangeNotifications.isEnabled
+        let completionNotifications = ReminderCompletionNotifications.shared
+        let completionWasEnabled = completionNotifications.isEnabled
+        let previousSettings = ReminderWallpaperSettings.load()
+        var settings = ReminderWallpaperSettings()
+        settings.listID = list.calendarIdentifier
+        try ReminderWallpaperSettings.save(settings)
         let baseline = Set(await center.deliveredNotifications().map(\.request.identifier))
         defer {
+            try? ReminderWallpaperSettings.save(previousSettings)
             fixture.remove(list)
             fixture.remove(destination)
         }
         try await ReminderChangeNotifications.setEnabled(true)
         do {
+            try await completionNotifications.setEnabled(true)
+            try await Task.sleep(for: .milliseconds(700))
             let create = CreateLunaReminderIntent()
             create.text = "Prepare a picnic"
             create.notes = "Bring the rug"
             create.list = ReminderListEntity(list)
 
             let created = try await create.perform()
+            try await Task.sleep(for: .milliseconds(700))
             let entity = try XCTUnwrap(created.value)
             let find = FindLunaRemindersIntent()
             find.list = ReminderListEntity(list)
@@ -62,14 +72,21 @@ final class ReminderChangeNotificationTests: XCTestCase {
             _ = try await complete.perform()
             _ = try await complete.perform()
             XCTAssertTrue(try store.reminder(id: movedEntity.id).isCompleted)
+            await completionNotifications.refresh()
+            try await Task.sleep(for: .milliseconds(500))
+            let completionAlerts = await center.deliveredNotifications().filter {
+                $0.request.content.userInfo["itemID"] as? String == movedEntity.id
+            }
+            XCTAssertTrue(completionAlerts.isEmpty)
 
             complete.completed = false
             _ = try await complete.perform()
             XCTAssertFalse(try store.reminder(id: movedEntity.id).isCompleted)
+            try await Task.sleep(for: .milliseconds(700))
             try store.deleteReminder(movedEntity.id)
             XCTAssertThrowsError(try store.reminder(id: movedEntity.id))
 
-            let expected: Set<String> = ["created", "edited", "moved", "completed", "reopened", "deleted"]
+            let expected: Set<String> = ["deleted"]
             var delivered: [UNNotification] = []
             for _ in 0..<40 {
                 delivered = await center.deliveredNotifications().filter {
@@ -123,9 +140,11 @@ final class ReminderChangeNotificationTests: XCTestCase {
             XCTAssertTrue(remaining.contains { $0.request.identifier == alertID })
             XCTAssertTrue(ReminderChangeNotifications.isEnabled)
         } catch {
+            try? await completionNotifications.setEnabled(completionWasEnabled)
             try? await ReminderChangeNotifications.setEnabled(wasEnabled)
             throw error
         }
+        try await completionNotifications.setEnabled(completionWasEnabled)
         try await ReminderChangeNotifications.setEnabled(wasEnabled)
     }
 

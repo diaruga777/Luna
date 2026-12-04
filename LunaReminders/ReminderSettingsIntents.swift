@@ -70,9 +70,11 @@ struct ChangeLunaReminderSettingsIntent: AppIntent {
 
         if let completionNotifications { try await ReminderCompletionNotifications.shared.setEnabled(completionNotifications) }
         if let changeNotifications { try await ReminderChangeNotifications.setEnabled(changeNotifications) }
-        if let sortOrder { store.reminderOrder = sortOrder }
-        if useSystemDefault { store.setDefaultList(nil) }
-        else if let defaultList { store.setDefaultList(defaultList.id) }
+        ReminderChangeNotifications.$isIntentMutation.withValue(true) {
+            if let sortOrder { store.reminderOrder = sortOrder }
+            if useSystemDefault { store.setDefaultList(nil) }
+            else if let defaultList { store.setDefaultList(defaultList.id) }
+        }
         return .result(value: LunaReminderSettingsEntity())
     }
 }

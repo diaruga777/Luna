@@ -93,7 +93,8 @@ lists, groups, sections, Smart Lists, and Luna’s default list also send it.
 Changes to wallpaper appearance, background photos, the wallpaper list, and
 sort order also send it. Luna groups rapid edits to wallpaper appearance into
 one notification. Notifications carry no title or notes from the reminder
-itself.
+itself. Creations and updates made through Shortcuts skip the change trigger.
+Reminders completed through Shortcuts also skip the completion trigger.
 
 While Luna is running, it can also detect changes from Apple Reminders or
 sync that affect the wallpaper’s selected or default list. iOS does not wake

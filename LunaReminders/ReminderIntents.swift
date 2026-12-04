@@ -202,11 +202,14 @@ struct CreateLunaReminderIntent: AppIntent {
         details.alarmID = alarm
         var savedAlarm = false
         defer { if !savedAlarm { ReminderAlarms.cancel(alarm) } }
-        let reminder = try store.save(draft, notify: details.isEmpty)
-        if !details.isEmpty {
+        let reminder = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
+            let reminder = try store.save(draft, notify: false)
             defer { ReminderChangeNotifications.committed(.created) }
-            try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier, newPhotos: images)
-            savedAlarm = true
+            if !details.isEmpty {
+                try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier, newPhotos: images)
+                savedAlarm = true
+            }
+            return reminder
         }
         return .result(value: LunaReminderEntity(reminder))
     }

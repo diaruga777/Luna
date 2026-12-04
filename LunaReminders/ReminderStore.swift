@@ -219,6 +219,9 @@ final class ReminderStore {
                 Task { await ReminderAlarms.reopen(id: alarmID, reminderID: reminderID, title: title, due: due) }
             }
         }
+        if completed, ReminderChangeNotifications.isIntentMutation {
+            ReminderCompletionNotifications.shared.recordIntentCompletions(items)
+        }
         ReminderChangeNotifications.committed(completed ? .completed : .reopened)
     }
 

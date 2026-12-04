@@ -63,6 +63,15 @@ final class ReminderCompletionNotifications {
         }
     }
 
+    func recordIntentCompletions(_ reminders: [EKReminder]) {
+        guard var nextState = state else { return }
+        nextState.seen.formUnion(reminders.compactMap { reminder in
+            reminder.completionDate.map { Completion(itemID: reminder.calendarItemIdentifier, date: $0) }
+        })
+        do { try save(nextState) }
+        catch { log.error("Couldn’t record Shortcut completions: \(error.localizedDescription, privacy: .public)") }
+    }
+
     func refresh() async {
         needsRefresh = true
         guard !refreshing else { return }
@@ -80,11 +89,11 @@ final class ReminderCompletionNotifications {
         let authorization = await center.notificationSettings().authorizationStatus
         guard [.authorized, .provisional].contains(authorization), state?.id == initialState.id else { return }
 
-        var nextState = initialState
         let completions = try await completions(since: initialState.scanStart).sorted { $0.date < $1.date }
 
-        for completion in completions where !nextState.seen.contains(completion) {
-            guard state?.id == initialState.id else { return }
+        for completion in completions {
+            guard let currentState = state, currentState.id == initialState.id else { return }
+            guard !currentState.seen.contains(completion) else { continue }
             let content = UNMutableNotificationContent()
             content.title = Self.title
             content.interruptionLevel = .passive
@@ -93,7 +102,7 @@ final class ReminderCompletionNotifications {
                                 "app": "reminders", "date": completion.date.timeIntervalSince1970]
             let id = initialState.notificationPrefix + completion.itemID + "." + String(completion.date.timeIntervalSince1970)
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
-            guard state?.id == initialState.id else {
+            guard var nextState = state, nextState.id == initialState.id else {
                 center.removePendingNotificationRequests(withIdentifiers: [id])
                 center.removeDeliveredNotifications(withIdentifiers: [id])
                 return

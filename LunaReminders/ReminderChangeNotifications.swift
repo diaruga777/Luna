@@ -16,6 +16,7 @@ enum ReminderChangeNotifications {
     static let didCommit = Notification.Name("LunaRemindersDidCommit")
     private static let identifierPrefix = "luna.reminders.changed."
     private static let key = "reminders.changeNotifications"
+    @TaskLocal static var isIntentMutation = false
     private static var enablement = UUID()
     private static var wallpaperUpdate: Task<Void, Never>?
     private static var externalCheck: Task<Void, Never>?
@@ -101,7 +102,7 @@ enum ReminderChangeNotifications {
         guard isEnabled else { return }
         needsBaseline = true
         checkForExternalChanges()
-        post(operation)
+        if !isIntentMutation { post(operation) }
     }
 
     static func wallpaperDidChange() {
@@ -121,8 +122,7 @@ enum ReminderChangeNotifications {
         guard isEnabled, ReminderStore.authorization == .fullAccess else { return }
         externalCheck?.cancel()
         externalCheck = Task {
-            // EventKit also sends a change event for Luna's own commits. Those paths
-            // already post a notification, so the next fetch establishes the new baseline.
+            // EventKit also reports Luna's own commits. Use the next fetch as their baseline.
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             do {

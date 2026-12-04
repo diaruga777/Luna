@@ -51,7 +51,9 @@ struct CreateLunaReminderGroupIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<ReminderGroupEntity> {
         try await ReminderStore.shared.requireAccess()
-        let group = try ReminderGroups.save(name: name, listIDs: lists?.map(\.id) ?? [])
+        let group = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
+            try ReminderGroups.save(name: name, listIDs: lists?.map(\.id) ?? [])
+        }
         return .result(value: ReminderGroupEntity(group))
     }
 }

@@ -3,16 +3,31 @@ import UIKit
 
 @MainActor
 enum ReminderWallpaper {
+    struct DisplayedReminder: Codable {
+        let id: String
+        let title: String
+    }
+
+    private static let lastGeneratedRemindersKey = "reminders.lastGeneratedWallpaperReminders"
+
+    static var lastGeneratedReminders: [DisplayedReminder] {
+        guard let data = UserDefaults.standard.data(forKey: lastGeneratedRemindersKey) else { return [] }
+        return (try? JSONDecoder().decode([DisplayedReminder].self, from: data)) ?? []
+    }
+
     struct Row: Equatable {
+        let reminderID: String?
         let title: String
         var metadata: [String] = []
 
         init(title: String, metadata: [String] = []) {
+            reminderID = nil
             self.title = title
             self.metadata = metadata
         }
 
         init(_ reminder: EKReminder, showing fields: Set<ReminderWallpaperSettings.Metadata>) {
+            reminderID = reminder.calendarItemIdentifier
             title = reminder.title ?? ""
             let due = ReminderDue(reminder.dueDateComponents)
             metadata = ReminderWallpaperSettings.Metadata.allCases.filter(fields.contains).compactMap { field in
@@ -79,7 +94,7 @@ enum ReminderWallpaper {
         return CGSize(width: min(size.width, size.height), height: max(size.width, size.height))
     }
 
-    static func make(listName: String?, store: ReminderStore) async throws -> Data {
+    static func generate(listName: String?, store: ReminderStore) async throws -> Data {
         try await store.requireAccess()
         let saved = ReminderWallpaperSettings.load()
         let settings = saved ?? ReminderWallpaperSettings()
@@ -87,7 +102,14 @@ enum ReminderWallpaper {
         // until the user saves wallpaper settings in Luna.
         let list = try await load(listID: settings.listID, listName: saved == nil ? listName : nil, from: store)
         let rows = list.rows(using: settings, order: settings.order ?? store.reminderOrder)
-        return try make(.reminders(list.heading, rows, total: list.reminders.count), settings: settings)
+        let photo = settings.background == .photo ? ReminderWallpaperPhoto.load() : nil
+        let (data, visibleCount) = try renderPNG(.reminders(list.heading, rows, total: list.reminders.count),
+                                                 pixels: portraitPixels(for: deviceScreen), settings: settings, photo: photo)
+        let displayed = rows.prefix(visibleCount).compactMap { row in
+            row.reminderID.map { DisplayedReminder(id: $0, title: row.title) }
+        }
+        UserDefaults.standard.set(try JSONEncoder().encode(displayed), forKey: lastGeneratedRemindersKey)
+        return data
     }
 
     static func load(listID: String?, listName: String? = nil, from store: ReminderStore) async throws -> List {
@@ -104,19 +126,26 @@ enum ReminderWallpaper {
 
     static func png(_ content: Content, pixels: CGSize, settings: ReminderWallpaperSettings,
                     photo: UIImage? = nil) throws -> Data {
+        try renderPNG(content, pixels: pixels, settings: settings, photo: photo).data
+    }
+
+    private static func renderPNG(_ content: Content, pixels: CGSize, settings: ReminderWallpaperSettings,
+                                  photo: UIImage?) throws -> (data: Data, visibleCount: Int) {
         guard settings.background != .photo || photo != nil else { throw ReminderProblem.photoFailed }
-        let image = try drawWallpaper(content, pixels: pixels, settings: settings, photo: photo, lockScreen: false)
-        guard let data = image?.pngData() else { throw ReminderProblem.wallpaperFailed }
-        return data
+        guard let rendered = try drawWallpaper(content, pixels: pixels, settings: settings, photo: photo,
+                                               lockScreen: false), let data = rendered.image.pngData() else {
+            throw ReminderProblem.wallpaperFailed
+        }
+        return (data, rendered.visibleCount)
     }
 
     static func render(_ content: Content?, pixels: CGSize, settings: ReminderWallpaperSettings,
                        photo: UIImage? = nil, lockScreen: Bool = false) -> UIImage? {
-        try? drawWallpaper(content, pixels: pixels, settings: settings, photo: photo, lockScreen: lockScreen)
+        try? drawWallpaper(content, pixels: pixels, settings: settings, photo: photo, lockScreen: lockScreen)?.image
     }
 
     private static func drawWallpaper(_ content: Content?, pixels: CGSize, settings: ReminderWallpaperSettings,
-                                      photo: UIImage?, lockScreen: Bool) throws -> UIImage? {
+                                      photo: UIImage?, lockScreen: Bool) throws -> (image: UIImage, visibleCount: Int)? {
         guard pixels.width > 0, pixels.height > 0 else { return nil }
         let scale = pixels.width / 400
         let frame = CGRect(x: 0, y: 0, width: 400, height: pixels.height / scale)
@@ -128,13 +157,14 @@ enum ReminderWallpaper {
         format.scale = 1
         format.opaque = true
         format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: pixels, format: format).image { renderer in
+        var visibleCount = 0
+        let image = UIGraphicsImageRenderer(size: pixels, format: format).image { renderer in
             let context = renderer.cgContext
             context.scaleBy(x: scale, y: scale)
             drawBackground(in: frame, context: context, settings: settings, photo: photo)
             switch content {
             case .reminders(let heading, let rows, let total):
-                drawList(heading, rows: rows, total: total, in: body, context: context, settings: settings)
+                visibleCount = drawList(heading, rows: rows, total: total, in: body, context: context, settings: settings)
             case .text:
                 text?.draw(with: body, options: textDrawingOptions, context: nil)
             case .image(let image):
@@ -147,6 +177,7 @@ enum ReminderWallpaper {
             }
             if lockScreen { drawLockScreen(in: frame, context: context) }
         }
+        return (image, visibleCount)
     }
 
     private static func drawBackground(in frame: CGRect, context: CGContext,
@@ -206,7 +237,7 @@ enum ReminderWallpaper {
     }
 
     private static func drawList(_ listName: String, rows: [Row], total: Int, in body: CGRect,
-                                 context: CGContext, settings: ReminderWallpaperSettings) {
+                                 context: CGContext, settings: ReminderWallpaperSettings) -> Int {
         let margin = body.minX
         let width = body.width
         let ink = settings.textColor.uiColor
@@ -234,7 +265,7 @@ enum ReminderWallpaper {
         if total == 0 {
             draw(String(localized: "All caught up"), at: CGRect(x: margin, y: y + 8, width: width, height: 26),
                  font: detailFont, color: accent)
-            return
+            return 0
         }
 
         let bullet = settings.rowStyle
@@ -300,6 +331,7 @@ enum ReminderWallpaper {
             draw(String(localized: "+\(count) more"), at: CGRect(x: margin, y: y + 5, width: width, height: 19),
                  font: typeface.font(15, weight: .medium), color: accent)
         }
+        return visibleCount
     }
 
     private static func drawLockScreen(in frame: CGRect, context: CGContext) {

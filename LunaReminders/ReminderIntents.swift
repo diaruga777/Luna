@@ -231,7 +231,7 @@ struct GenerateReminderWallpaperIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let png = try await ReminderWallpaper.make(listName: listName, store: .shared)
+        let png = try await ReminderWallpaper.generate(listName: listName, store: .shared)
         return .result(value: IntentFile(data: png, filename: "Luna Reminders.png", type: .png))
     }
 }

@@ -71,6 +71,15 @@ Lock Screen.
 
 The text and image actions work without Reminders access.
 
+To check off tasks from the Lock Screen wallpaper, add **Get Last Wallpaper
+Reminders** to a shortcut. Feed its output into **Choose from List** with
+**Select Multiple** turned on, then pass the chosen reminders to **Complete
+Wallpaper Reminders**. Each choice has a title and an identifier. You can
+also pass identifiers to the action's **Reminder Identifiers** input. The list
+contains the rows that fit in the last successful **Generate Reminder
+Wallpaper** run, in the order they appeared. Generating a new reminder
+wallpaper replaces the saved list.
+
 Use **Create Reminder** to add a task with optional notes, time, early alert,
 repeat, and location. The action returns a reminder you can pass to
 **Edit Reminder**, **Set Reminder Completion**, **Move Reminders**, or

@@ -7,35 +7,33 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		13ABCB0AD03D42628A12ADB4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C32D21AE050B4EDFA3F16CD8 /* PrivacyInfo.xcprivacy */; };
-		5033112B389C4715AB4C2BA1 /* ShellLicenses in Resources */ = {isa = PBXBuildFile; fileRef = 5033112B389C4715AB4C2BA2 /* ShellLicenses */; };
-		EFA010000000000000000001 /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = EFA010000000000000000002 /* LunaVaultTailscale */; };
 		00937C0F654B935EC99EC7F2 /* LunaWriterLibraryUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000018 /* LunaWriterLibraryUI */; };
 		00F83CC26403EC44DE773845 /* SharedIconAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000000 /* SharedIconAssets.xcassets */; };
 		02F0FD5D52D891634476A588 /* MusicVaultWiring.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A7A6C9554683B8C243EA9E3 /* MusicVaultWiring.swift */; };
 		0645922E28A16B4A101EB49D /* ShareEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F374CB1BF309818C8310B8D2 /* ShareEntry.swift */; };
 		079AD17D832E449279BB89AA /* LunaKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = F30021B489EEC5A84775B78F /* LunaKeyboardKit */; };
-		09AAEDDBCBA24888AE40F160 /* AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* AutomationAppIntents.swift */; };
+		09AAEDDBCBA24888AE40F160 /* SharedAutomation/AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* SharedAutomation/AutomationAppIntents.swift */; };
 		09AAEDDBCBA24888AE40F170 /* LunaModels in Frameworks */ = {isa = PBXBuildFile; productRef = 5C570000000000000000001A /* LunaModels */; };
 		09AAEDDBCBA24888AE40F171 /* LunaStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 09AAEDDBCBA24888AE40F181 /* LunaStorage */; };
 		09AAEDDBCBA24888AE40F172 /* LunaAppConfig in Frameworks */ = {isa = PBXBuildFile; productRef = 09AAEDDBCBA24888AE40F182 /* LunaAppConfig */; };
 		09AAEDDBCBA24888AE40F173 /* LunaDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000019 /* LunaDesignSystem */; };
 		0AF3B4DBF93F94F22A70018D /* streaming.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 75FE42BE0F1D02815923EBEE /* streaming.mp4 */; };
-		2F90749AB04F7B8F94D7DA22 /* overlong-audio.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 2F90749AB04F7B8F94D7DA23 /* overlong-audio.m4a */; };
 		0E364F037900DFE8EE05D301 /* MusicForegroundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EC366961D0DDCA274FF600 /* MusicForegroundTests.swift */; };
 		1035975DE5BA12AD4041AB68 /* LunaVaultMacPeer in Frameworks */ = {isa = PBXBuildFile; productRef = 2AE6B0FB3D19E5D48DF97533 /* LunaVaultMacPeer */; };
-		A4B7263FCB2E4EBA9D4CC127 /* LunaVaultMacPeer in Frameworks */ = {isa = PBXBuildFile; productRef = 2AE6B0FB3D19E5D48DF97533 /* LunaVaultMacPeer */; };
 		1090D4F7EBA5D174EF0AB0E9 /* LaunchPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB76A6ED9BF11562981FC803 /* LaunchPerformanceTests.swift */; };
+		13ABCB0AD03D42628A12ADB4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C32D21AE050B4EDFA3F16CD8 /* PrivacyInfo.xcprivacy */; };
 		13EB79D6051BD6FB8560A610 /* KeyboardHomeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA948151DC749DBE99D8C2A7 /* KeyboardHomeController.swift */; };
-		156A2B7BD72FFDB508B39A51 /* KeyboardAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA88C65970E66C5F9D4673A6 /* KeyboardAppIntents.swift */; };
+		156A2B7BD72FFDB508B39A51 /* LunaKeyboard/KeyboardAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA88C65970E66C5F9D4673A6 /* LunaKeyboard/KeyboardAppIntents.swift */; };
 		15C9B45A3E78445980FFF42E /* VaultSceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7E05E6C537E303DA866814 /* VaultSceneDelegate.swift */; };
-		166D9007C2E56AA344B7AB06 /* PodcastAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CEA7B245CE58CB10B0DFCEB /* PodcastAppIntents.swift */; };
+		166D9007C2E56AA344B7AB06 /* LunaMusic/Integrations/PodcastAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CEA7B245CE58CB10B0DFCEB /* LunaMusic/Integrations/PodcastAppIntents.swift */; };
 		1686741D36CD360F05213A23 /* ShareEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72415A3B8836F09AB516236 /* ShareEntry.swift */; };
 		16CDCA5D67AE1A17858F0FD4 /* LunaMusicKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 1D3B744686E24603C334E243 /* LunaMusicKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		17D5FE6EC29B660966A3228D /* LunaWriterEditor in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000016 /* LunaWriterEditor */; };
+		190A3964E1414FC78F416FF3 /* LunaVaultBEP in Frameworks */ = {isa = PBXBuildFile; productRef = AADB04AA62594C0ABE0BDF9B /* LunaVaultBEP */; };
 		1C57142196686F86702DD62A /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 062D53662477EEF9A388EF94 /* Localizable.strings */; };
 		1D9E4416D577091FC9CEEE6B /* LunaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 755FF43F610CFC2230502E77 /* LunaKit */; };
 		1E76EC1B179ED6C166561752 /* LunaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 56C6E50730368B9CD5AD5629 /* LunaKit */; };
+		1E8D600A3226415786395151 /* MusicSiriPlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384D189A14E84459A6B671CC /* MusicSiriPlaybackTests.swift */; };
 		21A50219B927800768D78660 /* SharedIconAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000000 /* SharedIconAssets.xcassets */; };
 		258AE1AFA80892591C7B2849 /* MusicControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED88FFD5482D03E424F7D149 /* MusicControlIntents.swift */; };
 		26CB7A32958CB4C1D139047D /* LunaCompanionShareCore in Frameworks */ = {isa = PBXBuildFile; productRef = 623C447FD0E323F837DF247E /* LunaCompanionShareCore */; };
@@ -44,19 +42,19 @@
 		2D5A4C222C00E7537CAC5CAC /* KeyboardTryoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96C68A6BFC4C2D194AC31E27 /* KeyboardTryoutController.swift */; };
 		2D98AFF43DA1A898FDBA3325 /* LunaSafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 70F84ABD7EB5D22A3CBDCDAE /* LunaSafari.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2E0606129D1F018397CE5875 /* SharedIconAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000000 /* SharedIconAssets.xcassets */; };
+		2F90749AB04F7B8F94D7DA22 /* overlong-audio.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 2F90749AB04F7B8F94D7DA23 /* overlong-audio.m4a */; };
 		30668C231C13671D4EAEC5A3 /* LunaLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 86C669D3D9F162D390D90E7D /* LunaLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		37DF3A722475ECA29774A6C2 /* LunaKit in Frameworks */ = {isa = PBXBuildFile; productRef = BDABD95163ABBB5F515E81B7 /* LunaKit */; };
 		38FC3B80432ED1C9694E585B /* LunaCompanionSharing in Frameworks */ = {isa = PBXBuildFile; productRef = A7E82503750447C21F569496 /* LunaCompanionSharing */; };
 		3D66E035BBD6D1B51B8B048D /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388343A72275F965587F465B /* AppDelegate.swift */; };
-		3D6E6C247708D0945741D398 /* VaultAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49E44F2F27EBE3B50060538 /* VaultAppIntents.swift */; };
-		B4B477A119A1404885397A80 /* VaultCommandIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4B477A219A1404885397A80 /* VaultCommandIntents.swift */; };
+		3D6E6C247708D0945741D398 /* LunaVault/VaultAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49E44F2F27EBE3B50060538 /* LunaVault/VaultAppIntents.swift */; };
 		3EFF1B92B5A10E6FCCAC0E16 /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = 7A70000000000000000000C1 /* LunaVaultTailscale */; };
 		3F7F3136F480965FB7A218AE /* LunaVaultShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 03209A3839713E5B2151D087 /* LunaVaultShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		41F9B3D2649287666761B8DF /* LunaWriterStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000014 /* LunaWriterStorage */; };
 		427AFF7133679C5D90475470 /* LunaMusicKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1D3B744686E24603C334E243 /* LunaMusicKit */; };
 		42BF70C01E5E45F82042F3C7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4DBDC5123246D26C00187E9A /* Assets.xcassets */; };
 		42DDA0D7C7679EF4566F2847 /* ShareEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F5DF36170D00EF748D80321 /* ShareEntry.swift */; };
-		43981B5AC4320D98B87A2F7E /* AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* AutomationAppIntents.swift */; };
+		43981B5AC4320D98B87A2F7E /* SharedAutomation/AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* SharedAutomation/AutomationAppIntents.swift */; };
 		4663BAD84A2B1B18249DE3D3 /* VaultConnectedWiring.swift in Sources */ = {isa = PBXBuildFile; fileRef = 133CAEF0DAC38FA08C8812D9 /* VaultConnectedWiring.swift */; };
 		48E05D7D248F00096F707A27 /* LunaMusicShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 88F37926B392867E472DB4B2 /* LunaMusicShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		48EF776FCFF8EEF269195133 /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = 7A70000000000000000000C2 /* LunaVaultTailscale */; };
@@ -67,7 +65,9 @@
 		4C1000000000000000000004 /* LunaVaultSync in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1000000000000000000014 /* LunaVaultSync */; };
 		4C1000000000000000000005 /* LunaVaultSearch in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1000000000000000000015 /* LunaVaultSearch */; };
 		4C1000000000000000000006 /* LunaVaultSetup in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1000000000000000000016 /* LunaVaultSetup */; };
+		4D2F937AD0B24BD5A26CF5A7 /* MusicSiriPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60A415747F6149178F72168E /* MusicSiriPlayback.swift */; };
 		4E956AC5D4BABEF9C0266685 /* KeyboardPreferencesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17B38A5A10C7268574C091A8 /* KeyboardPreferencesController.swift */; };
+		5033112B389C4715AB4C2BA1 /* ShellLicenses in Resources */ = {isa = PBXBuildFile; fileRef = 5033112B389C4715AB4C2BA2 /* ShellLicenses */; };
 		51C0D35A23BA17C0C5708DE9 /* LunaKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = F30021B489EEC5A84775B78F /* LunaKeyboardKit */; };
 		522414A3F6234C76954EC310 /* LunaModels in Frameworks */ = {isa = PBXBuildFile; productRef = 5C570000000000000000001A /* LunaModels */; };
 		527DF44F71A8EC837036E840 /* MusicActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CD9C5C572546B8D3BF4625A /* MusicActivityAttributes.swift */; };
@@ -93,8 +93,8 @@
 		5C570000000000000000AA0D /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 062D53662477EEF9A388EF94 /* Localizable.strings */; };
 		5C64C799B70B65DA83FDEF7C /* LunaWriterShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BCC22171B127771448B8B2F1 /* LunaWriterShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5D7820E5AD2230B75F6E5D33 /* MusicLaunchRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 889D6F24F2D1C20E6A73A72D /* MusicLaunchRouteTests.swift */; };
-		1E8D600A3226415786395151 /* MusicSiriPlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384D189A14E84459A6B671CC /* MusicSiriPlaybackTests.swift */; };
-		664624AA7FA41421CC667518 /* AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* AutomationAppIntents.swift */; };
+		5E7F81A3935F4B328D4705B3 /* CompanionInitialExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5F315CA7BA4411AFE18048 /* CompanionInitialExchange.swift */; };
+		664624AA7FA41421CC667518 /* SharedAutomation/AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* SharedAutomation/AutomationAppIntents.swift */; };
 		67BF46F78203B8DE1DBD801E /* MusicQueuePlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E95760DD95DDF544645B7F9 /* MusicQueuePlannerTests.swift */; };
 		67D4C5B16C25808134D16A2E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 22DB1BEDC1002F12193CB04F /* Foundation.framework */; };
 		6A478E3BCBFFB9DB678B80DA /* MusicQueueSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74CD6EE98F165406B6FB1A7D /* MusicQueueSnapshotTests.swift */; };
@@ -106,64 +106,64 @@
 		7A70000000000000000000B1 /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = 7A70000000000000000000C1 /* LunaVaultTailscale */; };
 		7AAE22CEE7CAE3CA2D9CBEE5 /* LunaWriterModels in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000012 /* LunaWriterModels */; };
 		7FDF28174BC2EEE3792B0C41 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 062D53662477EEF9A388EF94 /* Localizable.strings */; };
+		81E67350D08E4C448E908D1E /* CompanionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02A4F88DF8094257B5813999 /* CompanionView.swift */; };
 		8303A4312137B53868D93591 /* LunaMusicWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40CA8E8A0227E7A33DD6B6FD /* LunaMusicWidgets.swift */; };
+		83056FB08386417EA631017D /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = 854D32D4591943F5B51064D3 /* LunaVaultTailscale */; };
 		86C8A7F05BC4B523AD06CF2B /* LunaKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = F30021B489EEC5A84775B78F /* LunaKeyboardKit */; };
 		87F1A6430D0543F2EC6EA1D6 /* MusicSceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A547025C57FFBE1A744CA00A /* MusicSceneDelegate.swift */; };
 		8E3FD3469C1ECDF7A2D75DE7 /* LunaLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DCB0B589CD5F645564BBD14 /* LunaLiveActivityWidget.swift */; };
-		9227CC5D64A515408751978F /* AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* AutomationAppIntents.swift */; };
+		9227CC5D64A515408751978F /* SharedAutomation/AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* SharedAutomation/AutomationAppIntents.swift */; };
 		953669D3B217E2660E36CB09 /* LunaKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 69D2901A8F0F2C3E0FF070F9 /* LunaKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		95D6FCB0C510372080D3F7EE /* LunaLiveActivityBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CFBE7B0FE2FDF0DD3C246B2 /* LunaLiveActivityBundle.swift */; };
+		9A037A6D30664C0D9913C127 /* MusicSiriAudioIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A037A6D30664C0D9913C128 /* MusicSiriAudioIntents.swift */; };
 		9B55D77523AF18E81E55292A /* MusicAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E459B44FC08543F90F313429 /* MusicAppDelegate.swift */; };
 		9BAEF21DF906B5B24F0A71A7 /* LunaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 69D2901A8F0F2C3E0FF070F9 /* LunaKit */; };
 		9C0AD7B1DFE88BA25DED0548 /* LunaShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 321A524CE357583A60D01100 /* LunaShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		9F90A5BF3BC669C7F06F7B88 /* LunaDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000019 /* LunaDesignSystem */; };
-		A0157B08E48B28EED30C8A9E /* AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* AutomationAppIntents.swift */; };
+		A0157B08E48B28EED30C8A9E /* SharedAutomation/AutomationAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8972CA95750FAF66BB210CE /* SharedAutomation/AutomationAppIntents.swift */; };
 		A23391B1FBB3B047A8791833 /* LunaMusicWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0720FC508ED4A905749EBF51 /* LunaMusicWidgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A4B7263FCB2E4EBA9D4CC127 /* LunaVaultMacPeer in Frameworks */ = {isa = PBXBuildFile; productRef = 2AE6B0FB3D19E5D48DF97533 /* LunaVaultMacPeer */; };
 		A6D81D66F0C930BC84308C83 /* KeyboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8DA89BB9EE0E210FEDE607A /* KeyboardTests.swift */; };
+		A801AD4D85AE4E65A42D3A1E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4BDF57B83BDA44D58F3799C0 /* Assets.xcassets */; };
 		ABE9EC7AC3A5BA025F518E13 /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = 535283F8EF3A9C46045A1E12 /* LunaVaultTailscale */; };
 		AC6B88817AF63B654ECFFF03 /* LunaKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = F30021B489EEC5A84775B78F /* LunaKeyboardKit */; };
 		ACE9FA813DF9E38DBF3D16FD /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 062D53662477EEF9A388EF94 /* Localizable.strings */; };
 		AE94378D77E8A3EBBD3AC797 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 414F90EC8ADE4B67C6804138 /* KeyboardViewController.swift */; };
+		AEBF40728E054F8DAF9A3984 /* CompanionSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD1D29675F1E44E6894AA4F2 /* CompanionSessions.swift */; };
 		AED348B7C3D48C1C9602EAF4 /* LunaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 13DEE2A88425ECF9503F1EF9 /* LunaKit */; };
 		B028B1CB47A4A8FE950FED3D /* MusicActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CD9C5C572546B8D3BF4625A /* MusicActivityAttributes.swift */; };
 		B2C9795DA5B653422286D54C /* LunaVaultUI in Frameworks */ = {isa = PBXBuildFile; productRef = AF2F0183AA25D456A5323A04 /* LunaVaultUI */; };
 		B469D4B71F54E117796103A7 /* LunaGaze in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000011 /* LunaGaze */; };
+		B4B477A119A1404885397A80 /* LunaVault/VaultCommandIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4B477A219A1404885397A80 /* LunaVault/VaultCommandIntents.swift */; };
 		B7D4D809D79EEEBDF3917CFD /* LunaKeyboardExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 792607BC9C838F5A24AFF73A /* LunaKeyboardExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		BB0871C494FB5482159BEA16 /* KeyboardDictionaryController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69AF455E9C5227EF4F09A5AB /* KeyboardDictionaryController.swift */; };
 		BEF3A839BE0590558E350922 /* LunaVaultSearch in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1000000000000000000015 /* LunaVaultSearch */; };
-		BFC0C21DB6528E8AB6A7154B /* PodcastAutomationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD9D9C512190AC126651E97D /* PodcastAutomationTests.swift */; };
+		BFC0C21DB6528E8AB6A7154B /* LunaMusicTests/PodcastAutomationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD9D9C512190AC126651E97D /* LunaMusicTests/PodcastAutomationTests.swift */; };
 		C4F977E76E36AA3214E9C546 /* VaultShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746380049BFBCA632316E778 /* VaultShareViewController.swift */; };
 		C90D922BF90E20ADB0880098 /* MusicSystemIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C4F85534CCAA1A696A83832 /* MusicSystemIntegration.swift */; };
-		D0DD003694A125175278F50F /* BuildFile in Resources */ = {isa = PBXBuildFile; };
+		D0DD003694A125175278F50F /* (null) in Resources */ = {isa = PBXBuildFile; };
 		D3376DB5E6C495F7AC1CD855 /* LunaAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2F9497B9CCD94E28698A4E6B /* LunaAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D43E9CF4D30B404173C20E00 /* VaultAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3670A2349CD6A977F25C66DB /* VaultAppDelegate.swift */; };
 		D50996F00EF8EAF1B0DE814C /* LunaMusicKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1D3B744686E24603C334E243 /* LunaMusicKit */; };
 		D8130E40B35FA09662DD472B /* SharedIconAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000000 /* SharedIconAssets.xcassets */; };
 		DBE17E7B08A7452552AFA03D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7C6B19F2E508AE162AD00073 /* Assets.xcassets */; };
+		DC4E6ECD9F4545D38FFF9CF1 /* LunaVaultMacPeer in Frameworks */ = {isa = PBXBuildFile; productRef = 9398C347F8654900A4F1A286 /* LunaVaultMacPeer */; };
 		DE2783DAA86AB5D4D2F73349 /* LunaVaultUI in Frameworks */ = {isa = PBXBuildFile; productRef = AF2F0183AA25D456A5323A04 /* LunaVaultUI */; };
 		E36CA239EEBD6F4468BDC028 /* MusicLaunchRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C95D8FD22E1F923BCB06E3 /* MusicLaunchRoute.swift */; };
 		E3FCE933D8BCAF5607D469A2 /* MusicAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74B0259E128466C14EF8AA28 /* MusicAppIntents.swift */; };
-		4D2F937AD0B24BD5A26CF5A7 /* MusicSiriPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60A415747F6149178F72168E /* MusicSiriPlayback.swift */; };
-		9A037A6D30664C0D9913C127 /* MusicSiriAudioIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A037A6D30664C0D9913C128 /* MusicSiriAudioIntents.swift */; };
 		E5966901D2BFC8317B975EBE /* LunaVaultSetup in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1000000000000000000016 /* LunaVaultSetup */; };
 		EBB21C610F3BBEC4F3F44CF5 /* LunaWriterVoice in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000015 /* LunaWriterVoice */; };
+		EFA010000000000000000001 /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = EFA010000000000000000002 /* LunaVaultTailscale */; };
 		F10C825E0000000000000001 /* VaultIncomingQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000003 /* VaultIncomingQueue.swift */; };
 		F10C825E0000000000000002 /* VaultIncomingQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000003 /* VaultIncomingQueue.swift */; };
 		F10C825E0000000000000004 /* VaultPhotoSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000005 /* VaultPhotoSelection.swift */; };
 		F10C825E0000000000000006 /* VaultTransferController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000007 /* VaultTransferController.swift */; };
+		F7AAB89C6B3848289FA19227 /* LunaMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A48B0E563D455DB012ECD4 /* LunaMacApp.swift */; };
 		F85EEE55415883E924E2B7F0 /* LunaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 32A235C0C77E05B550B9849D /* LunaKit */; };
 		F87CA3D2CEE13AD893C48665 /* MusicControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED88FFD5482D03E424F7D149 /* MusicControlIntents.swift */; };
 		F93AB620C2214228B585BCF9 /* LunaWriterReadAlong in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000017 /* LunaWriterReadAlong */; };
+		FA88FCCD56494F558A0E73CA /* CompanionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C0B597EA884658B6B5D613 /* CompanionController.swift */; };
 		FB950E259D3BCCE8086784D0 /* KeyboardShortcutsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9902E4E5BD4291F7145229C2 /* KeyboardShortcutsController.swift */; };
-		FA88FCCD56494F558A0E73CA /* CompanionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C0B597EA884658B6B5D613; };
-		5E7F81A3935F4B328D4705B3 /* CompanionInitialExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5F315CA7BA4411AFE18048; };
-		AEBF40728E054F8DAF9A3984 /* CompanionSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD1D29675F1E44E6894AA4F2; };
-		81E67350D08E4C448E908D1E /* CompanionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02A4F88DF8094257B5813999; };
-		F7AAB89C6B3848289FA19227 /* LunaMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A48B0E563D455DB012ECD4; };
-		A801AD4D85AE4E65A42D3A1E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4BDF57B83BDA44D58F3799C0; };
-		83056FB08386417EA631017D /* LunaVaultTailscale in Frameworks */ = {isa = PBXBuildFile; productRef = 854D32D4591943F5B51064D3; };
-		190A3964E1414FC78F416FF3 /* LunaVaultBEP in Frameworks */ = {isa = PBXBuildFile; productRef = AADB04AA62594C0ABE0BDF9B; };
-		DC4E6ECD9F4545D38FFF9CF1 /* LunaVaultMacPeer in Frameworks */ = {isa = PBXBuildFile; productRef = 9398C347F8654900A4F1A286; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -208,6 +208,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = 7E30034D8CFBB706C24C9448;
 			remoteInfo = LunaVaultShare;
+		};
+		4DAE1B000000000000000014 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AAA000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4DAE1B000000000000000001;
+			remoteInfo = LunaReminders;
+		};
+		4DAE1B000000000000000028 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AAA000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4DAE1B000000000000000001;
+			remoteInfo = LunaReminders;
 		};
 		5C57000000000000000000B9 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -292,20 +306,6 @@
 			proxyType = 1;
 			remoteGlobalIDString = 1937B5D2227C35A654C6756C;
 			remoteInfo = LunaKeyboardShare;
-		};
-		4DAE1B000000000000000014 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AAA000000000000000000000 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 4DAE1B000000000000000001;
-			remoteInfo = LunaReminders;
-		};
-		4DAE1B000000000000000028 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AAA000000000000000000000 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 4DAE1B000000000000000001;
-			remoteInfo = LunaReminders;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -406,13 +406,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		C32D21AE050B4EDFA3F16CD8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		5033112B389C4715AB4C2BA2 /* ShellLicenses */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ShellLicenses; sourceTree = "<group>"; };
+		02A4F88DF8094257B5813999 /* CompanionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionView.swift; sourceTree = "<group>"; };
 		03209A3839713E5B2151D087 /* LunaVaultShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaVaultShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		062D53662477EEF9A388EF94 /* Localizable.strings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = LunaLibraries/Sources/LunaModels/Resources/en.lproj/Localizable.strings; sourceTree = SOURCE_ROOT; };
 		067AEE0F18825E9E659E7C34 /* LunaWriterTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaWriterTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0720FC508ED4A905749EBF51 /* LunaMusicWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaMusicWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0DC010933954C5745AAD543D /* LunaMusicUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaMusicUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		121723456019445BBED73936 /* Luna Vault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Luna Vault.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		133CAEF0DAC38FA08C8812D9 /* VaultConnectedWiring.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultConnectedWiring.swift; sourceTree = "<group>"; };
 		17B38A5A10C7268574C091A8 /* KeyboardPreferencesController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardPreferencesController.swift; sourceTree = "<group>"; };
 		1AF4B9FD1E144B1F942AFC45 /* VaultConnectedPairingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultConnectedPairingTests.swift; sourceTree = "<group>"; };
@@ -423,19 +423,28 @@
 		29F14A58F74AD046A0000536 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Luna/Assets.xcassets; sourceTree = "<group>"; };
 		2DCB0B589CD5F645564BBD14 /* LunaLiveActivityWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LunaLiveActivityWidget.swift; path = LunaLiveActivity/LunaLiveActivityWidget.swift; sourceTree = "<group>"; };
 		2F5DF36170D00EF748D80321 /* ShareEntry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareEntry.swift; sourceTree = "<group>"; };
+		2F90749AB04F7B8F94D7DA23 /* overlong-audio.m4a */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "overlong-audio.m4a"; path = "LunaMusicTests/Fixtures/overlong-audio.m4a"; sourceTree = "<group>"; };
 		2F9497B9CCD94E28698A4E6B /* LunaAction.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3003C6B47040D86EA7FDF019 /* LunaVaultTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaVaultTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		321A524CE357583A60D01100 /* LunaShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3670A2349CD6A977F25C66DB /* VaultAppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultAppDelegate.swift; sourceTree = "<group>"; };
+		384D189A14E84459A6B671CC /* MusicSiriPlaybackTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicSiriPlaybackTests.swift; sourceTree = "<group>"; };
 		388343A72275F965587F465B /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		40CA8E8A0227E7A33DD6B6FD /* LunaMusicWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LunaMusicWidgets.swift; sourceTree = "<group>"; };
 		414F90EC8ADE4B67C6804138 /* KeyboardViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		46A48B0E563D455DB012ECD4 /* LunaMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaMacApp.swift; sourceTree = "<group>"; };
 		4A7A6C9554683B8C243EA9E3 /* MusicVaultWiring.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicVaultWiring.swift; sourceTree = "<group>"; };
+		4BDF57B83BDA44D58F3799C0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4DAE1B000000000000000002 /* LunaReminders.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaReminders.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DAE1B000000000000000016 /* LunaRemindersTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaRemindersTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaRemindersUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DBDC5123246D26C00187E9A /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = LunaKeyboard/Assets.xcassets; sourceTree = "<group>"; };
+		5033112B389C4715AB4C2BA2 /* ShellLicenses */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ShellLicenses; sourceTree = "<group>"; };
 		558A27BF87F234F8DF5CAB1A /* LunaMusicTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaMusicTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C57000000000000000000BA /* LunaWriterUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaWriterUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C57000000000000000000BC /* WriterFlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WriterFlowUITests.swift; sourceTree = "<group>"; };
 		5C570000000000000000AA02 /* LunaWriter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaWriter.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		60A415747F6149178F72168E /* MusicSiriPlayback.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MusicSiriPlayback.swift; path = Integrations/MusicSiriPlayback.swift; sourceTree = "<group>"; };
 		62442E29D1E601BD6D0B8F64 /* KeyboardTableController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardTableController.swift; sourceTree = "<group>"; };
 		644462699E3679C7B4128524 /* LunaLaunchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaLaunchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		69AF455E9C5227EF4F09A5AB /* KeyboardDictionaryController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardDictionaryController.swift; sourceTree = "<group>"; };
@@ -443,25 +452,23 @@
 		70F84ABD7EB5D22A3CBDCDAE /* LunaSafari.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaSafari.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		746380049BFBCA632316E778 /* VaultShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultShareViewController.swift; sourceTree = "<group>"; };
 		74B0259E128466C14EF8AA28 /* MusicAppIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MusicAppIntents.swift; path = Integrations/MusicAppIntents.swift; sourceTree = "<group>"; };
-		60A415747F6149178F72168E /* MusicSiriPlayback.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MusicSiriPlayback.swift; path = Integrations/MusicSiriPlayback.swift; sourceTree = "<group>"; };
-		9A037A6D30664C0D9913C128 /* MusicSiriAudioIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicSiriAudioIntents.swift; path = Integrations/MusicSiriAudioIntents.swift; sourceTree = "<group>"; };
 		74CD6EE98F165406B6FB1A7D /* MusicQueueSnapshotTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicQueueSnapshotTests.swift; sourceTree = "<group>"; };
 		75FE42BE0F1D02815923EBEE /* streaming.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = streaming.mp4; path = LunaMusicTests/Fixtures/streaming.mp4; sourceTree = "<group>"; };
-		2F90749AB04F7B8F94D7DA23 /* overlong-audio.m4a */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = overlong-audio.m4a; path = LunaMusicTests/Fixtures/overlong-audio.m4a; sourceTree = "<group>"; };
 		779796B9295EA073B753939F /* LunaKeyboard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaKeyboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		792607BC9C838F5A24AFF73A /* LunaKeyboardExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaKeyboardExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		79583DFE2FE0BAD100C775CA /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
 		7C6B19F2E508AE162AD00073 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = LunaMusic/Assets.xcassets; sourceTree = "<group>"; };
-		7CEA7B245CE58CB10B0DFCEB /* PodcastAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaMusic/Integrations/PodcastAppIntents.swift; sourceTree = SOURCE_ROOT; };
+		7CEA7B245CE58CB10B0DFCEB /* LunaMusic/Integrations/PodcastAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaMusic/Integrations/PodcastAppIntents.swift; sourceTree = SOURCE_ROOT; };
 		86C669D3D9F162D390D90E7D /* LunaLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		87D85E90CBCD9CC02CBB18D9 /* LunaVaultConnectionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaVaultConnectionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		889D6F24F2D1C20E6A73A72D /* MusicLaunchRouteTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicLaunchRouteTests.swift; sourceTree = "<group>"; };
-		384D189A14E84459A6B671CC /* MusicSiriPlaybackTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicSiriPlaybackTests.swift; sourceTree = "<group>"; };
 		88F37926B392867E472DB4B2 /* LunaMusicShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaMusicShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		8CFBE7B0FE2FDF0DD3C246B2 /* LunaLiveActivityBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LunaLiveActivityBundle.swift; path = LunaLiveActivity/LunaLiveActivityBundle.swift; sourceTree = "<group>"; };
 		929C129F3CF59AC93F8EBBDC /* VaultMusicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultMusicTests.swift; sourceTree = "<group>"; };
 		96C68A6BFC4C2D194AC31E27 /* KeyboardTryoutController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardTryoutController.swift; sourceTree = "<group>"; };
+		98C0B597EA884658B6B5D613 /* CompanionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionController.swift; sourceTree = "<group>"; };
 		9902E4E5BD4291F7145229C2 /* KeyboardShortcutsController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardShortcutsController.swift; sourceTree = "<group>"; };
+		9A037A6D30664C0D9913C128 /* MusicSiriAudioIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicSiriAudioIntents.swift; path = Integrations/MusicSiriAudioIntents.swift; sourceTree = "<group>"; };
 		9CD9C5C572546B8D3BF4625A /* MusicActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicActivityAttributes.swift; sourceTree = "<group>"; };
 		9F7E05E6C537E303DA866814 /* VaultSceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultSceneDelegate.swift; sourceTree = "<group>"; };
 		A547025C57FFBE1A744CA00A /* MusicSceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicSceneDelegate.swift; sourceTree = "<group>"; };
@@ -470,16 +477,18 @@
 		A9EC366961D0DDCA274FF600 /* MusicForegroundTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicForegroundTests.swift; sourceTree = "<group>"; };
 		AA0200000000000000000003 /* LunaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B46DFFEC14EB21148FD191F3 /* KeyboardLanguagesController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardLanguagesController.swift; sourceTree = "<group>"; };
+		B4B477A219A1404885397A80 /* LunaVault/VaultCommandIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaVault/VaultCommandIntents.swift; sourceTree = SOURCE_ROOT; };
 		BB179EE3034FD4C200C23A8E /* LunaKeyboardShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaKeyboardShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB6AF54C76F1BE6A11E2A551 /* LunaMusic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BCC22171B127771448B8B2F1 /* LunaWriterShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaWriterShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C32D21AE050B4EDFA3F16CD8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C7C95D8FD22E1F923BCB06E3 /* MusicLaunchRoute.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicLaunchRoute.swift; sourceTree = "<group>"; };
-		CD9D9C512190AC126651E97D /* PodcastAutomationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaMusicTests/PodcastAutomationTests.swift; sourceTree = SOURCE_ROOT; };
+		CD9D9C512190AC126651E97D /* LunaMusicTests/PodcastAutomationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaMusicTests/PodcastAutomationTests.swift; sourceTree = SOURCE_ROOT; };
+		CE5F315CA7BA4411AFE18048 /* CompanionInitialExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionInitialExchange.swift; sourceTree = "<group>"; };
 		D72415A3B8836F09AB516236 /* ShareEntry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareEntry.swift; sourceTree = "<group>"; };
-		D8972CA95750FAF66BB210CE /* AutomationAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAutomation/AutomationAppIntents.swift; sourceTree = SOURCE_ROOT; };
+		D8972CA95750FAF66BB210CE /* SharedAutomation/AutomationAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAutomation/AutomationAppIntents.swift; sourceTree = SOURCE_ROOT; };
 		E459B44FC08543F90F313429 /* MusicAppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicAppDelegate.swift; sourceTree = "<group>"; };
-		E49E44F2F27EBE3B50060538 /* VaultAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaVault/VaultAppIntents.swift; sourceTree = SOURCE_ROOT; };
-		B4B477A219A1404885397A80 /* VaultCommandIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaVault/VaultCommandIntents.swift; sourceTree = SOURCE_ROOT; };
+		E49E44F2F27EBE3B50060538 /* LunaVault/VaultAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaVault/VaultAppIntents.swift; sourceTree = SOURCE_ROOT; };
 		EA948151DC749DBE99D8C2A7 /* KeyboardHomeController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardHomeController.swift; sourceTree = "<group>"; };
 		EB76A6ED9BF11562981FC803 /* LaunchPerformanceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LaunchPerformanceTests.swift; sourceTree = "<group>"; };
 		ED88FFD5482D03E424F7D149 /* MusicControlIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MusicControlIntents.swift; sourceTree = "<group>"; };
@@ -488,52 +497,50 @@
 		F10C825E0000000000000007 /* VaultTransferController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultTransferController.swift; sourceTree = "<group>"; };
 		F374CB1BF309818C8310B8D2 /* ShareEntry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareEntry.swift; sourceTree = "<group>"; };
 		F70000000000000000000000 /* SharedIconAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = SharedIconAssets.xcassets; sourceTree = "<group>"; };
-		FA88C65970E66C5F9D4673A6 /* KeyboardAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaKeyboard/KeyboardAppIntents.swift; sourceTree = SOURCE_ROOT; };
+		FA88C65970E66C5F9D4673A6 /* LunaKeyboard/KeyboardAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaKeyboard/KeyboardAppIntents.swift; sourceTree = SOURCE_ROOT; };
 		FB9905F9A0D497FECE90F903 /* LunaKeyboardTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaKeyboardTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FD1D29675F1E44E6894AA4F2 /* CompanionSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionSessions.swift; sourceTree = "<group>"; };
 		FF703AF04B63ED294953F60F /* LunaVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		QZ00000000000000000001 /* Luna.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Luna.xcconfig; path = Config/Luna.xcconfig; sourceTree = "<group>"; };
-		121723456019445BBED73936 /* Luna Vault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Luna Vault.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		4BDF57B83BDA44D58F3799C0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		98C0B597EA884658B6B5D613 /* CompanionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionController.swift; sourceTree = "<group>"; };
-		CE5F315CA7BA4411AFE18048 /* CompanionInitialExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionInitialExchange.swift; sourceTree = "<group>"; };
-		FD1D29675F1E44E6894AA4F2 /* CompanionSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionSessions.swift; sourceTree = "<group>"; };
-		02A4F88DF8094257B5813999 /* CompanionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionView.swift; sourceTree = "<group>"; };
-		46A48B0E563D455DB012ECD4 /* LunaMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunaMacApp.swift; sourceTree = "<group>"; };
-		4DAE1B000000000000000002 /* LunaReminders.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaReminders.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		4DAE1B000000000000000016 /* LunaRemindersTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaRemindersTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LunaRemindersUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		5C570000000000000000AA04 /* FileSystemSynchronizedBuildFileExceptionSet */ = {
+		4DAE1B000000000000000004 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 4DAE1B000000000000000001 /* LunaReminders */;
+		};
+		5C570000000000000000AA04 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
 			target = 5C570000000000000000AA01 /* LunaWriter */;
 		};
-		83D9DA958F41E60A2CF03609 /* FileSystemSynchronizedBuildFileExceptionSet */ = {
+		83D9DA958F41E60A2CF03609 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
 			target = 5E393E646C6A24066F73EE08 /* LunaShare */;
 		};
-		D1D142500025E25B4A0A5B54 /* FileSystemSynchronizedBuildFileExceptionSet */ = {
+		D1D142500025E25B4A0A5B54 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
 			target = 3FD5F33FCDC0F220DB5FE276 /* LunaSafari */;
 		};
-		D8198567C97F8AADEC1E6928 /* FileSystemSynchronizedBuildFileExceptionSet */ = {
+		D8198567C97F8AADEC1E6928 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
 			target = 892513B3F00DED1B930AD2AE /* LunaAction */;
 		};
-		EA354A2407FE8182155F337B /* FileSystemSynchronizedBuildFileExceptionSet */ = {
+		EA354A2407FE8182155F337B /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -541,156 +548,21 @@
 			);
 			target = F73C67777995F8F752A0056A /* LunaReader */;
 		};
-		4DAE1B000000000000000004 /* FileSystemSynchronizedBuildFileExceptionSet */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 4DAE1B000000000000000001 /* LunaReminders */;
-		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		32F2F3F1CEBA14248C076A3D /* LunaVaultTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaVaultTests;
-			sourceTree = "<group>";
-		};
-		5C570000000000000000AA03 /* LunaWriter */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-				5C570000000000000000AA04 /* FileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaWriter;
-			sourceTree = "<group>";
-		};
-		79583E002FE0BAD100C775CA /* LunaAction */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-				D8198567C97F8AADEC1E6928 /* FileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaAction;
-			sourceTree = "<group>";
-		};
-		9CA8520926BDF43BB5D0CEB8 /* LunaWriterTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaWriterTests;
-			sourceTree = "<group>";
-		};
-		AA0700000000000000000001 /* Luna */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-				EA354A2407FE8182155F337B /* FileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = Luna;
-			sourceTree = "<group>";
-		};
-		AA0700000000000000000002 /* LunaSafari */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-				D1D142500025E25B4A0A5B54 /* FileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaSafari;
-			sourceTree = "<group>";
-		};
-		AA0700000000000000000003 /* LunaTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaTests;
-			sourceTree = "<group>";
-		};
-		AA0700000000000000000004 /* LunaShare */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-				83D9DA958F41E60A2CF03609 /* FileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaShare;
-			sourceTree = "<group>";
-		};
-		LDLA0000000000000000008 /* LunaLiveActivity */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			children = (
-			);
-			exceptions = (
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = LunaLiveActivity;
-			sourceTree = "<group>";
-		};
-		4DAE1B000000000000000003 /* LunaReminders */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				4DAE1B000000000000000004 /* FileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			path = LunaReminders;
-			sourceTree = "<group>";
-		};
-		4DAE1B000000000000000017 /* LunaRemindersTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = LunaRemindersTests;
-			sourceTree = "<group>";
-		};
-		4DAE1B00000000000000002B /* LunaRemindersUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = LunaRemindersUITests;
-			sourceTree = "<group>";
-		};
+		32F2F3F1CEBA14248C076A3D /* LunaVaultTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaVaultTests; sourceTree = "<group>"; };
+		4DAE1B000000000000000003 /* LunaReminders */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (4DAE1B000000000000000004 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LunaReminders; sourceTree = "<group>"; };
+		4DAE1B000000000000000017 /* LunaRemindersTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaRemindersTests; sourceTree = "<group>"; };
+		4DAE1B00000000000000002B /* LunaRemindersUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaRemindersUITests; sourceTree = "<group>"; };
+		5C570000000000000000AA03 /* LunaWriter */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (5C570000000000000000AA04 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LunaWriter; sourceTree = "<group>"; };
+		79583E002FE0BAD100C775CA /* LunaAction */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (D8198567C97F8AADEC1E6928 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LunaAction; sourceTree = "<group>"; };
+		9CA8520926BDF43BB5D0CEB8 /* LunaWriterTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaWriterTests; sourceTree = "<group>"; };
+		AA0700000000000000000001 /* Luna */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (EA354A2407FE8182155F337B /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Luna; sourceTree = "<group>"; };
+		AA0700000000000000000002 /* LunaSafari */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (D1D142500025E25B4A0A5B54 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LunaSafari; sourceTree = "<group>"; };
+		AA0700000000000000000003 /* LunaTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaTests; sourceTree = "<group>"; };
+		AA0700000000000000000004 /* LunaShare */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (83D9DA958F41E60A2CF03609 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LunaShare; sourceTree = "<group>"; };
+		LDLA0000000000000000008 /* LunaLiveActivity */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaLiveActivity; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -744,6 +616,27 @@
 			buildActionMask = 2147483647;
 			files = (
 				9BAEF21DF906B5B24F0A71A7 /* LunaKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B000000000000000019 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B00000000000000002D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -830,6 +723,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				37DF3A722475ECA29774A6C2 /* LunaKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9B347099FBD04FB5A7F64A43 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				83056FB08386417EA631017D /* LunaVaultTailscale in Frameworks */,
+				190A3964E1414FC78F416FF3 /* LunaVaultBEP in Frameworks */,
+				DC4E6ECD9F4545D38FFF9CF1 /* LunaVaultMacPeer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -924,28 +827,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		9B347099FBD04FB5A7F64A43 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (83056FB08386417EA631017D, 190A3964E1414FC78F416FF3, DC4E6ECD9F4545D38FFF9CF1,); runOnlyForDeploymentPostprocessing = 0; };
-		4DAE1B000000000000000006 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4DAE1B000000000000000019 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4DAE1B00000000000000002D /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -954,8 +835,15 @@
 			children = (
 				F374CB1BF309818C8310B8D2 /* ShareEntry.swift */,
 			);
-			name = LunaMusicShare;
 			path = LunaMusicShare;
+			sourceTree = "<group>";
+		};
+		32F1DC638E614E74B72FBDF0 /* LunaVaultMac */ = {
+			isa = PBXGroup;
+			children = (
+				4BDF57B83BDA44D58F3799C0 /* Assets.xcassets */,
+			);
+			path = LunaVaultMac;
 			sourceTree = "<group>";
 		};
 		4473B31E063C62F84F85FF6E /* LunaLaunchTests */ = {
@@ -1001,7 +889,7 @@
 		644BF23FB632F152B0695C0E /* LunaMusicTests */ = {
 			isa = PBXGroup;
 			children = (
-				CD9D9C512190AC126651E97D /* PodcastAutomationTests.swift */,
+				CD9D9C512190AC126651E97D /* LunaMusicTests/PodcastAutomationTests.swift */,
 				889D6F24F2D1C20E6A73A72D /* MusicLaunchRouteTests.swift */,
 				384D189A14E84459A6B671CC /* MusicSiriPlaybackTests.swift */,
 				1E95760DD95DDF544645B7F9 /* MusicQueuePlannerTests.swift */,
@@ -1052,12 +940,24 @@
 			name = iOS;
 			sourceTree = "<group>";
 		};
+		91CD02EBC7504DC9B26F8DCD /* Mac companion sources */ = {
+			isa = PBXGroup;
+			children = (
+				98C0B597EA884658B6B5D613 /* CompanionController.swift */,
+				CE5F315CA7BA4411AFE18048 /* CompanionInitialExchange.swift */,
+				FD1D29675F1E44E6894AA4F2 /* CompanionSessions.swift */,
+				02A4F88DF8094257B5813999 /* CompanionView.swift */,
+				46A48B0E563D455DB012ECD4 /* LunaMacApp.swift */,
+			);
+			name = "Mac companion sources";
+			path = LunaVaultTailscale/Sources/LunaVaultMacCompanion;
+			sourceTree = "<group>";
+		};
 		A572F228E4E07AE97C781EA9 /* LunaKeyboardShare */ = {
 			isa = PBXGroup;
 			children = (
 				D72415A3B8836F09AB516236 /* ShareEntry.swift */,
 			);
-			name = LunaKeyboardShare;
 			path = LunaKeyboardShare;
 			sourceTree = "<group>";
 		};
@@ -1066,11 +966,11 @@
 			children = (
 				32F1DC638E614E74B72FBDF0 /* LunaVaultMac */,
 				91CD02EBC7504DC9B26F8DCD /* Mac companion sources */,
-				D8972CA95750FAF66BB210CE /* AutomationAppIntents.swift */,
-				7CEA7B245CE58CB10B0DFCEB /* PodcastAppIntents.swift */,
-				FA88C65970E66C5F9D4673A6 /* KeyboardAppIntents.swift */,
-				E49E44F2F27EBE3B50060538 /* VaultAppIntents.swift */,
-				B4B477A219A1404885397A80 /* VaultCommandIntents.swift */,
+				D8972CA95750FAF66BB210CE /* SharedAutomation/AutomationAppIntents.swift */,
+				7CEA7B245CE58CB10B0DFCEB /* LunaMusic/Integrations/PodcastAppIntents.swift */,
+				FA88C65970E66C5F9D4673A6 /* LunaKeyboard/KeyboardAppIntents.swift */,
+				E49E44F2F27EBE3B50060538 /* LunaVault/VaultAppIntents.swift */,
+				B4B477A219A1404885397A80 /* LunaVault/VaultCommandIntents.swift */,
 				QZ00000000000000000001 /* Luna.xcconfig */,
 				AA0700000000000000000001 /* Luna */,
 				AA0700000000000000000002 /* LunaSafari */,
@@ -1200,7 +1100,6 @@
 			children = (
 				2F5DF36170D00EF748D80321 /* ShareEntry.swift */,
 			);
-			name = LunaWriterShare;
 			path = LunaWriterShare;
 			sourceTree = "<group>";
 		};
@@ -1230,8 +1129,6 @@
 			path = LunaVaultShare;
 			sourceTree = "<group>";
 		};
-		32F1DC638E614E74B72FBDF0 /* LunaVaultMac */ = {isa = PBXGroup; children = (4BDF57B83BDA44D58F3799C0,); path = LunaVaultMac; sourceTree = "<group>"; };
-		91CD02EBC7504DC9B26F8DCD /* Mac companion sources */ = {isa = PBXGroup; children = (98C0B597EA884658B6B5D613, CE5F315CA7BA4411AFE18048, FD1D29675F1E44E6894AA4F2, 02A4F88DF8094257B5813999, 46A48B0E563D455DB012ECD4,); name = "Mac companion sources"; path = LunaVaultTailscale/Sources/LunaVaultMacCompanion; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1246,8 +1143,6 @@
 			buildRules = (
 			);
 			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaWriterShare;
 			packageProductDependencies = (
@@ -1272,8 +1167,6 @@
 			);
 			dependencies = (
 				D9E4EC7F3D2A03EFBB26C9D8 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaVault;
 			packageProductDependencies = (
@@ -1302,8 +1195,6 @@
 			buildRules = (
 			);
 			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaKeyboardShare;
 			packageProductDependencies = (
@@ -1359,8 +1250,6 @@
 			);
 			dependencies = (
 			);
-			fileSystemSynchronizedGroups = (
-			);
 			name = LunaMusicShare;
 			packageProductDependencies = (
 				1D3B744686E24603C334E243 /* LunaMusicKit */,
@@ -1369,6 +1258,28 @@
 			productName = LunaMusicShare;
 			productReference = 88F37926B392867E472DB4B2 /* LunaMusicShare.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		281AB9544BFB4E5B8D3B64E6 /* LunaVaultMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D2FD3AC20C9741F08EF77C9B /* Build configuration list for PBXNativeTarget "LunaVaultMac" */;
+			buildPhases = (
+				5C09EBEFB5C64789807176E7 /* Sources */,
+				9B347099FBD04FB5A7F64A43 /* Frameworks */,
+				F2B2E0D9DC8A47CCB1714D87 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LunaVaultMac;
+			packageProductDependencies = (
+				854D32D4591943F5B51064D3 /* LunaVaultTailscale */,
+				AADB04AA62594C0ABE0BDF9B /* LunaVaultBEP */,
+				9398C347F8654900A4F1A286 /* LunaVaultMacPeer */,
+			);
+			productName = "Luna Vault";
+			productReference = 121723456019445BBED73936 /* Luna Vault.app */;
+			productType = "com.apple.product-type.application";
 		};
 		353BA3871C0FD39F3E991F2C /* LunaVaultConnectionTests */ = {
 			isa = PBXNativeTarget;
@@ -1381,8 +1292,6 @@
 			buildRules = (
 			);
 			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaVaultConnectionTests;
 			packageProductDependencies = (
@@ -1418,6 +1327,68 @@
 			productReference = 70F84ABD7EB5D22A3CBDCDAE /* LunaSafari.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		4DAE1B000000000000000001 /* LunaReminders */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DAE1B000000000000000009 /* Build configuration list for PBXNativeTarget "LunaReminders" */;
+			buildPhases = (
+				4DAE1B000000000000000005 /* Sources */,
+				4DAE1B000000000000000006 /* Frameworks */,
+				4DAE1B000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4DAE1B000000000000000003 /* LunaReminders */,
+			);
+			name = LunaReminders;
+			productName = LunaReminders;
+			productReference = 4DAE1B000000000000000002 /* LunaReminders.app */;
+			productType = "com.apple.product-type.application";
+		};
+		4DAE1B00000000000000001B /* LunaRemindersTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DAE1B00000000000000001E /* Build configuration list for PBXNativeTarget "LunaRemindersTests" */;
+			buildPhases = (
+				4DAE1B000000000000000018 /* Sources */,
+				4DAE1B000000000000000019 /* Frameworks */,
+				4DAE1B00000000000000001A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4DAE1B000000000000000015 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4DAE1B000000000000000017 /* LunaRemindersTests */,
+			);
+			name = LunaRemindersTests;
+			productName = LunaRemindersTests;
+			productReference = 4DAE1B000000000000000016 /* LunaRemindersTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		4DAE1B00000000000000002F /* LunaRemindersUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DAE1B000000000000000032 /* Build configuration list for PBXNativeTarget "LunaRemindersUITests" */;
+			buildPhases = (
+				4DAE1B00000000000000002C /* Sources */,
+				4DAE1B00000000000000002D /* Frameworks */,
+				4DAE1B00000000000000002E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4DAE1B000000000000000029 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4DAE1B00000000000000002B /* LunaRemindersUITests */,
+			);
+			name = LunaRemindersUITests;
+			productName = LunaRemindersUITests;
+			productReference = 4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		4E4FA77C2AB6DBA1EBC394C7 /* LunaKeyboardTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 94175FEA237920ED83C18E69 /* Build configuration list for PBXNativeTarget "LunaKeyboardTests" */;
@@ -1430,8 +1401,6 @@
 			);
 			dependencies = (
 				6C7C84CD9267C73D4F891575 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaKeyboardTests;
 			packageProductDependencies = (
@@ -1453,8 +1422,6 @@
 			);
 			dependencies = (
 				5C57000000000000000000B8 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaWriterUITests;
 			productName = LunaWriterUITests;
@@ -1538,8 +1505,6 @@
 				6E64EDCBBC2206AEBBE8ACAA /* PBXTargetDependency */,
 				AA5718458DEC42465398CDCE /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (
-			);
 			name = LunaMusic;
 			packageProductDependencies = (
 				1D3B744686E24603C334E243 /* LunaMusicKit */,
@@ -1563,8 +1528,6 @@
 			dependencies = (
 				7EB2E9026F58D93FE4EB7AE8 /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (
-			);
 			name = LunaLaunchTests;
 			productName = LunaLaunchTests;
 			productReference = 644462699E3679C7B4128524 /* LunaLaunchTests.xctest */;
@@ -1581,8 +1544,6 @@
 			buildRules = (
 			);
 			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaVaultShare;
 			productName = LunaVaultShare;
@@ -1625,8 +1586,6 @@
 			dependencies = (
 				3663303B613E3CD3B523D882 /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (
-			);
 			name = LunaMusicTests;
 			packageProductDependencies = (
 				5C570000000000000000001A /* LunaModels */,
@@ -1651,8 +1610,6 @@
 			);
 			dependencies = (
 			);
-			fileSystemSynchronizedGroups = (
-			);
 			name = LunaKeyboardExtension;
 			packageProductDependencies = (
 				F30021B489EEC5A84775B78F /* LunaKeyboardKit */,
@@ -1673,8 +1630,6 @@
 			);
 			dependencies = (
 				737AEF1B283706AAECDDAC48 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaMusicUITests;
 			productName = LunaMusicUITests;
@@ -1746,8 +1701,6 @@
 			);
 			dependencies = (
 			);
-			fileSystemSynchronizedGroups = (
-			);
 			name = LunaLiveActivity;
 			packageProductDependencies = (
 				13DEE2A88425ECF9503F1EF9 /* LunaKit */,
@@ -1773,8 +1726,6 @@
 				FF8673C362493AE635C21E41 /* PBXTargetDependency */,
 				0CD55AD9EBB243ECC2F67466 /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (
-			);
 			name = LunaKeyboard;
 			packageProductDependencies = (
 				F30021B489EEC5A84775B78F /* LunaKeyboardKit */,
@@ -1794,8 +1745,6 @@
 			buildRules = (
 			);
 			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
 			);
 			name = LunaMusicWidgets;
 			productName = LunaMusicWidgets;
@@ -1832,69 +1781,6 @@
 			productName = LunaReader;
 			productReference = A57870A0D223D2CB75BC7281 /* LunaReader.app */;
 			productType = "com.apple.product-type.application";
-		};
-		281AB9544BFB4E5B8D3B64E6 /* LunaVaultMac */ = {isa = PBXNativeTarget; buildConfigurationList = D2FD3AC20C9741F08EF77C9B; buildPhases = (5C09EBEFB5C64789807176E7, 9B347099FBD04FB5A7F64A43, F2B2E0D9DC8A47CCB1714D87,); buildRules = (); dependencies = (); name = LunaVaultMac; packageProductDependencies = (854D32D4591943F5B51064D3, AADB04AA62594C0ABE0BDF9B, 9398C347F8654900A4F1A286,); productName = "Luna Vault"; productReference = 121723456019445BBED73936; productType = "com.apple.product-type.application"; };
-		4DAE1B000000000000000001 /* LunaReminders */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 4DAE1B000000000000000009 /* Build configuration list for PBXNativeTarget "LunaReminders" */;
-			buildPhases = (
-				4DAE1B000000000000000005 /* Sources */,
-				4DAE1B000000000000000006 /* Frameworks */,
-				4DAE1B000000000000000007 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				4DAE1B000000000000000003 /* LunaReminders */,
-			);
-			name = LunaReminders;
-			productName = LunaReminders;
-			productReference = 4DAE1B000000000000000002 /* LunaReminders.app */;
-			productType = "com.apple.product-type.application";
-		};
-		4DAE1B00000000000000001B /* LunaRemindersTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 4DAE1B00000000000000001E /* Build configuration list for PBXNativeTarget "LunaRemindersTests" */;
-			buildPhases = (
-				4DAE1B000000000000000018 /* Sources */,
-				4DAE1B000000000000000019 /* Frameworks */,
-				4DAE1B00000000000000001A /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				4DAE1B000000000000000015 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				4DAE1B000000000000000017 /* LunaRemindersTests */,
-			);
-			name = LunaRemindersTests;
-			productName = LunaRemindersTests;
-			productReference = 4DAE1B000000000000000016 /* LunaRemindersTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
-		4DAE1B00000000000000002F /* LunaRemindersUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 4DAE1B000000000000000032 /* Build configuration list for PBXNativeTarget "LunaRemindersUITests" */;
-			buildPhases = (
-				4DAE1B00000000000000002C /* Sources */,
-				4DAE1B00000000000000002D /* Frameworks */,
-				4DAE1B00000000000000002E /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				4DAE1B000000000000000029 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				4DAE1B00000000000000002B /* LunaRemindersUITests */,
-			);
-			name = LunaRemindersUITests;
-			productName = LunaRemindersUITests;
-			productReference = 4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -1937,7 +1823,7 @@
 			);
 			mainGroup = AA0900000000000000000001;
 			packageReferences = (
-				AA0300000000000000000001 /* XCRemoteSwiftPackageReference "SwiftSoup.git" */,
+				AA0300000000000000000001 /* XCRemoteSwiftPackageReference "SwiftSoup" */,
 				C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */,
 				7A70000000000000000000A1 /* XCLocalSwiftPackageReference "LunaVaultTailscale" */,
 			);
@@ -2026,6 +1912,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		471D4408B9128169045200D7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B00000000000000001A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B00000000000000002E /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -2122,7 +2029,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				13ABCB0AD03D42628A12ADB4 /* PrivacyInfo.xcprivacy in Resources */,
-				D0DD003694A125175278F50F /* BuildFile in Resources */,
+				D0DD003694A125175278F50F /* (null) in Resources */,
 				DBE17E7B08A7452552AFA03D /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2163,25 +2070,11 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F2B2E0D9DC8A47CCB1714D87 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A801AD4D85AE4E65A42D3A1E,); runOnlyForDeploymentPostprocessing = 0; };
-		4DAE1B000000000000000007 /* Resources */ = {
+		F2B2E0D9DC8A47CCB1714D87 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4DAE1B00000000000000001A /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4DAE1B00000000000000002E /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
+				A801AD4D85AE4E65A42D3A1E /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2373,7 +2266,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BFC0C21DB6528E8AB6A7154B /* PodcastAutomationTests.swift in Sources */,
+				BFC0C21DB6528E8AB6A7154B /* LunaMusicTests/PodcastAutomationTests.swift in Sources */,
 				5D7820E5AD2230B75F6E5D33 /* MusicLaunchRouteTests.swift in Sources */,
 				1E8D600A3226415786395151 /* MusicSiriPlaybackTests.swift in Sources */,
 				67BF46F78203B8DE1DBD801E /* MusicQueuePlannerTests.swift in Sources */,
@@ -2395,8 +2288,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				166D9007C2E56AA344B7AB06 /* PodcastAppIntents.swift in Sources */,
-				664624AA7FA41421CC667518 /* AutomationAppIntents.swift in Sources */,
+				166D9007C2E56AA344B7AB06 /* LunaMusic/Integrations/PodcastAppIntents.swift in Sources */,
+				664624AA7FA41421CC667518 /* SharedAutomation/AutomationAppIntents.swift in Sources */,
 				E3FCE933D8BCAF5607D469A2 /* MusicAppIntents.swift in Sources */,
 				4D2F937AD0B24BD5A26CF5A7 /* MusicSiriPlayback.swift in Sources */,
 				9A037A6D30664C0D9913C127 /* MusicSiriAudioIntents.swift in Sources */,
@@ -2414,7 +2307,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A0157B08E48B28EED30C8A9E /* AutomationAppIntents.swift in Sources */,
+				A0157B08E48B28EED30C8A9E /* SharedAutomation/AutomationAppIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2425,10 +2318,43 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4DAE1B000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B000000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1B00000000000000002C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5C08AB9C1D620FE760BB507B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C09EBEFB5C64789807176E7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA88FCCD56494F558A0E73CA /* CompanionController.swift in Sources */,
+				5E7F81A3935F4B328D4705B3 /* CompanionInitialExchange.swift in Sources */,
+				AEBF40728E054F8DAF9A3984 /* CompanionSessions.swift in Sources */,
+				81E67350D08E4C448E908D1E /* CompanionView.swift in Sources */,
+				F7AAB89C6B3848289FA19227 /* LunaMacApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2444,7 +2370,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				09AAEDDBCBA24888AE40F160 /* AutomationAppIntents.swift in Sources */,
+				09AAEDDBCBA24888AE40F160 /* SharedAutomation/AutomationAppIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2452,9 +2378,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				3D6E6C247708D0945741D398 /* VaultAppIntents.swift in Sources */,
-				B4B477A119A1404885397A80 /* VaultCommandIntents.swift in Sources */,
-				43981B5AC4320D98B87A2F7E /* AutomationAppIntents.swift in Sources */,
+				3D6E6C247708D0945741D398 /* LunaVault/VaultAppIntents.swift in Sources */,
+				B4B477A119A1404885397A80 /* LunaVault/VaultCommandIntents.swift in Sources */,
+				43981B5AC4320D98B87A2F7E /* SharedAutomation/AutomationAppIntents.swift in Sources */,
 				D43E9CF4D30B404173C20E00 /* VaultAppDelegate.swift in Sources */,
 				15C9B45A3E78445980FFF42E /* VaultSceneDelegate.swift in Sources */,
 				5797E264941DA0861AD0C231 /* KindWiring+Vault.swift in Sources */,
@@ -2502,8 +2428,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				156A2B7BD72FFDB508B39A51 /* KeyboardAppIntents.swift in Sources */,
-				9227CC5D64A515408751978F /* AutomationAppIntents.swift in Sources */,
+				156A2B7BD72FFDB508B39A51 /* LunaKeyboard/KeyboardAppIntents.swift in Sources */,
+				9227CC5D64A515408751978F /* SharedAutomation/AutomationAppIntents.swift in Sources */,
 				3D66E035BBD6D1B51B8B048D /* AppDelegate.swift in Sources */,
 				BB0871C494FB5482159BEA16 /* KeyboardDictionaryController.swift in Sources */,
 				13EB79D6051BD6FB8560A610 /* KeyboardHomeController.swift in Sources */,
@@ -2593,28 +2519,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C09EBEFB5C64789807176E7 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (FA88FCCD56494F558A0E73CA, 5E7F81A3935F4B328D4705B3, AEBF40728E054F8DAF9A3984, 81E67350D08E4C448E908D1E, F7AAB89C6B3848289FA19227,); runOnlyForDeploymentPostprocessing = 0; };
-		4DAE1B000000000000000005 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4DAE1B000000000000000018 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4DAE1B00000000000000002C /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -2635,6 +2539,16 @@
 			name = LunaMusic;
 			target = 6B11C1477EF772A5FCC71A54 /* LunaMusic */;
 			targetProxy = 6C0DF2745E3087C78CAC5F1D /* PBXContainerItemProxy */;
+		};
+		4DAE1B000000000000000015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4DAE1B000000000000000001 /* LunaReminders */;
+			targetProxy = 4DAE1B000000000000000014 /* PBXContainerItemProxy */;
+		};
+		4DAE1B000000000000000029 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4DAE1B000000000000000001 /* LunaReminders */;
+			targetProxy = 4DAE1B000000000000000028 /* PBXContainerItemProxy */;
 		};
 		5B5B717D06D121775C92DECE /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -2725,16 +2639,6 @@
 			name = LunaKeyboardExtension;
 			target = 91FC136BD709CC2AD4149ACD /* LunaKeyboardExtension */;
 			targetProxy = 673006ED86E4A1AAAD01F091 /* PBXContainerItemProxy */;
-		};
-		4DAE1B000000000000000015 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 4DAE1B000000000000000001 /* LunaReminders */;
-			targetProxy = 4DAE1B000000000000000014 /* PBXContainerItemProxy */;
-		};
-		4DAE1B000000000000000029 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 4DAE1B000000000000000001 /* LunaReminders */;
-			targetProxy = 4DAE1B000000000000000028 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -3028,6 +2932,130 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		4DAE1B00000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LunaReminders/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4DAE1B00000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LunaReminders/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4DAE1B00000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LunaReminders.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LunaReminders";
+			};
+			name = Debug;
+		};
+		4DAE1B00000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LunaReminders.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LunaReminders";
+			};
+			name = Release;
+		};
+		4DAE1B000000000000000030 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LunaReminders;
+			};
+			name = Debug;
+		};
+		4DAE1B000000000000000031 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LunaReminders;
 			};
 			name = Release;
 		};
@@ -4049,6 +4077,31 @@
 			};
 			name = Debug;
 		};
+		E13D58E1D50B47BC82F401A3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconVaultMac;
+				CODE_SIGN_IDENTITY = "$(LUNA_MAC_SIGNING_IDENTITY)";
+				CODE_SIGN_STYLE = Manual;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				EXECUTABLE_NAME = LunaVaultMacCompanion;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LunaVaultMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LUNA_MAC_APP_BUNDLE = "/Applications/Luna Vault.app";
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).vault.mac";
+				PRODUCT_NAME = "Luna Vault";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 		F62052379B0F8215DE7E2A0A /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -4099,163 +4152,26 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconVaultMac;
-				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "$(LUNA_MAC_SIGNING_IDENTITY)";
-				PRODUCT_NAME = "Luna Vault";
-				EXECUTABLE_NAME = LunaVaultMacCompanion;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).vault.mac";
-				INFOPLIST_FILE = LunaVaultMac/Info.plist;
-				GENERATE_INFOPLIST_FILE = NO;
-				SUPPORTED_PLATFORMS = macosx;
-				SDKROOT = macosx;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				SWIFT_VERSION = 5.0;
+				CODE_SIGN_STYLE = Manual;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks",);
-				LUNA_MAC_APP_BUNDLE = "/Applications/Luna Vault.app";
-			};
-			name = Debug;
-		};
-		E13D58E1D50B47BC82F401A3 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconVaultMac;
-				CODE_SIGN_STYLE = Manual;
-				CODE_SIGN_IDENTITY = "$(LUNA_MAC_SIGNING_IDENTITY)";
-				PRODUCT_NAME = "Luna Vault";
 				EXECUTABLE_NAME = LunaVaultMacCompanion;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).vault.mac";
-				INFOPLIST_FILE = LunaVaultMac/Info.plist;
 				GENERATE_INFOPLIST_FILE = NO;
-				SUPPORTED_PLATFORMS = macosx;
-				SDKROOT = macosx;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				SWIFT_VERSION = 5.0;
-				ENABLE_APP_SANDBOX = NO;
-				ENABLE_HARDENED_RUNTIME = NO;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks",);
+				INFOPLIST_FILE = LunaVaultMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				LUNA_MAC_APP_BUNDLE = "/Applications/Luna Vault.app";
-			};
-			name = Release;
-		};
-		4DAE1B00000000000000000A /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = LunaReminders/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
-				INFOPLIST_KEY_UIBackgroundModes = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).vault.mac";
+				PRODUCT_NAME = "Luna Vault";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
-		};
-		4DAE1B00000000000000000B /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = LunaReminders/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
-				INFOPLIST_KEY_UIBackgroundModes = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
-		4DAE1B00000000000000001C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UIBackgroundModes = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.tests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LunaReminders.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LunaReminders";
-			};
-			name = Debug;
-		};
-		4DAE1B00000000000000001D /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UIBackgroundModes = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.tests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LunaReminders.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LunaReminders";
-			};
-			name = Release;
-		};
-		4DAE1B000000000000000030 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UIBackgroundModes = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.uitests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = LunaReminders;
-			};
-			name = Debug;
-		};
-		4DAE1B000000000000000031 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UIBackgroundModes = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.uitests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = LunaReminders;
-			};
-			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
@@ -4310,6 +4226,33 @@
 			buildConfigurations = (
 				C2D761FD51748473FE9EED38 /* Release */,
 				BA8E4554347114CA8E3CE263 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DAE1B000000000000000009 /* Build configuration list for PBXNativeTarget "LunaReminders" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DAE1B00000000000000000A /* Debug */,
+				4DAE1B00000000000000000B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DAE1B00000000000000001E /* Build configuration list for PBXNativeTarget "LunaRemindersTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DAE1B00000000000000001C /* Debug */,
+				4DAE1B00000000000000001D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DAE1B000000000000000032 /* Build configuration list for PBXNativeTarget "LunaRemindersUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DAE1B000000000000000030 /* Debug */,
+				4DAE1B000000000000000031 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -4458,6 +4401,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		D2FD3AC20C9741F08EF77C9B /* Build configuration list for PBXNativeTarget "LunaVaultMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF713E0C88014F4D806CB803 /* Debug */,
+				E13D58E1D50B47BC82F401A3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		D9F8C46A18F8F845E04248C0 /* Build configuration list for PBXNativeTarget "LunaReader" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -4485,34 +4437,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		D2FD3AC20C9741F08EF77C9B = {isa = XCConfigurationList; buildConfigurations = (FF713E0C88014F4D806CB803, E13D58E1D50B47BC82F401A3,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		4DAE1B000000000000000009 /* Build configuration list for PBXNativeTarget "LunaReminders" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				4DAE1B00000000000000000A /* Debug */,
-				4DAE1B00000000000000000B /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		4DAE1B00000000000000001E /* Build configuration list for PBXNativeTarget "LunaRemindersTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				4DAE1B00000000000000001C /* Debug */,
-				4DAE1B00000000000000001D /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		4DAE1B000000000000000032 /* Build configuration list for PBXNativeTarget "LunaRemindersUITests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				4DAE1B000000000000000030 /* Debug */,
-				4DAE1B000000000000000031 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -4527,7 +4451,7 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		AA0300000000000000000001 /* XCRemoteSwiftPackageReference "SwiftSoup.git" */ = {
+		AA0300000000000000000001 /* XCRemoteSwiftPackageReference "SwiftSoup" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/scinfu/SwiftSoup.git";
 			requirement = {
@@ -4538,11 +4462,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		EFA010000000000000000002 /* LunaVaultTailscale */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7A70000000000000000000A1 /* XCLocalSwiftPackageReference "LunaVaultTailscale" */;
-			productName = LunaVaultTailscale;
-		};
 		09AAEDDBCBA24888AE40F181 /* LunaStorage */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
@@ -4698,6 +4617,16 @@
 			package = 7A70000000000000000000A1 /* XCLocalSwiftPackageReference "LunaVaultTailscale" */;
 			productName = LunaVaultTailscale;
 		};
+		854D32D4591943F5B51064D3 /* LunaVaultTailscale */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A70000000000000000000A1 /* XCLocalSwiftPackageReference "LunaVaultTailscale" */;
+			productName = LunaVaultTailscale;
+		};
+		9398C347F8654900A4F1A286 /* LunaVaultMacPeer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
+			productName = LunaVaultMacPeer;
+		};
 		A7E82503750447C21F569496 /* LunaCompanionSharing */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
@@ -4707,6 +4636,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
 			productName = VaultTestKit;
+		};
+		AADB04AA62594C0ABE0BDF9B /* LunaVaultBEP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
+			productName = LunaVaultBEP;
 		};
 		AF2F0183AA25D456A5323A04 /* LunaVaultUI */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -4723,14 +4657,16 @@
 			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
 			productName = LunaVaultUI;
 		};
+		EFA010000000000000000002 /* LunaVaultTailscale */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A70000000000000000000A1 /* XCLocalSwiftPackageReference "LunaVaultTailscale" */;
+			productName = LunaVaultTailscale;
+		};
 		F30021B489EEC5A84775B78F /* LunaKeyboardKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
 			productName = LunaKeyboardKit;
 		};
-		854D32D4591943F5B51064D3 /* LunaVaultTailscale */ = {isa = XCSwiftPackageProductDependency; package = 7A70000000000000000000A1; productName = LunaVaultTailscale; };
-		AADB04AA62594C0ABE0BDF9B /* LunaVaultBEP */ = {isa = XCSwiftPackageProductDependency; package = C100000000000000000000001; productName = LunaVaultBEP; };
-		9398C347F8654900A4F1A286 /* LunaVaultMacPeer */ = {isa = XCSwiftPackageProductDependency; package = C100000000000000000000001; productName = LunaVaultMacPeer; };
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = AAA000000000000000000000 /* Project object */;

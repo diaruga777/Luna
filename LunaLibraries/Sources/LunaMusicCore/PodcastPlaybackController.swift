@@ -512,7 +512,9 @@ import LunaPodcastCore
                     // Luna transport revision. Finish the prime's rewind before
                     // returning, even when its handoff window was cut short.
                     if pauseImmediately, !isTakingOverAudio || startedTakeover {
-                        try await pauseAfterPriming()
+                        // Pausing happens before the rewind. A failed/cancelled
+                        // AVPlayer seek must not replace the caller's cancellation.
+                        try? await pauseAfterPriming()
                         logState("intent.complete")
                         return
                     }

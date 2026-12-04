@@ -4,6 +4,7 @@
 //
 
 import LunaAppConfig
+import LunaModels
 import UIKit
 import XCTest
 @testable import Luna

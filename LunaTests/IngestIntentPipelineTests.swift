@@ -17,7 +17,7 @@ import LunaPluginKit
 /// The URL is a YouTube watch link, which the Swift classifier decides from the
 /// URL alone, so neither run touches the network; the session refuses every
 /// request anyway.
-final class IngestIntentPipelineTests: XCTestCase {
+final class IngestIntentPipelineTests: LegacyURLBehaviorTestCase {
 
     private var previousStage: PluginIngestStaging?
     private var previousURLPolicy = true

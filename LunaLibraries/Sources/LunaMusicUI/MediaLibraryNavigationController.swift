@@ -91,12 +91,11 @@ extension Notification.Name {
             }
         }
         if !keepsSearchFocus { view.endEditing(true) }
-        if let search, search.isActive {
+        if let search = search as? LibrarySearchController, search.isActive {
             // Wait until UIKit finishes restoring the search owner's navigation
             // item before replacing the root, including for incoming deep links.
             let query = search.searchBar.text
-            search.dismiss(animated: false) {
-                search.isActive = false
+            search.endSearch {
                 // UIKit clears the field when ending search presentation. A
                 // surface switch should retain the query for the return trip.
                 search.searchBar.text = query
@@ -174,7 +173,6 @@ extension Notification.Name {
         podcasts.rootSearch.cancelPendingFocus()
         view.endEditing(true)
         let apply = {
-            self.topViewController?.navigationItem.searchController?.isActive = false
             self.select(destination, animated: false, completion: action)
         }
         if presentedViewController != nil { dismiss(animated: false, completion: apply) }
@@ -294,6 +292,7 @@ extension Notification.Name {
 @MainActor final class LibrarySearchController: UISearchController, UISearchControllerDelegate {
     private var pendingSearchFocus = false
     private weak var owner: UIViewController?
+    private var dismissalCompletion: (() -> Void)?
     init(placeholder: String, identifier: String, label: String) {
         super.init(searchResultsController: nil)
         delegate = self
@@ -329,6 +328,16 @@ extension Notification.Name {
     }
     func willDismissSearchController(_ searchController: UISearchController) {
         pendingSearchFocus = false
+    }
+    func didDismissSearchController(_ searchController: UISearchController) {
+        let completion = dismissalCompletion
+        dismissalCompletion = nil
+        completion?()
+    }
+    func endSearch(completion: @escaping () -> Void) {
+        guard isActive else { completion(); return }
+        dismissalCompletion = completion
+        isActive = false
     }
     func install(on owner: UIViewController) {
         self.owner = owner

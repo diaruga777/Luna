@@ -182,12 +182,6 @@ final class InlineReaderColumnTests: XCTestCase {
         size: CGSize, itemCount: Int = 1
     ) -> ArticleCardsViewController {
         seed(itemCount: itemCount)
-        // Deliberately window-less, exactly as `ArticleCardsChromeTests` builds
-        // its deck. Handing the controller to a live window lets UIKit own the
-        // appearance state machine, and it then ignores the explicit transition
-        // below — so the carousel never reaches `viewDidAppear`, never centers a
-        // card, and every guard that (correctly) requires a centered card
-        // silently declines.
         let controller = ArticleCardsViewController()
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(origin: .zero, size: size)

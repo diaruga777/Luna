@@ -77,6 +77,16 @@ enum RepeatTrigger: String, AppEnum {
     }
 }
 
+enum LunaReminderAlert: String, AppEnum {
+    case noAlert, atTime, onDate, arriving, leaving, custom
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Alert"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .noAlert: "No Alert", .atTime: "At a Time", .onDate: "On a Date",
+        .arriving: "When Arriving", .leaving: "When Leaving", .custom: "Custom"
+    ]
+}
+
 struct CreateLunaReminderIntent: AppIntent {
     static let title: LocalizedStringResource = "Create Reminder"
     static let description = IntentDescription(
@@ -84,11 +94,15 @@ struct CreateLunaReminderIntent: AppIntent {
     )
     static let openAppWhenRun = false
 
-    @Parameter(title: "Text", requestValueDialog: "What would you like to remember?")
+    @Parameter(title: "Reminder", requestValueDialog: "What would you like to remember?")
     var text: String
 
-    @Parameter(title: "List")
+    @Parameter(title: "Default List")
     var list: ReminderListEntity?
+
+    // An unset selector also covers shortcuts saved before alert modes existed.
+    @Parameter(title: "No Alert")
+    var alert: LunaReminderAlert?
 
     @Parameter(title: "Section")
     var section: ReminderSectionEntity?
@@ -99,16 +113,16 @@ struct CreateLunaReminderIntent: AppIntent {
     @Parameter(title: "URL")
     var url: URL?
 
-    @Parameter(title: "Priority")
+    @Parameter(title: "Priority", default: LunaReminderPriority.none)
     var priority: LunaReminderPriority?
 
-    @Parameter(title: "Flagged")
+    @Parameter(title: "Flag")
     var flagged: Bool?
 
     @Parameter(title: "Tags")
     var tags: [String]?
 
-    @Parameter(title: "Photos", supportedContentTypes: [.image])
+    @Parameter(title: "Images", supportedContentTypes: [.image])
     var photos: [IntentFile]?
 
     @Parameter(title: "All Day", default: false)
@@ -136,23 +150,75 @@ struct CreateLunaReminderIntent: AppIntent {
     var radius: Int?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Create reminder \(\.$text)") {
-            \.$list
-            \.$section
-            \.$notes
-            \.$url
-            \.$priority
-            \.$flagged
-            \.$tags
-            \.$photos
-            \.$allDay
-            \.$urgent
-            \.$alertTime
-            \.$earlyAlertMinutes
-            \.$repeatFrequency
-            \.$location
-            \.$locationTrigger
-            \.$radius
+        Switch(\.$alert) {
+            Case(.atTime) {
+                Summary("Add \(\.$text) to \(\.$list) with \(\.$alert) at \(\.$alertTime)") {
+                    \.$priority
+                    \.$flagged
+                    \.$url
+                    \.$photos
+                    \.$section
+                    \.$tags
+                    \.$notes
+                    \.$urgent
+                    \.$earlyAlertMinutes
+                    \.$repeatFrequency
+                }
+            }
+            Case(.onDate) {
+                Summary("Add \(\.$text) to \(\.$list) with \(\.$alert) on \(\.$alertTime)") {
+                    \.$priority
+                    \.$flagged
+                    \.$url
+                    \.$photos
+                    \.$section
+                    \.$tags
+                    \.$notes
+                    \.$repeatFrequency
+                }
+            }
+            Case([.arriving, .leaving]) {
+                Summary("Add \(\.$text) to \(\.$list) with \(\.$alert) at \(\.$location)") {
+                    \.$priority
+                    \.$flagged
+                    \.$url
+                    \.$photos
+                    \.$section
+                    \.$tags
+                    \.$notes
+                    \.$radius
+                }
+            }
+            Case(.custom) {
+                Summary("Add \(\.$text) to \(\.$list) with \(\.$alert)") {
+                    \.$priority
+                    \.$flagged
+                    \.$url
+                    \.$photos
+                    \.$section
+                    \.$tags
+                    \.$notes
+                    \.$allDay
+                    \.$urgent
+                    \.$alertTime
+                    \.$earlyAlertMinutes
+                    \.$repeatFrequency
+                    \.$location
+                    \.$locationTrigger
+                    \.$radius
+                }
+            }
+            DefaultCase() {
+                Summary("Add \(\.$text) to \(\.$list) with \(\.$alert)") {
+                    \.$priority
+                    \.$flagged
+                    \.$url
+                    \.$photos
+                    \.$section
+                    \.$tags
+                    \.$notes
+                }
+            }
         }
     }
 
@@ -160,10 +226,23 @@ struct CreateLunaReminderIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<LunaReminderEntity> {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ReminderProblem.emptyReminderTitle }
+        let usesCustomAlert = alert == nil || alert == .custom
+        let usesDate = usesCustomAlert || alert == .atTime || alert == .onDate
+        let usesLocation = usesCustomAlert || alert == .arriving || alert == .leaving
+        let alertTime = usesDate ? self.alertTime : nil
+        let allDay = usesCustomAlert ? self.allDay : alert == .onDate
+        let earlyAlertMinutes = usesCustomAlert || alert == .atTime ? self.earlyAlertMinutes : nil
+        let repeatFrequency = usesDate ? self.repeatFrequency : nil
+        let urgent = usesCustomAlert || alert == .atTime ? self.urgent : nil
+        let location = usesLocation ? self.location : nil
+        let locationTrigger = usesCustomAlert ? self.locationTrigger : alert == .leaving ? .leaving : .arriving
+        let radius = usesLocation ? self.radius : nil
+
+        if !usesCustomAlert, usesDate, alertTime == nil { throw ReminderProblem.missingAlertDate }
         if repeatFrequency != nil, alertTime == nil { throw ReminderProblem.repeatNeedsDate }
         if earlyAlertMinutes != nil, alertTime == nil || allDay { throw ReminderProblem.earlyAlertNeedsTime }
         let coordinate = location?.location?.coordinate
-        if coordinate == nil, location != nil || locationTrigger != nil || radius != nil {
+        if usesLocation, coordinate == nil, !usesCustomAlert || location != nil || locationTrigger != nil || radius != nil {
             throw ReminderProblem.missingPlace
         }
         if let radius, radius < 0 { throw ReminderProblem.invalidRadius }

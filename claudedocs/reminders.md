@@ -91,18 +91,26 @@ contains the rows that fit in the last successful **Generate Reminder
 Wallpaper** run, in the order they appeared. Generating a new reminder
 wallpaper replaces the saved list.
 
-Use **Create Reminder** to add a task with optional notes, time, early alert,
-repeat, and location. The action returns a reminder you can pass to
-**Edit Reminder**, **Set Reminder Completion**, **Move Reminders**, or
-**Remove Reminders**. **Find Reminders** searches by text, list, due date,
-completion, flag, and tag. **Get Reminder Lists** and **Create Reminder List**
-return lists for other actions. A shortcut can also open, edit, or delete lists,
-create or delete groups and sections,
-read reminder details, and get upcoming reminders. **Create Reminder Section**
-returns a section to use in **Create Reminder** or **Edit Reminder**. Use
-**Open Reminder View**, **Search in Reminders**, and **Show Quick Reminder**
-to take a shortcut into the workspace. The settings actions read or change
-Luna’s default list, sort order, and notification switches.
+**Create Reminder** puts the title, list, and alert in one line. Choose a
+time, an all-day date, an arrival or departure, or **Custom** for combined
+alerts. Expand the action for priority, flag, link, images, section, tags,
+and notes. **Edit Reminder** shows the input for the selected detail.
+Existing shortcuts can still use their saved alert fields and edit several
+details in one step.
+
+**Create Reminder List** puts the list name and type inline. It can also add
+the new list to a Luna group and open the list when the shortcut runs.
+**Find Reminders** searches by text, list, due date, completion, flag, and tag.
+A shortcut can also open, edit, or delete lists, create or delete groups and
+sections, read reminder details, and get upcoming reminders. **Create Reminder
+Section** returns a section to use in **Create Reminder** or **Edit Reminder**.
+
+**Show Quick Reminder** opens a compact composer in Luna with the title
+field focused. It can start with a title or list from the shortcut. Pick a
+list, add notes, or tap Schedule, Location, or Flag before adding the reminder.
+**Open Reminder View** and **Search in Reminders** go straight to the workspace.
+The settings actions read or change Luna’s default list, sort order, and
+notification switches.
 
 ## Change notifications
 

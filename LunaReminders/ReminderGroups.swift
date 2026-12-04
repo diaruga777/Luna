@@ -12,6 +12,19 @@ enum ReminderGroups {
 
     static var all: [ReminderGroup] { (try? load()) ?? [] }
 
+    static func group(id: String) throws -> ReminderGroup {
+        guard let group = try load().first(where: { $0.id == id }) else { throw ReminderProblem.missingGroup }
+        return group
+    }
+
+    static func addList(_ listID: String, to group: ReminderGroup) throws {
+        var groups = try load()
+        guard let index = groups.firstIndex(where: { $0.id == group.id }) else { throw ReminderProblem.missingGroup }
+        groups[index].listIDs.append(listID)
+        try write(groups)
+        ReminderChangeNotifications.committed(.groupChanged)
+    }
+
     @discardableResult
     static func save(name: String, listIDs: [String], editing id: String? = nil) throws -> ReminderGroup {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)

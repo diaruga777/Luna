@@ -3,11 +3,11 @@ import UIKit
 
 @MainActor
 enum ReminderIntentNavigation {
-    static func home() throws -> RemindersHomeViewController {
+    static func home(resetNavigation: Bool = true) throws -> RemindersHomeViewController {
         let scenes = UIApplication.shared.connectedScenes
         let scene = scenes.first { $0.activationState == .foregroundActive }
             ?? scenes.first { $0.activationState == .foregroundInactive }
-        guard let home = (scene?.delegate as? RemindersSceneDelegate)?.remindersHome() else {
+        guard let home = (scene?.delegate as? RemindersSceneDelegate)?.remindersHome(resetNavigation: resetNavigation) else {
             throw ReminderProblem.workspaceUnavailable
         }
         return home
@@ -73,7 +73,7 @@ struct SearchInLunaRemindersIntent: AppIntent {
 
 struct ShowLunaQuickReminderIntent: AppIntent {
     static let title: LocalizedStringResource = "Show Quick Reminder"
-    static let description = IntentDescription("Open the new reminder editor with optional text and list.")
+    static let description = IntentDescription("Open a compact composer in Luna Reminders with optional text and list.")
     static let supportedModes: IntentModes = .foreground
     @Parameter(title: "Title") var text: String?
     @Parameter(title: "List") var list: ReminderListEntity?
@@ -90,7 +90,7 @@ struct ShowLunaQuickReminderIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         if let list { _ = try store.list(id: list.id) }
-        try ReminderIntentNavigation.home().quickReminder(text: text, listID: list?.id)
+        try ReminderIntentNavigation.home(resetNavigation: false).quickReminder(text: text, listID: list?.id, compact: true)
         return .result()
     }
 }

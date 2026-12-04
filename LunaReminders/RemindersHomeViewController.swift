@@ -170,10 +170,21 @@ final class RemindersHomeViewController: UITableViewController {
         navigationController?.pushViewController(ReminderWallpaperPreview(store: store, screen: screen), animated: true)
     }
 
-    func quickReminder(text: String? = nil, listID: String? = nil) {
+    func quickReminder(text: String? = nil, listID: String? = nil, compact: Bool = false) {
+        var presenter: UIViewController = navigationController ?? self
+        while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
+            if let editor = (presented as? UINavigationController)?.viewControllers.first as? ReminderEditorViewController,
+               editor.isQuickComposer { return }
+            presenter = presented
+        }
         let editor = ReminderEditorViewController(listID: listID ?? store.defaultList?.calendarIdentifier,
-                                                  initialText: text) { [weak self] in self?.reload() }
-        present(UINavigationController(rootViewController: editor), animated: true)
+                                                  initialText: text, quick: compact) { [weak self] in self?.reload() }
+        let navigation = UINavigationController(rootViewController: editor)
+        if compact {
+            navigation.modalPresentationStyle = .pageSheet
+            navigation.sheetPresentationController?.detents = [.medium(), .large()]
+        }
+        presenter.present(navigation, animated: true)
     }
 
     private func newList() {

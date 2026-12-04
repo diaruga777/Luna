@@ -199,16 +199,19 @@ final class ReminderWallpaperPreview: UIViewController {
             && (settings.background != .photo || canCrop)
     }
 
-    private func change(updateRows: Bool = false, _ update: (inout Settings) -> Void) {
+    private func change(updateRows: Bool = false, photoChanged: Bool = false, _ update: (inout Settings) -> Void) {
         update(&settings)
-        saveSettings()
+        saveSettings(photoChanged: photoChanged)
         if updateRows { self.updateRows() }
         else { updatePreview() }
     }
 
-    private func saveSettings() {
-        do { try Settings.save(settings) }
-        catch { presentReminderError(error) }
+    private func saveSettings(photoChanged: Bool = false) {
+        guard photoChanged || Settings.load() != settings else { return }
+        do {
+            try Settings.save(settings)
+            ReminderChangeNotifications.wallpaperDidChange()
+        } catch { presentReminderError(error) }
     }
 
     private func share() {
@@ -541,7 +544,7 @@ extension ReminderWallpaperPreview: UIColorPickerViewControllerDelegate, PHPicke
                     guard let data, let image = UIImage(data: data) else { throw ReminderProblem.photoFailed }
                     try ReminderWallpaperPhoto.save(data)
                     photo = image
-                    change {
+                    change(photoChanged: true) {
                         $0.background = .photo
                         $0.crop = Settings.Crop()
                     }

@@ -3,7 +3,7 @@ import UIKit
 
 @MainActor
 enum ReminderWallpaper {
-    struct Row {
+    struct Row: Equatable {
         let title: String
         var metadata: [String] = []
 

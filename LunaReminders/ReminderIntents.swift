@@ -272,6 +272,16 @@ struct GenerateImageWallpaperIntent: AppIntent {
     }
 }
 
+struct ClearReminderChangeNotificationsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Clear Reminder Change Notifications"
+    static let description = IntentDescription("Remove Luna Reminders change notifications from Notification Center.")
+
+    func perform() async throws -> some IntentResult {
+        await ReminderChangeNotifications.clearDelivered()
+        return .result()
+    }
+}
+
 struct RemindersShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CreateLunaReminderIntent(),

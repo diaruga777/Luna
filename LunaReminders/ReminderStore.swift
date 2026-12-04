@@ -56,7 +56,11 @@ final class ReminderStore {
 
     var reminderOrder: ReminderOrder {
         get { preferences.string(forKey: reminderOrderKey).flatMap(ReminderOrder.init(rawValue:)) ?? .automatic }
-        set { preferences.set(newValue.rawValue, forKey: reminderOrderKey) }
+        set {
+            guard newValue != reminderOrder else { return }
+            preferences.set(newValue.rawValue, forKey: reminderOrderKey)
+            ReminderChangeNotifications.committed(.sortOrderChanged)
+        }
     }
 
     var hasCustomDefault: Bool { preferences.string(forKey: defaultListKey) != nil }

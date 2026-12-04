@@ -7,15 +7,16 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        NotificationCenter.default.addObserver(self, selector: #selector(checkCompletions),
+        NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: .EKEventStoreChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(checkCompletions),
+        NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         return true
     }
 
-    @objc private func checkCompletions() {
+    @objc private func checkReminderChanges() {
         Task {
+            ReminderChangeNotifications.checkForExternalChanges()
             ReminderAlarms.cancelInactiveReminders(in: .shared)
             await ReminderCompletionNotifications.shared.refresh()
         }

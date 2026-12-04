@@ -79,13 +79,21 @@ Open **Automations** from the gear in either tab or the options menu inside a li
 Switch on **Change Notifications** to send a quiet notification after Luna
 creates, edits, moves, completes, reopens, or deletes a reminder. Changes to
 lists, groups, sections, Smart Lists, and Luna’s default list also send it.
-The workspace and Luna’s Shortcuts actions share the same save path.
-Notifications carry no title or notes from the reminder itself.
+Changes to wallpaper appearance, background photos, the wallpaper list, and
+sort order also send it. Luna groups rapid edits to wallpaper appearance into
+one notification. Notifications carry no title or notes from the reminder
+itself.
+
+While Luna is running, it can also detect changes from Apple Reminders or
+sync that affect the wallpaper’s selected or default list. iOS does not wake
+Luna for EventKit changes while Luna is suspended or closed.
 
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.
 Run **Generate Reminder Wallpaper** and pass the PNG to Apple’s wallpaper
-action. Each wallpaper run reads the selected list again.
+action. Add **Clear Reminder Change Notifications** as the last action to
+remove the delivered change notifications from Notification Center in one
+step. Each wallpaper run reads the selected list again.
 
 **Completion Notifications** remains available for automations that filter
 for `Luna.reminders.reminder.completed`. Luna checks for these completions on

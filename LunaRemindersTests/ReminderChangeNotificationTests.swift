@@ -81,8 +81,81 @@ final class ReminderChangeNotificationTests: XCTestCase {
             }
             XCTAssertEqual(delivered.count, expected.count)
             XCTAssertEqual(Set(delivered.compactMap { $0.request.content.userInfo["operation"] as? String }), expected)
-            XCTAssertTrue(delivered.allSatisfy { $0.request.content.body.isEmpty })
-            center.removeDeliveredNotifications(withIdentifiers: delivered.map(\.request.identifier))
+            XCTAssertTrue(delivered.allSatisfy {
+                $0.request.content.body.isEmpty && $0.request.content.sound == nil
+                    && $0.request.content.interruptionLevel == .passive
+            })
+
+            let completionID = UUID().uuidString
+            defer { center.removeDeliveredNotifications(withIdentifiers: [completionID]) }
+            let completion = UNMutableNotificationContent()
+            completion.title = ReminderCompletionNotifications.title
+            completion.interruptionLevel = .passive
+            try await center.add(UNNotificationRequest(identifier: completionID, content: completion, trigger: nil))
+            for _ in 0..<40 {
+                if await center.deliveredNotifications().contains(where: { $0.request.identifier == completionID }) { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            _ = try await ClearReminderChangeNotificationsIntent().perform()
+            var remaining: [UNNotification] = []
+            for _ in 0..<40 {
+                remaining = await center.deliveredNotifications()
+                if !remaining.contains(where: { $0.request.content.title == ReminderChangeNotifications.title }) { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertFalse(remaining.contains { $0.request.content.title == ReminderChangeNotifications.title })
+            XCTAssertTrue(remaining.contains { $0.request.identifier == completionID })
+            XCTAssertTrue(ReminderChangeNotifications.isEnabled)
+        } catch {
+            try? await ReminderChangeNotifications.setEnabled(wasEnabled)
+            throw error
+        }
+        try await ReminderChangeNotifications.setEnabled(wasEnabled)
+    }
+
+    func testWallpaperSettingsAndExternalChangesPostNotifications() async throws {
+        let fixture = try SimulatorReminderFixture()
+        let list = try fixture.makeList()
+        let savedSettings = ReminderWallpaperSettings.load()
+        let wasEnabled = ReminderChangeNotifications.isEnabled
+        var settings = ReminderWallpaperSettings()
+        settings.listID = list.calendarIdentifier
+        try ReminderWallpaperSettings.save(settings)
+        defer {
+            try? ReminderWallpaperSettings.save(savedSettings)
+            fixture.remove(list)
+        }
+
+        try await ReminderChangeNotifications.setEnabled(true)
+        do {
+            let center = UNUserNotificationCenter.current()
+            let baseline = Set(await center.deliveredNotifications().map(\.request.identifier))
+            settings.showHeading = false
+            try ReminderWallpaperSettings.save(settings)
+            ReminderChangeNotifications.wallpaperDidChange()
+            ReminderChangeNotifications.wallpaperDidChange()
+
+            func operations() async -> [String] {
+                await center.deliveredNotifications().compactMap {
+                    guard $0.request.content.title == ReminderChangeNotifications.title,
+                          !baseline.contains($0.request.identifier) else { return nil }
+                    return $0.request.content.userInfo["operation"] as? String
+                }
+            }
+
+            for _ in 0..<40 {
+                if await operations().contains("wallpaperChanged") { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            // A separate EventKit store simulates an edit from outside Luna.
+            try fixture.add("Added outside Luna", to: list)
+            for _ in 0..<40 {
+                if await operations().contains("externalChange") { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let received = await operations()
+            XCTAssertEqual(received.sorted(), ["externalChange", "wallpaperChanged"])
+            await ReminderChangeNotifications.clearDelivered()
         } catch {
             try? await ReminderChangeNotifications.setEnabled(wasEnabled)
             throw error

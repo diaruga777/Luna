@@ -1,7 +1,7 @@
 import ImageIO
 import UIKit
 
-struct ReminderWallpaperSettings: Codable {
+struct ReminderWallpaperSettings: Codable, Equatable {
     enum Typeface: String, CaseIterable, Codable {
         case classic, system, rounded, monospaced
 
@@ -96,7 +96,7 @@ struct ReminderWallpaperSettings: Codable {
         }
     }
 
-    struct Color: Codable {
+    struct Color: Codable, Equatable {
         private let red: CGFloat
         private let green: CGFloat
         private let blue: CGFloat
@@ -114,7 +114,7 @@ struct ReminderWallpaperSettings: Codable {
         var uiColor: UIColor { UIColor(red: red, green: green, blue: blue, alpha: 1) }
     }
 
-    struct Crop: Codable {
+    struct Crop: Codable, Equatable {
         static let zoomRange: ClosedRange<CGFloat> = 1...4
         var zoom: CGFloat = 1
         var x: CGFloat = 0.5

@@ -16,11 +16,24 @@ enum ReminderOrder: String, CaseIterable, Codable {
         }
     }
 
-    func sorted(_ reminders: [EKReminder], now: Date = .now, calendar: Calendar = .current) -> [EKReminder] {
+    func sorted(_ reminders: [EKReminder], now: Date = .now, calendar: Calendar = .current,
+                newReminder: EKReminder? = nil) -> [EKReminder] {
+        func newest(_ a: EKReminder, _ b: EKReminder) -> Bool {
+            Self.newest(a, b, newReminder: newReminder, now: now)
+        }
         guard self == .automatic else {
             return reminders.sorted { a, b in
                 if a.isCompleted != b.isCompleted { return !a.isCompleted }
-                return compare(a, b)
+                switch self {
+                case .automatic, .newest: return newest(a, b)
+                case .due: return Self.due(a, b)
+                case .title: return Self.title(a, b)
+                case .priority:
+                    let left = a.priority == 0 ? Int.max : a.priority
+                    let right = b.priority == 0 ? Int.max : b.priority
+                    if left != right { return left < right }
+                    return Self.due(a, b)
+                }
             }
         }
         let endOfToday = calendar.dateInterval(of: .day, for: now)?.end ?? now
@@ -40,7 +53,7 @@ enum ReminderOrder: String, CaseIterable, Codable {
         }
         return ranked.sorted { a, b in
             if a.rank != b.rank { return a.rank < b.rank }
-            return Self.newest(a.reminder, b.reminder)
+            return newest(a.reminder, b.reminder)
         }.map(\.reminder)
     }
 
@@ -73,22 +86,10 @@ enum ReminderOrder: String, CaseIterable, Codable {
         }
     }
 
-    private func compare(_ a: EKReminder, _ b: EKReminder) -> Bool {
-        switch self {
-        case .automatic, .newest: return Self.newest(a, b)
-        case .due: return Self.due(a, b)
-        case .title: return Self.title(a, b)
-        case .priority:
-            let left = a.priority == 0 ? Int.max : a.priority
-            let right = b.priority == 0 ? Int.max : b.priority
-            if left != right { return left < right }
-            return Self.due(a, b)
-        }
-    }
-
-    private static func newest(_ a: EKReminder, _ b: EKReminder) -> Bool {
-        let left = a.creationDate ?? .distantPast
-        let right = b.creationDate ?? .distantPast
+    private static func newest(_ a: EKReminder, _ b: EKReminder,
+                               newReminder: EKReminder?, now: Date) -> Bool {
+        let left = a === newReminder ? now : a.creationDate ?? .distantPast
+        let right = b === newReminder ? now : b.creationDate ?? .distantPast
         if left != right { return left > right }
         return a.calendarItemIdentifier < b.calendarItemIdentifier
     }

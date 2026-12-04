@@ -110,6 +110,16 @@ final class ReminderStore {
         return reminder
     }
 
+    func previewReminder(listID: String?, due: ReminderDue?) throws -> EKReminder {
+        let calendar = try list(id: listID)
+        guard calendar.allowsContentModifications else { throw ReminderProblem.readOnly }
+        let reminder = EKReminder(eventStore: eventStore)
+        reminder.calendar = calendar
+        reminder.title = ""
+        reminder.dueDateComponents = due?.components
+        return reminder
+    }
+
     @discardableResult
     func save(_ draft: ReminderDraft, editing id: String? = nil,
               updateDue: Bool = true, updateLocation: Bool = true,

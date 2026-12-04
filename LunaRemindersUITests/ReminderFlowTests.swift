@@ -37,6 +37,8 @@ final class ReminderFlowTests: XCTestCase {
         app.buttons["inline-reminder-details"].tap()
         let text = app.textFields["reminder-text"]
         XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertTrue(text.isHittable)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
         text.tap()
         text.typeText(task)
         let date = app.switches["reminder-date"]
@@ -74,13 +76,18 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(draft.waitForNonExistence(timeout: 5))
         app.buttons["new-reminder"].tap()
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
-        quickTitle.typeText("Buy picnic supplies")
-        app.buttons["inline-reminder-save"].tap()
+        quickTitle.typeText("Buy picnic supplies\n")
+        XCTAssertTrue(app.staticTexts["Buy picnic supplies"].waitForExistence(timeout: 5))
+        XCTAssertTrue(draft.exists)
+        XCTAssertTrue((quickTitle.value as? String ?? "").isEmpty)
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertLessThanOrEqual(draft.frame.maxY, keyboard.frame.minY + 1)
 
-        app.buttons["new-reminder"].tap()
-        XCTAssertTrue(quickTitle.waitForExistence(timeout: 5))
         quickTitle.typeText("Water plants")
-        app.buttons["inline-reminder-save"].tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(draft.waitForNonExistence(timeout: 5))
         let complete = app.buttons["Mark Complete, Water plants"]
         XCTAssertTrue(complete.waitForExistence(timeout: 5))
         XCTAssertLessThan(heading.frame.height, 80)
@@ -88,12 +95,45 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Water plants"].waitForNonExistence(timeout: 5))
 
         app.buttons["reminder-options"].tap()
+        app.buttons["Sort By"].tap()
+        app.buttons["Title"].tap()
+        app.buttons["new-reminder"].tap()
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        let picnic = app.staticTexts["Buy picnic supplies"]
+        XCTAssertLessThan(draft.frame.midY, picnic.frame.midY)
+        quickTitle.typeText("Wash towels")
+        XCTAssertGreaterThan(draft.frame.midY, picnic.frame.midY)
+        app.buttons["inline-reminder-save"].tap()
+        let towels = app.staticTexts["Wash towels"]
+        XCTAssertTrue(towels.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(towels.frame.midY, picnic.frame.midY)
+
+        app.buttons["reminder-options"].tap()
+        app.buttons["Sort By"].tap()
+        app.buttons["Due Soon, Then Newest"].tap()
+        app.buttons["reminder-options"].tap()
         app.buttons["Select Reminders"].tap()
         app.staticTexts[task + " and prints"].tap()
-        app.staticTexts["Buy picnic supplies"].tap()
+        picnic.tap()
+        towels.tap()
         app.buttons["reminder-batch-actions"].tap()
         app.buttons["Complete"].tap()
         XCTAssertTrue(app.staticTexts["All caught up"].waitForExistence(timeout: 5))
+
+        app.buttons["reminder-options"].tap()
+        app.buttons["Sort By"].tap()
+        app.buttons["Title"].tap()
+        addReminder.tap()
+        for index in 0..<10 {
+            quickTitle.typeText("Sample \(index)\n")
+        }
+        quickTitle.typeText("Zebra")
+        XCTAssertLessThanOrEqual(draft.frame.maxY, keyboard.frame.minY + 1)
+        XCTAssertTrue(draft.buttons["inline-reminder-save"].isHittable)
+        app.buttons["cancel-new-reminder"].tap()
+        app.buttons["reminder-options"].tap()
+        app.buttons["Sort By"].tap()
+        app.buttons["Due Soon, Then Newest"].tap()
 
         app.buttons["reminder-options"].tap()
         app.buttons["Delete List"].tap()

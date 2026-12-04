@@ -77,7 +77,7 @@ final class RemindersViewController: UIViewController {
     }()
     private var all: [EKReminder] = []
     private enum GroupID: Hashable {
-        case workspace, section(String), aisle(ReminderGroceryAisle), unsectioned, draft
+        case workspace, section(String), aisle(ReminderGroceryAisle), unsectioned
     }
 
     private struct RowGroup {
@@ -103,7 +103,9 @@ final class RemindersViewController: UIViewController {
     private var tableComposerBottom: NSLayoutConstraint!
     private var tableBottom: NSLayoutConstraint!
     private let draftID = UUID().uuidString
-    private var hasDraft = false
+    private var draftReminder: EKReminder?
+    private var hasDraft: Bool { draftReminder != nil }
+    private var wantsDraftFocus = false
     private let draftTitle = ReminderForm.field(placeholder: "", id: "inline-reminder-title")
     private let draftSave = UIButton(configuration: .tinted())
     private lazy var draftCell = makeDraftCell()
@@ -133,7 +135,19 @@ final class RemindersViewController: UIViewController {
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(revealDraft),
                                                name: UIResponder.keyboardDidShowNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(sceneDidEnterBackground),
+                                               name: UIScene.didEnterBackgroundNotification, object: nil)
         reload()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        finishDraft()
+    }
+
+    @objc private func sceneDidEnterBackground(_ notification: Notification) {
+        guard let scene = view.window?.windowScene, notification.object as? UIScene === scene else { return }
+        finishDraft()
     }
 
     @objc private func storeChanged() { reload() }
@@ -284,20 +298,30 @@ final class RemindersViewController: UIViewController {
         draftTitle.borderStyle = .none
         draftTitle.clearButtonMode = .never
         draftTitle.accessibilityLabel = String(localized: "Reminder title")
-        draftTitle.returnKeyType = .done
+        draftTitle.returnKeyType = .next
+        draftTitle.delegate = self
         draftTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         draftTitle.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            draftSave.isEnabled = !draftText.isEmpty
+            let title = draftText
+            draftSave.isEnabled = !title.isEmpty
+            guard let draftReminder, draftTitle.markedTextRange == nil, draftReminder.title != title else { return }
+            draftReminder.title = title
+            render(animated: false, draftTextChanged: true) { [weak self] in
+                self?.revealDraft()
+            }
         }, for: .editingChanged)
-        draftTitle.addAction(UIAction { [weak self] _ in self?.saveDraft() }, for: .editingDidEndOnExit)
 
         let details = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
-            let text = draftText
-            cancelDraft()
-            render()
-            editReminder(nil, initialText: text)
+            do {
+                let reminder = try commitDraft()
+                cancelDraft()
+                render(animated: false)
+                editReminder(reminder, focusNewTitle: false)
+            } catch {
+                presentReminderError(error)
+            }
         })
         details.configuration?.image = UIImage(systemName: "info.circle")
         details.accessibilityLabel = String(localized: "Reminder Details")
@@ -329,60 +353,105 @@ final class RemindersViewController: UIViewController {
         (draftTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var newReminderListID: String? {
+        scope.listID ?? store.defaultList?.calendarIdentifier
+            ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
+    }
+
+    private var suggestedDue: ReminderDue? {
+        scope == .today ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
+    }
+
     private func beginDraft() {
         guard !hasDraft else { return }
         guard !search.isActive, allowsQuickCreation else {
             editReminder(nil)
             return
         }
-        endComposing()
-        hasDraft = true
-        draftTitle.text = ""
-        draftSave.isEnabled = false
-        render { [weak self] in
-            guard let self, hasDraft else { return }
-            revealDraft()
-            draftTitle.becomeFirstResponder()
-        }
-    }
-
-    @objc private func revealDraft() {
-        guard hasDraft, let path = dataSource.indexPath(for: draftID) else { return }
-        table.layoutIfNeeded()
-        table.scrollToRow(at: path, at: .bottom, animated: false)
-        table.layoutIfNeeded()
-    }
-
-    private func cancelDraft() {
-        guard hasDraft else { return }
-        hasDraft = false
-        draftTitle.resignFirstResponder()
-    }
-
-    private func saveDraft() {
-        let title = draftText
-        guard hasDraft, !title.isEmpty else { return }
         do {
-            let listID = scope.listID ?? store.defaultList?.calendarIdentifier
-                ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
-            let due = scope == .today ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
-            let saved = try store.save(ReminderDraft(title: title, listID: listID, due: due))
-            all.removeAll { $0.calendarItemIdentifier == saved.calendarItemIdentifier }
-            all.append(saved)
-            cancelDraft()
-            render()
-            reload()
+            let reminder = try store.previewReminder(listID: newReminderListID, due: suggestedDue)
+            endComposing()
+            startDraft(reminder)
         } catch {
             presentReminderError(error)
         }
     }
 
-    private func beginComposing(_ reminder: EKReminder) {
-        guard !tableComposerBottom.isActive, reminder.calendar.allowsContentModifications else { return }
-        if hasDraft {
-            cancelDraft()
-            render()
+    private func startDraft(_ reminder: EKReminder) {
+        draftReminder = reminder
+        draftTitle.text = ""
+        draftSave.isEnabled = false
+        wantsDraftFocus = true
+        render(animated: false) { [weak self] in self?.revealDraft() }
+    }
+
+    @objc private func revealDraft() {
+        guard hasDraft, let path = dataSource.indexPath(for: draftID) else { return }
+        view.layoutIfNeeded()
+        let row = table.rectForRow(at: path)
+        let viewport = table.bounds.inset(by: table.adjustedContentInset)
+        if row.minY < viewport.minY || row.maxY > viewport.maxY {
+            let animated = !UIAccessibility.isReduceMotionEnabled
+            let position: UITableView.ScrollPosition = row.minY < viewport.minY ? .top : .bottom
+            table.scrollToRow(at: path, at: position, animated: animated)
+            if !animated { table.layoutIfNeeded() }
         }
+        focusDraftIfNeeded()
+    }
+
+    private func focusDraftIfNeeded() {
+        guard wantsDraftFocus, hasDraft, draftCell.window != nil else { return }
+        wantsDraftFocus = !draftTitle.becomeFirstResponder()
+    }
+
+    private func cancelDraft() {
+        guard hasDraft else { return }
+        draftReminder = nil
+        wantsDraftFocus = false
+        draftTitle.resignFirstResponder()
+    }
+
+    private func commitDraft() throws -> EKReminder? {
+        guard let draftReminder, !draftText.isEmpty else { return nil }
+        let saved = try store.save(ReminderDraft(title: draftText, listID: draftReminder.calendar.calendarIdentifier,
+                                                 due: ReminderDue(draftReminder.dueDateComponents)))
+        all.append(saved)
+        return saved
+    }
+
+    private func saveDraft(startAnother: Bool = false) {
+        do {
+            let next = startAnother && !draftText.isEmpty
+                ? try store.previewReminder(listID: newReminderListID, due: suggestedDue) : nil
+            guard try commitDraft() != nil else { return }
+            if let next {
+                startDraft(next)
+            } else {
+                cancelDraft()
+                render(animated: false)
+            }
+        } catch {
+            presentReminderError(error)
+        }
+    }
+
+    @discardableResult
+    private func finishDraft() -> Bool {
+        guard hasDraft else { return true }
+        do {
+            _ = try commitDraft()
+            cancelDraft()
+            render(animated: false)
+            return true
+        } catch {
+            if view.window != nil, presentedViewController == nil { presentReminderError(error) }
+            return false
+        }
+    }
+
+    private func beginComposing(_ reminder: EKReminder) {
+        guard !tableComposerBottom.isActive, reminder.calendar.allowsContentModifications,
+              finishDraft() else { return }
         if search.isActive || detailsStore.details(for: reminder.calendarItemIdentifier).alarmID != nil {
             editReminder(reminder)
             return
@@ -485,7 +554,7 @@ final class RemindersViewController: UIViewController {
         guard ReminderStore.authorization == .fullAccess else {
             all = []
             loadTask = nil
-            render()
+            render(animated: false)
             return
         }
         loadTask = Task { [weak self] in
@@ -500,12 +569,13 @@ final class RemindersViewController: UIViewController {
             }
             loadTask = nil
             if let listID = scope.listID, (try? store.list(id: listID)) == nil { scope = .all }
-            render()
+            render(animated: false)
         }
-        if all.isEmpty, pendingCompletions.isEmpty { render() }
+        if all.isEmpty, pendingCompletions.isEmpty, !hasDraft { render(animated: false) }
     }
 
-    private func render(completion: (() -> Void)? = nil) {
+    private func render(animated: Bool = true, draftTextChanged: Bool = false,
+                        completion: (() -> Void)? = nil) {
         let calendar = Calendar.current
         let now = Date.now
         let endOfToday = calendar.dateInterval(of: .day, for: now)?.end ?? now
@@ -520,7 +590,9 @@ final class RemindersViewController: UIViewController {
                 || (reminder.notes?.localizedStandardContains(query) ?? false)
                 || details.tags.contains(where: { $0.localizedStandardContains(query) })
         }
-        visible = order.sorted(matching, now: now, calendar: calendar)
+        let displayed = order.sorted(matching + (draftReminder.map { [$0] } ?? []),
+                                     now: now, calendar: calendar, newReminder: draftReminder)
+        visible = displayed.filter { $0 !== draftReminder }
         urgencyTimer?.invalidate()
         if let nextChange = order.nextSoonChange(for: matching, after: now, calendar: calendar) {
             let timer = Timer(fire: nextChange, interval: 0, repeats: false) { [weak self] _ in
@@ -533,7 +605,7 @@ final class RemindersViewController: UIViewController {
         }
         let calendarList = scope.listID.flatMap { try? store.list(id: $0) }
         heading.text = calendarList?.title ?? scope.title
-        let groups = rowGroups().map { group in
+        let groups = rowGroups(displayed).map { group in
             var group = group
             let held = group.reminders.compactMap { reminder -> (EKReminder, Int)? in
                 guard let pending = pendingCompletions[reminder.calendarItemIdentifier],
@@ -549,7 +621,7 @@ final class RemindersViewController: UIViewController {
             }
             return group
         }
-        rowsByID = Dictionary(groups.flatMap { $0.reminders }.map { ($0.calendarItemIdentifier, $0) },
+        rowsByID = Dictionary(visible.map { ($0.calendarItemIdentifier, $0) },
                               uniquingKeysWith: { first, _ in first })
         groupNames = Dictionary(uniqueKeysWithValues: groups.compactMap { group in
             group.name.map { (group.id, $0) }
@@ -557,16 +629,23 @@ final class RemindersViewController: UIViewController {
         var snapshot = NSDiffableDataSourceSnapshot<GroupID, String>()
         for group in groups {
             snapshot.appendSections([group.id])
-            snapshot.appendItems(group.reminders.map(\.calendarItemIdentifier), toSection: group.id)
+            let ids = group.reminders.map { $0 === draftReminder ? draftID : $0.calendarItemIdentifier }
+            snapshot.appendItems(ids, toSection: group.id)
         }
-        if hasDraft {
-            snapshot.appendSections([.draft])
-            snapshot.appendItems([draftID], toSection: .draft)
+        let previous = dataSource.snapshot()
+        if draftTextChanged {
+            guard snapshot.sectionIdentifiers != previous.sectionIdentifiers
+                || snapshot.sectionIdentifiers.contains(where: {
+                    snapshot.itemIdentifiers(inSection: $0) != previous.itemIdentifiers(inSection: $0)
+                }) else { return }
+            wantsDraftFocus = draftTitle.isFirstResponder
+        } else {
+            let existing = Set(previous.itemIdentifiers)
+            snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { $0 != draftID && existing.contains($0) })
         }
-        let existing = Set(dataSource.snapshot().itemIdentifiers)
-        snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { $0 != draftID && existing.contains($0) })
-        let animated = completion == nil && view.window != nil && !table.isEditing && !UIAccessibility.isReduceMotionEnabled
-        dataSource.apply(snapshot, animatingDifferences: animated, completion: completion)
+        let animateChanges = animated && view.window != nil && !table.isEditing && !UIAccessibility.isReduceMotionEnabled
+        dataSource.apply(snapshot, animatingDifferences: animateChanges, completion: completion)
+        if draftTextChanged { return }
         if table.isEditing {
             selection.formIntersection(snapshot.itemIdentifiers)
             for id in selection {
@@ -580,14 +659,15 @@ final class RemindersViewController: UIViewController {
         updateEmptyState(query: query)
     }
 
-    private func rowGroups() -> [RowGroup] {
-        guard let listID = scope.listID else { return [RowGroup(reminders: visible)] }
+    private func rowGroups(_ reminders: [EKReminder]) -> [RowGroup] {
+        guard let listID = scope.listID else { return [RowGroup(reminders: reminders)] }
         let sections = ReminderSections.items(in: listID)
         let kind = ReminderListProfiles.profile(for: listID).kind
-        guard kind == .groceries || !sections.isEmpty else { return [RowGroup(reminders: visible)] }
+        guard kind == .groceries || !sections.isEmpty else { return [RowGroup(reminders: reminders)] }
 
         let knownIDs = Set(sections.map(\.id))
-        let assignments = Dictionary(grouping: visible) { reminder -> String? in
+        let assignments = Dictionary(grouping: reminders) { reminder -> String? in
+            guard reminder !== draftReminder else { return nil }
             let details = detailsStore.details(for: reminder.calendarItemIdentifier)
             return details.sectionID.flatMap { knownIDs.contains($0) ? $0 : nil }
         }
@@ -864,7 +944,7 @@ final class RemindersViewController: UIViewController {
     }
 
     private func setSelecting(_ selecting: Bool) {
-        cancelDraft()
+        guard finishDraft() else { return }
         endComposing()
         selection.removeAll()
         if selecting {
@@ -936,23 +1016,20 @@ final class RemindersViewController: UIViewController {
     }
 
     private func select(_ scope: ReminderScope) {
-        cancelDraft()
+        guard finishDraft() else { return }
         endComposing()
         if table.isEditing { setSelecting(false) }
         self.scope = scope
         search.isActive = false
         search.searchBar.text = nil
-        render()
+        render(animated: false)
     }
 
-    private func editReminder(_ reminder: EKReminder?, initialText: String? = nil) {
+    private func editReminder(_ reminder: EKReminder?, initialText: String? = nil, focusNewTitle: Bool = true) {
         if let reminder, !reminder.calendar.allowsContentModifications { return }
-        let initiallySelected = scope.listID ?? store.defaultList?.calendarIdentifier
-            ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
-        let suggestedDue = reminder == nil && scope == .today
-            ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
-        let editor = ReminderEditorViewController(reminder: reminder, listID: initiallySelected,
-                                                  suggestedDue: suggestedDue, initialText: initialText) { [weak self] in self?.reload() }
+        let editor = ReminderEditorViewController(reminder: reminder, listID: newReminderListID,
+                                                  suggestedDue: reminder == nil ? suggestedDue : nil,
+                                                  initialText: initialText, focusNewTitle: focusNewTitle) { [weak self] in self?.reload() }
         present(UINavigationController(rootViewController: editor), animated: true)
     }
 
@@ -976,6 +1053,7 @@ final class RemindersViewController: UIViewController {
                 let id = list.calendarIdentifier
                 let reminderIDs = all.filter { $0.calendar?.calendarIdentifier == id }.map(\.calendarItemIdentifier)
                 try store.deleteList(id, knownReminderIDs: reminderIDs)
+                cancelDraft()
                 select(.all)
                 reload()
             } catch {
@@ -1021,10 +1099,22 @@ final class RemindersViewController: UIViewController {
     }
 }
 
-extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating {
+extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating, UITextFieldDelegate {
     func updateSearchResults(for searchController: UISearchController) {
-        if searchController.isActive { cancelDraft() }
-        render()
+        if searchController.isActive, hasDraft {
+            finishDraft()
+        } else {
+            render(animated: false)
+        }
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        saveDraft(startAnother: true)
+        return false
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        focusDraftIfNeeded()
     }
 
     private func reminderCell(in tableView: UITableView, at indexPath: IndexPath, id: String) -> UITableViewCell? {

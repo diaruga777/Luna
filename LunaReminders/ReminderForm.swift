@@ -8,6 +8,7 @@ final class ReminderForm: UIView {
         backgroundColor = RemindersStyle.paper
         let scroll = UIScrollView()
         scroll.keyboardDismissMode = .interactive
+        scroll.contentInsetAdjustmentBehavior = .never
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
         stack.axis = .vertical

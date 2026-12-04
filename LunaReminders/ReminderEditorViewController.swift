@@ -29,6 +29,7 @@ final class ReminderEditorViewController: UIViewController {
     private let urgentSwitch = UISwitch()
     private var isSaving = false
     private var focusedTitle = false
+    private let focusNewTitle: Bool
 
     private var savedDue: ReminderDue?
     private var savedRepeat: ReminderRepeat
@@ -43,7 +44,7 @@ final class ReminderEditorViewController: UIViewController {
     private var priority: Int
 
     init(reminder: EKReminder? = nil, listID: String?, suggestedDue: ReminderDue? = nil,
-         initialText: String? = nil, didSave: @escaping () -> Void) {
+         initialText: String? = nil, focusNewTitle: Bool = true, didSave: @escaping () -> Void) {
         id = reminder?.calendarItemIdentifier
         detailsID = id
         details = ReminderDetailsStore.shared.details(for: id)
@@ -66,6 +67,7 @@ final class ReminderEditorViewController: UIViewController {
         radius = savedLocation.flatMap { Int(exactly: $0.radius.rounded()) } ?? 200
         priority = reminder?.priority ?? 0
         self.didSave = didSave
+        self.focusNewTitle = focusNewTitle
         super.init(nibName: nil, bundle: nil)
         text.text = initialText ?? reminder?.title
         notes.text = reminder?.notes
@@ -219,7 +221,7 @@ final class ReminderEditorViewController: UIViewController {
     }
 
     private func focusTitleIfNeeded() {
-        if id == nil, !focusedTitle {
+        if id == nil, focusNewTitle, !focusedTitle {
             focusedTitle = text.becomeFirstResponder()
         }
     }

@@ -6,8 +6,11 @@
 The overview shows Today, Scheduled, All, Wallpaper, Urgent, and Completed
 as cards, followed by your lists and groups. Lists follow the order EventKit
 returns. Flagged is available in the Lists menu within the workspace. Tap the
-floating add button in a list to start typing in an empty row. Tap an existing reminder
-to edit its title. Open Reminder Details for scheduling, sections, and other fields. Completed rows briefly
+floating add button in a list to start typing in a row placed according to the
+list’s sort order. Press Return to save and start the next reminder. Leaving
+the list or putting the app in the background saves a draft with a title and
+discards an empty row. Tap an existing reminder to edit its title. Open
+Reminder Details for scheduling, sections, and other fields. Completed rows briefly
 show their checked state before leaving views that hide completed items.
 Select multiple tasks to complete, reopen, move, or delete them together.
 Set dates, early alerts, repeats, location alerts, priority, notes, and links

@@ -403,6 +403,12 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(layout.buttons["Day"].isSelected)
         layout.buttons["Week"].tap()
         XCTAssertTrue(layout.buttons["Week"].isSelected)
+        let extendLabels = app.switches["wallpaper-calendar-extend-labels"]
+        XCTAssertTrue(extendLabels.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !extendLabels.isHittable { app.swipeUp() }
+        XCTAssertEqual(extendLabels.value as? String, "1")
+        extendLabels.tap()
+        XCTAssertEqual(extendLabels.value as? String, "0")
         let transparency = app.sliders["wallpaper-calendar-transparency"]
         XCTAssertTrue(transparency.waitForExistence(timeout: 5))
         for _ in 0..<4 where !transparency.isHittable { app.swipeUp() }
@@ -422,6 +428,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(modes.buttons["Calendar"].isSelected)
         XCTAssertTrue(layout.buttons["Week"].isSelected)
         XCTAssertEqual(transparency.value as? String, savedTransparency)
+        XCTAssertEqual(extendLabels.value as? String, "0")
         modes.buttons["Reminders"].tap()
     }
 

@@ -33,6 +33,9 @@ struct CalendarWallpaperSettings: Codable, Equatable {
     var showTitles = true
     var useCalendarColors = true
     var colorTransparency: CGFloat?
+    var extendBarLabels: Bool?
+
+    var prefersExtendedBarLabels: Bool { extendBarLabels ?? true }
 
     var eventOpacity: CGFloat { 1 - min(1, max(0, colorTransparency ?? 0)) }
 
@@ -231,20 +234,22 @@ struct CalendarWallpaper: Codable, Equatable {
         let today = calendar.startOfDay(for: now)
         let mint = Color(UIColor(red: 0.39, green: 0.84, blue: 0.72, alpha: 1))
         let lilac = Color(UIColor(red: 0.73, green: 0.63, blue: 0.99, alpha: 1))
-        let peach = Color(UIColor(red: 1, green: 0.65, blue: 0.51, alpha: 1))
+        let red = Color(UIColor(red: 1, green: 0.26, blue: 0.31, alpha: 1))
+        let yellow = Color(UIColor(red: 1, green: 0.87, blue: 0.20, alpha: 1))
+        let fuchsia = Color(UIColor(red: 0.97, green: 0.32, blue: 0.78, alpha: 1))
         let blue = Color(UIColor(red: 0.49, green: 0.72, blue: 1, alpha: 1))
         let schedule: [(Int, Int, Int, String, Color)] = [
-            (-5, 0, 3, String(localized: "Field trip"), lilac),
-            (-4, 12, 1, String(localized: "Lunch with Ari"), peach),
+            (-5, 0, 3, String(localized: "Field trip"), red),
+            (-4, 12, 1, String(localized: "Lunch with Ari"), fuchsia),
             (-2, 16, 1, String(localized: "Studio time"), lilac),
             (-1, 11, 1, String(localized: "Team catch-up"), mint),
-            (-2, 0, 2, String(localized: "Design offsite"), peach),
-            (0, 9, 1, String(localized: "Coffee with Maya"), peach),
-            (0, 11, 1, String(localized: "Project review"), mint),
+            (-2, 0, 2, String(localized: "Design offsite"), yellow),
+            (0, 9, 1, String(localized: "Coffee with Maya"), yellow),
+            (0, 11, 1, String(localized: "Project review"), fuchsia),
             (0, 11, 2, String(localized: "Studio booking"), blue),
-            (0, 14, 2, String(localized: "Pick up prints"), lilac),
+            (0, 14, 2, String(localized: "Pick up prints"), red),
             (0, 18, 2, String(localized: "Dinner with friends"), blue),
-            (1, 10, 1, String(localized: "Farmers market"), peach),
+            (1, 10, 1, String(localized: "Farmers market"), red),
             (3, 17, 1, String(localized: "Pilates"), blue),
             (5, 11, 1, String(localized: "Planning"), mint),
         ]
@@ -258,8 +263,9 @@ struct CalendarWallpaper: Codable, Equatable {
     }
 
     var accessibilitySummary: String {
-        let grid = layout == .week ? timeline?.marks.map(\.entry.title) ?? [] : []
-        return (agenda.map { "\($0.title), \($0.time)" } + grid).joined(separator: ". ")
+        let agendaTitles = Set(agenda.map(\.title))
+        let chartTitles = (timeline?.marks.map(\.entry.title) ?? []).filter { !agendaTitles.contains($0) }
+        return (agenda.map { "\($0.title), \($0.time)" } + chartTitles).joined(separator: ". ")
     }
 }
 

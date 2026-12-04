@@ -72,12 +72,13 @@ widgets, notification, and controls.
   background becomes transparent so the wallpaper shows through. **Use Text
   Color** recolors the strokes on flat or transparent backgrounds. Artwork
   keeps its original layout and uses its original colors by default.
-- **Calendar** shows event bars on a daily timeline or a seven-day grid, with up
-  to three current or upcoming events below. Choose the calendars, week start,
-  all-day events, and whether titles appear. **Calendar Colors** uses each
-  calendar’s color when on and the wallpaper accent when off. **Color
-  Transparency** adjusts the event bars and accents. Use the wallpaper’s
-  regular **Appearance** and **Background** controls for the font and backdrop.
+- **Calendar** shows event bars on a daily timeline or a seven-day grid. The
+  agenda below makes room for longer labels by showing two or three current or
+  upcoming events. **Extend Bar Labels** lets titles use nearby open space.
+  Choose the calendars, week start, all-day events, and whether titles appear.
+  **Calendar Colors** uses each calendar’s color when on and the wallpaper
+  accent when off. **Color Transparency** adjusts the event bars and accents.
+  Use **Appearance** and **Background** for the font and backdrop.
 
 Luna reads calendars already synced to the device. For Google Calendar, add
 your Google account under **Settings → Apps → Calendar → Calendar Accounts** and

@@ -602,6 +602,11 @@ final class ReminderWallpaperPreview: UIViewController {
                 self?.changeCalendar { $0[keyPath: key] = value }
             }
         }))
+        let extend = String(localized: "Extend Bar Labels")
+        form.add(row: toggle(extend, id: "wallpaper-calendar-extend-labels",
+                             isOn: options.prefersExtendedBarLabels) { [weak self] value in
+            self?.changeCalendar { $0.extendBarLabels = value }
+        })
         let transparency = String(localized: "Color Transparency")
         let control = slider(transparency, range: 0...1, initial: 1 - options.eventOpacity) { [weak self] value, finish in
             self?.change(finish: finish) {
@@ -612,7 +617,6 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         control.accessibilityIdentifier = "wallpaper-calendar-transparency"
         form.add(transparency, control)
-
     }
 
     private func updateCalendarMenu(_ button: UIButton) {

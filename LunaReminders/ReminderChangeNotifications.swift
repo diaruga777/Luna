@@ -208,6 +208,7 @@ enum ReminderChangeNotifications {
             var style = options
             style.calendarIDs = nil
             style.colorTransparency = nil
+            style.extendBarLabels = nil
             // Keep fingerprints and the next wake date without storing event titles.
             let configData = try encoder.encode(style) + encoder.encode(options.calendarIDs?.sorted())
             let snapshot = CalendarSnapshot(configuration: Data(SHA256.hash(data: configData)),

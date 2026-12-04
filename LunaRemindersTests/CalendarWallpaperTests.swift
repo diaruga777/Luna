@@ -207,6 +207,63 @@ final class CalendarWallpaperTests: XCTestCase {
         try await ReminderChangeNotifications.setEnabled(wasEnabled)
     }
 
+    func testShortDayBarsUseAvailableLabelSpaceWithoutCoveringTheNextBar() throws {
+        let now = date(day: 5, hour: 8)
+        let calendar = calendar
+        let events = [
+            CalendarWallpaper.Event(title: "Coffee with Maya", start: date(day: 5, hour: 9),
+                                    end: date(day: 5, hour: 9).addingTimeInterval(15 * 60),
+                                    isAllDay: false, color: .init(.systemYellow)),
+            CalendarWallpaper.Event(title: "Project review", start: date(day: 5, hour: 11),
+                                    end: date(day: 5, hour: 12), isAllDay: false, color: .init(.systemPink))
+        ]
+        var options = CalendarWallpaperSettings()
+        var settings = ReminderWallpaperSettings()
+        let wallpaper = CalendarWallpaper(events: events, settings: options, now: now, calendar: calendar)
+        let body = CGRect(x: 31, y: 300, width: 338, height: 340)
+        let extended = try XCTUnwrap(CalendarWallpaperDrawing.layout(wallpaper, in: body, settings: settings).chart)
+        let coffee = try XCTUnwrap(extended.bars.first)
+        let next = try XCTUnwrap(extended.bars.last)
+        let coffeeLabel = try XCTUnwrap(coffee.label)
+        XCTAssertEqual(coffeeLabel.text, "Coffee with Maya")
+        XCTAssertGreaterThan(coffeeLabel.bounds.maxX, coffee.bounds.maxX)
+        XCTAssertLessThan(coffeeLabel.bounds.maxX, next.bounds.minX)
+        XCTAssertTrue(body.contains(coffeeLabel.bounds))
+
+        options.extendBarLabels = false
+        settings.calendar = options
+        let contained = try XCTUnwrap(CalendarWallpaperDrawing.layout(wallpaper, in: body, settings: settings).chart)
+        XCTAssertTrue(contained.bars.allSatisfy { bar in
+            bar.label.map { bar.bounds.contains($0.bounds) } ?? true
+        })
+    }
+
+    func testDenseChartKeepsWrappedTitlesAndMakesRoomByDroppingTheThirdAgendaRow() throws {
+        let start = date(day: 5, hour: 9)
+        let titles = [
+            "Coffee with the studio team about next month’s workshop",
+            "Planning session for the summer programme and venues",
+            "Review the new exhibition invitations with the printers"
+        ]
+        let colors: [UIColor] = [.systemRed, .systemYellow, .systemPink]
+        let events = zip(titles, colors).map { title, color in
+            CalendarWallpaper.Event(title: title, start: start, end: start.addingTimeInterval(3600),
+                                    isAllDay: false, color: .init(color))
+        }
+        let wallpaper = CalendarWallpaper(events: events, settings: .init(), now: start, calendar: calendar)
+        let settings = ReminderWallpaperSettings()
+        let generous = CalendarWallpaperDrawing.layout(wallpaper, in: CGRect(x: 30, y: 300, width: 300, height: 420),
+                                                       settings: settings)
+        let tight = CalendarWallpaperDrawing.layout(wallpaper, in: CGRect(x: 30, y: 300, width: 300, height: 330),
+                                                    settings: settings)
+        XCTAssertEqual(generous.agenda.count, 3)
+        XCTAssertEqual(tight.agenda.count, 2)
+        let labels = try XCTUnwrap(tight.chart).bars.compactMap(\.label)
+        XCTAssertEqual(labels.count, 3)
+        XCTAssertTrue(labels.allSatisfy { $0.bounds.height > ceil($0.font.lineHeight) })
+        XCTAssertTrue(tight.agenda.allSatisfy { $0.title.bounds.height > ceil($0.title.font.lineHeight) })
+    }
+
     func testCalendarDesignPreviewsAndImageSize() throws {
         let pixels = CGSize(width: 804, height: 1748)
         for layout in CalendarWallpaperSettings.Layout.allCases {

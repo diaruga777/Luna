@@ -26,18 +26,18 @@ final class CalendarWallpaperTests: XCTestCase {
         ]
         var options = CalendarWallpaperSettings()
         let day = CalendarWallpaper(events: events, settings: options, now: now, calendar: calendar)
-        XCTAssertEqual(day.days.first?.entries.map(\.title), ["Offsite", "Coffee", "Review"])
+        XCTAssertEqual(day.agenda.map(\.title), ["Offsite", "Coffee", "Review"])
         let marks = try XCTUnwrap(day.timeline?.marks)
         XCTAssertEqual(marks.map(\.lane), [0, 1])
-        XCTAssertEqual(marks.map(\.color), [blue, red])
+        XCTAssertEqual(marks.map(\.entry.color), [blue, red])
         XCTAssertLessThan(marks[1].start, marks[0].end)
 
         options.showTitles = false
         options.showAllDay = false
         options.useCalendarColors = false
         let privateDay = CalendarWallpaper(events: events, settings: options, now: now, calendar: calendar)
-        XCTAssertEqual(privateDay.days.first?.entries.map(\.title), ["Busy", "Busy"])
-        XCTAssertTrue(try XCTUnwrap(privateDay.timeline).marks.allSatisfy { $0.color == nil })
+        XCTAssertEqual(privateDay.agenda.map(\.title), ["Busy", "Busy"])
+        XCTAssertTrue(try XCTUnwrap(privateDay.timeline).marks.allSatisfy { $0.entry.color == nil })
     }
 
     func testWeekStartsOnSelectedDayAndIncludesOngoingEvents() throws {
@@ -49,16 +49,57 @@ final class CalendarWallpaperTests: XCTestCase {
                                                 end: date(day: 6, hour: 1), isAllDay: false, color: .init(.purple))
         let monday = CalendarWallpaper(events: [overnight], settings: options, now: now,
                                         calendar: options.calendar(basedOn: calendar))
-        XCTAssertEqual(monday.days.map(\.number), ["30", "1", "2", "3", "4", "5", "6"])
-        XCTAssertEqual(monday.days.map(\.eventCount), [0, 0, 0, 0, 0, 1, 1])
-        XCTAssertEqual(monday.days.filter(\.isToday).map(\.number), ["5"])
-        XCTAssertNil(monday.timeline)
+        let mondayGrid = try XCTUnwrap(monday.timeline)
+        XCTAssertEqual(mondayGrid.labels.count, 7)
+        XCTAssertEqual(mondayGrid.labels.first, "Mon")
+        XCTAssertEqual(mondayGrid.todayColumn, 5)
+        let saturday = try XCTUnwrap(mondayGrid.marks.first)
+        XCTAssertEqual(saturday.start, 5.0 / 7, accuracy: 0.001)
+        XCTAssertEqual(saturday.end, 1, accuracy: 0.001)
+        XCTAssertEqual(monday.agenda.map(\.title), ["Overnight"])
 
         options.weekStart = .sunday
         let sunday = CalendarWallpaper(events: [overnight], settings: options, now: now,
                                         calendar: options.calendar(basedOn: calendar))
-        XCTAssertEqual(sunday.days.map(\.number), ["29", "30", "1", "2", "3", "4", "5"])
-        XCTAssertEqual(sunday.days.last?.eventCount, 1)
+        let sundayGrid = try XCTUnwrap(sunday.timeline)
+        XCTAssertEqual(sundayGrid.labels.first, "Sun")
+        XCTAssertEqual(sundayGrid.todayColumn, 6)
+        let finalDay = try XCTUnwrap(sundayGrid.marks.first)
+        XCTAssertEqual(finalDay.start, 6.0 / 7, accuracy: 0.001)
+        XCTAssertEqual(finalDay.end, 1, accuracy: 0.001)
+    }
+
+    func testAgendaCapsRowsAndRefreshAdvancesThroughStartEndAndMidnight() throws {
+        let options = CalendarWallpaperSettings()
+        let events = (9...13).map { hour in
+            CalendarWallpaper.Event(title: "Event \(hour)", start: date(day: 5, hour: hour),
+                                    end: date(day: 5, hour: hour + 1), isAllDay: false, color: .init(.purple))
+        }
+        let before = date(day: 5, hour: 8)
+        XCTAssertEqual(CalendarWallpaper.nextBoundary(in: events, settings: options, now: before, calendar: calendar),
+                       date(day: 5, hour: 9))
+        let firstStart = date(day: 5, hour: 9)
+        let started = CalendarWallpaper(events: events, settings: options, now: firstStart, calendar: calendar)
+        XCTAssertEqual(started.agenda.map(\.title), ["Event 9", "Event 10", "Event 11"])
+        XCTAssertEqual(started.timeline?.marks.first?.phase, .ongoing)
+        XCTAssertEqual(CalendarWallpaper.nextBoundary(in: events, settings: options, now: firstStart, calendar: calendar),
+                       date(day: 5, hour: 10))
+
+        let firstEnd = date(day: 5, hour: 10)
+        let ended = CalendarWallpaper(events: events, settings: options, now: firstEnd, calendar: calendar)
+        XCTAssertEqual(ended.agenda.map(\.title), ["Event 10", "Event 11", "Event 12"])
+        XCTAssertEqual(ended.timeline?.marks.first?.phase, .ended)
+        XCTAssertEqual(CalendarWallpaper.nextBoundary(in: events, settings: options,
+                                                         now: date(day: 5, hour: 15), calendar: calendar), date(day: 6))
+    }
+
+    func testBackgroundRefreshCapabilitiesAreInTheAppBundle() throws {
+        let bundle = Bundle.main
+        let identifier = try XCTUnwrap(bundle.bundleIdentifier) + ".calendar-wallpaper-refresh"
+        let permitted = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])
+        let modes = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])
+        XCTAssertTrue(permitted.contains(identifier))
+        XCTAssertTrue(modes.contains("fetch"))
     }
 
     func testCalendarWallpaperUsesSelectedEventKitCalendarsAndPostsExternalChanges() async throws {
@@ -96,7 +137,7 @@ final class CalendarWallpaperTests: XCTestCase {
             let event = EKEvent(eventStore: editor)
             event.title = title
             event.calendar = calendar
-            event.startDate = Calendar.current.startOfDay(for: .now).addingTimeInterval(10 * 3600)
+            event.startDate = .now.addingTimeInterval(120)
             event.endDate = event.startDate.addingTimeInterval(3600)
             try editor.save(event, span: .thisEvent)
             return event
@@ -133,7 +174,7 @@ final class CalendarWallpaperTests: XCTestCase {
             XCTAssertTrue(added.allSatisfy { $0.request.content.body.isEmpty && $0.request.content.sound == nil })
 
             let loaded = try CalendarWallpaperStore.shared.load(settings: options)
-            XCTAssertEqual(loaded.days.first?.entries.map(\.title), ["Coffee"])
+            XCTAssertEqual(loaded.agenda.map(\.title), ["Coffee"])
             let configured = try await GenerateConfiguredWallpaperIntent().perform()
             let dedicated = try await GenerateCalendarWallpaperIntent().perform()
             let dedicatedPNG = try XCTUnwrap(dedicated.value?.data)
@@ -145,9 +186,19 @@ final class CalendarWallpaperTests: XCTestCase {
             try editor.save(event, span: .thisEvent)
             let edited = try await waitForNotifications(2)
             XCTAssertEqual(edited.count, 2)
+            let atStart = try XCTUnwrap(event.startDate)
+            let ranAtStart = await ReminderChangeNotifications.refreshCalendar(now: atStart)
+            XCTAssertTrue(ranAtStart)
+            let started = try await waitForNotifications(3)
+            XCTAssertEqual(started.count, 3)
+            let ranAgain = await ReminderChangeNotifications.refreshCalendar(now: atStart)
+            XCTAssertTrue(ranAgain)
+            let unchanged = await notifications()
+            XCTAssertEqual(unchanged.count, 3)
+
             try editor.remove(event, span: .thisEvent)
-            let removed = try await waitForNotifications(3)
-            XCTAssertEqual(removed.count, 3)
+            let removed = try await waitForNotifications(4)
+            XCTAssertEqual(removed.count, 4)
             center.removeDeliveredNotifications(withIdentifiers: removed.map(\.request.identifier))
         } catch {
             try? await ReminderChangeNotifications.setEnabled(wasEnabled)
@@ -158,34 +209,33 @@ final class CalendarWallpaperTests: XCTestCase {
 
     func testCalendarDesignPreviewsAndImageSize() throws {
         let pixels = CGSize(width: 804, height: 1748)
-        var night = ReminderWallpaperSettings()
-        night.firstColor = .init(UIColor(red: 0.035, green: 0.08, blue: 0.16, alpha: 1))
-        night.secondColor = .init(UIColor(red: 0.09, green: 0.22, blue: 0.30, alpha: 1))
-        var paper = ReminderWallpaperSettings()
-        paper.typeface = .rounded
-        paper.textColor = .init(UIColor(red: 0.25, green: 0.15, blue: 0.20, alpha: 1))
-        paper.accentColor = .init(UIColor(red: 0.53, green: 0.21, blue: 0.37, alpha: 1))
-        paper.firstColor = .init(UIColor(red: 0.29, green: 0.13, blue: 0.23, alpha: 1))
-        paper.secondColor = .init(UIColor(red: 0.99, green: 0.92, blue: 0.87, alpha: 1))
-        paper.gradient = .init(start: CGPoint(x: 0.5, y: 0.16), end: CGPoint(x: 0.5, y: 0.34))
-
-        for (name, settings) in [("Midnight", night), ("Paper", paper)] {
+        for layout in CalendarWallpaperSettings.Layout.allCases {
+            var settings = ReminderWallpaperSettings()
+            settings.contentMode = .calendar
             var options = CalendarWallpaperSettings()
             options.weekStart = .monday
-            for layout in CalendarWallpaperSettings.Layout.allCases {
-                options.layout = layout
-                let content = ReminderWallpaper.Content.calendar(.sample(settings: options, now: date(day: 5),
-                                                                          calendar: calendar))
-                let preview = try XCTUnwrap(ReminderWallpaper.render(content, pixels: pixels, settings: settings,
-                                                                     lockScreen: true))
-                let png = try ReminderWallpaper.png(content, pixels: pixels, settings: settings)
-                XCTAssertEqual(UIImage(data: png)?.size, pixels)
-                XCTAssertNotEqual(ReminderWallpaper.render(nil, pixels: pixels, settings: settings)?.pngData(), png)
-                let attachment = XCTAttachment(image: preview)
-                attachment.name = "\(name)-\(layout.rawValue)"
-                attachment.lifetime = .keepAlways
-                add(attachment)
-            }
+            options.layout = layout
+            settings.calendar = options
+
+            let content = ReminderWallpaper.Content.calendar(.sample(settings: options, now: date(day: 5, hour: 9),
+                                                                      calendar: calendar))
+            let preview = try XCTUnwrap(ReminderWallpaper.render(content, pixels: pixels, settings: settings,
+                                                                 lockScreen: true))
+            let png = try ReminderWallpaper.png(content, pixels: pixels, settings: settings)
+            XCTAssertEqual(UIImage(data: png)?.size, pixels)
+            XCTAssertNotEqual(ReminderWallpaper.render(nil, pixels: pixels, settings: settings)?.pngData(), png)
+
+            options.colorTransparency = 1
+            settings.calendar = options
+            let transparent = try ReminderWallpaper.png(content, pixels: pixels, settings: settings)
+            XCTAssertNotEqual(transparent, png)
+            XCTAssertEqual(try JSONDecoder().decode(ReminderWallpaperSettings.self,
+                                                    from: JSONEncoder().encode(settings)).calendar?.eventOpacity, 0)
+
+            let attachment = XCTAttachment(image: preview)
+            attachment.name = "Calendar-\(layout.rawValue)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
         }
     }
 

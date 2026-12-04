@@ -10,6 +10,7 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        CalendarWallpaperRefresh.register()
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
@@ -18,6 +19,8 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(checkCalendarChanges),
                                                name: .NSCalendarDayChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(scheduleCalendarBackgroundRefresh),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshWidgets),
                                                name: ReminderChangeNotifications.didCommit, object: nil)
         return true
@@ -34,6 +37,10 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
 
     @objc private nonisolated func checkCalendarChanges() {
         Task { @MainActor in ReminderChangeNotifications.checkForCalendarChanges() }
+    }
+
+    @objc private func scheduleCalendarBackgroundRefresh() {
+        ReminderChangeNotifications.checkForCalendarChanges(immediately: true)
     }
 
     @objc private func refreshWidgets() {

@@ -72,12 +72,12 @@ widgets, notification, and controls.
   background becomes transparent so the wallpaper shows through. **Use Text
   Color** recolors the strokes on flat or transparent backgrounds. Artwork
   keeps its original layout and uses its original colors by default.
-- **Calendar** shows today's events as color-coded time bars above a chronological
-  agenda, or a week with one row per day. Choose which calendars to include, set
-  the first day of the week, hide all-day events, or replace titles with “Busy.”
-  Events use their calendar's color by default, or the wallpaper accent if
-  **Calendar Colors** is off. The preview uses sample events before you allow
-  Calendar access.
+- **Calendar** shows event bars on a daily timeline or a seven-day grid, with up
+  to three current or upcoming events below. Choose the calendars, week start,
+  all-day events, and whether titles appear. **Calendar Colors** uses each
+  calendar’s color when on and the wallpaper accent when off. **Color
+  Transparency** adjusts the event bars and accents. Use the wallpaper’s
+  regular **Appearance** and **Background** controls for the font and backdrop.
 
 Luna reads calendars already synced to the device. For Google Calendar, add
 your Google account under **Settings → Apps → Calendar → Calendar Accounts** and
@@ -166,12 +166,12 @@ discovered reminders are tracked silently. Later changes to those reminders
 can trigger a notification if they affect the wallpaper. iOS does not wake
 Luna for EventKit changes while Luna is suspended or closed.
 
-In Calendar mode, Change Notifications also checks the selected calendars
-when EventKit reports changes, when Luna becomes active, and when the date
-changes while Luna runs. Changes that affect the wallpaper, including new
-events and deletions, use the same notification title. Luna keeps a fingerprint
-of the last layout so it can catch up on changes the next time it opens.
-Calendar events do not wake Luna while it is suspended or closed.
+In Calendar mode, Change Notifications checks selected calendars when EventKit
+reports changes and when Luna becomes active. Luna also requests a short
+background refresh at the next event start, event end, or midnight, whichever
+comes first. iOS chooses when to grant background time. When the refresh runs,
+Luna catches up on changes, sends the same quiet notification for Shortcuts,
+and schedules the next refresh.
 
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.

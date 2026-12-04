@@ -27,10 +27,12 @@ enum ReminderChangeNotifications {
     private struct CalendarSnapshot: Codable {
         let configuration: Data
         let presentation: Data
+        let nextBoundary: Date?
 
-        func changed(from previous: CalendarSnapshot?) -> Bool {
+        func shouldNotify(after previous: CalendarSnapshot?, now: Date) -> Bool {
             guard let previous, configuration == previous.configuration else { return false }
-            return presentation != previous.presentation
+            let reachedBoundary = previous.nextBoundary.map { $0 <= now } ?? false
+            return presentation != previous.presentation || reachedBoundary
         }
     }
     private static var wallpaperSnapshot: WallpaperSnapshot?
@@ -93,6 +95,7 @@ enum ReminderChangeNotifications {
             wallpaperUpdate?.cancel()
             externalCheck?.cancel()
             calendarCheck?.cancel()
+            CalendarWallpaperRefresh.schedule(at: nil)
             UserDefaults.standard.removeObject(forKey: calendarSnapshotKey)
             wallpaperSnapshot = nil
             needsBaseline = true
@@ -176,41 +179,64 @@ enum ReminderChangeNotifications {
         }
     }
 
-    static func checkForCalendarChanges() {
+    static func checkForCalendarChanges(immediately: Bool = false) {
         guard isEnabled else { return }
         calendarCheck?.cancel()
         calendarCheck = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            let defaults = UserDefaults.standard
-            let settings = ReminderWallpaperSettings.load() ?? .init()
-            guard settings.mode == .calendar, CalendarWallpaperStore.authorization == .fullAccess else {
-                defaults.removeObject(forKey: calendarSnapshotKey)
-                return
+            if !immediately { try? await Task.sleep(for: .milliseconds(400)) }
+            await refreshCalendar()
+        }
+    }
+
+    @discardableResult
+    static func refreshCalendar(now: Date = .now) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        let defaults = UserDefaults.standard
+        let settings = ReminderWallpaperSettings.load() ?? .init()
+        guard isEnabled, settings.mode == .calendar, CalendarWallpaperStore.authorization == .fullAccess else {
+            CalendarWallpaperRefresh.schedule(at: nil)
+            defaults.removeObject(forKey: calendarSnapshotKey)
+            return true
+        }
+        do {
+            let options = settings.calendar ?? .init()
+            let schedule = try CalendarWallpaperStore.shared.schedule(settings: options, now: now)
+            CalendarWallpaperRefresh.schedule(at: schedule.nextBoundary)
+
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            var style = options
+            style.calendarIDs = nil
+            style.colorTransparency = nil
+            // Keep fingerprints and the next wake date without storing event titles.
+            let configData = try encoder.encode(style) + encoder.encode(options.calendarIDs?.sorted())
+            let snapshot = CalendarSnapshot(configuration: Data(SHA256.hash(data: configData)),
+                                            presentation: Data(SHA256.hash(data: try encoder.encode(schedule.wallpaper))),
+                                            nextBoundary: schedule.nextBoundary)
+            let previous = defaults.data(forKey: calendarSnapshotKey).flatMap {
+                try? JSONDecoder().decode(CalendarSnapshot.self, from: $0)
             }
-            do {
-                let options = settings.calendar ?? .init()
-                let calendar = try CalendarWallpaperStore.shared.load(settings: options)
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = .sortedKeys
-                var style = options
-                style.calendarIDs = nil
-                // Store fingerprints so this baseline can survive app relaunches without storing event titles.
-                let configData = try encoder.encode(style) + encoder.encode(options.calendarIDs?.sorted())
-                let snapshot = CalendarSnapshot(configuration: Data(SHA256.hash(data: configData)),
-                                                presentation: Data(SHA256.hash(data: try encoder.encode(calendar))))
-                let previous = defaults.data(forKey: calendarSnapshotKey).flatMap {
-                    try? JSONDecoder().decode(CalendarSnapshot.self, from: $0)
-                }
-                defaults.set(try encoder.encode(snapshot), forKey: calendarSnapshotKey)
-                if snapshot.changed(from: previous) { post(.calendarChanged) }
-            } catch {
-                log.error("Couldn’t check for calendar wallpaper changes.")
+            defaults.set(try encoder.encode(snapshot), forKey: calendarSnapshotKey)
+            if snapshot.shouldNotify(after: previous, now: now) {
+                return await deliver(.calendarChanged)
             }
+            return true
+        } catch {
+            log.error("Couldn’t check for calendar wallpaper changes.")
+            return false
         }
     }
 
     private static func post(_ operation: Operation) {
+        let session = enablement
+        Task {
+            guard enablement == session else { return }
+            await deliver(operation)
+        }
+    }
+
+    @discardableResult
+    private static func deliver(_ operation: Operation) async -> Bool {
         let content = UNMutableNotificationContent()
         content.title = title
         content.interruptionLevel = .passive
@@ -218,19 +244,17 @@ enum ReminderChangeNotifications {
         content.userInfo = ["app": "reminders", "operation": operation.rawValue]
         let request = UNNotificationRequest(identifier: identifierPrefix + UUID().uuidString, content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()
-        let log = Self.log
         let session = enablement
-        let id = request.identifier
-        center.add(request) { error in
-            if let error {
-                log.error("Couldn’t post reminder change: \(error.localizedDescription, privacy: .public)")
-            } else {
-                Task { @MainActor in
-                    guard enablement != session else { return }
-                    center.removePendingNotificationRequests(withIdentifiers: [id])
-                    center.removeDeliveredNotifications(withIdentifiers: [id])
-                }
+        do {
+            try await center.add(request)
+            if enablement != session {
+                center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+                center.removeDeliveredNotifications(withIdentifiers: [request.identifier])
             }
+            return true
+        } catch {
+            log.error("Couldn’t post reminder change: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 }

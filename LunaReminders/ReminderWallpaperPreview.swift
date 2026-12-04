@@ -37,7 +37,7 @@ final class ReminderWallpaperPreview: UIViewController {
         let color: Settings.Color
     }
     private var loadTask: Task<Void, Never>?
-    private var urgencyTimer: Timer?
+    private var previewTimer: Timer?
 
     private let imageView = UIImageView()
     private let status = UILabel()
@@ -297,11 +297,9 @@ final class ReminderWallpaperPreview: UIViewController {
         let refresh = calendarAuthorization != authorization || calendarChoices != choices
         calendarAuthorization = authorization
         calendarChoices = choices
-        if authorization == .fullAccess {
-            calendar = try? store.load(settings: options)
-        } else {
-            calendar = CalendarWallpaper.sample(settings: options)
-        }
+        let schedule = authorization == .fullAccess ? try? store.schedule(settings: options) : nil
+        calendar = authorization == .fullAccess ? schedule?.wallpaper : CalendarWallpaper.sample(settings: options)
+        schedulePreviewUpdate(at: schedule?.nextBoundary) { $0.reloadCalendar() }
         if refreshControls && refresh && panel == .content { showControls() }
         updatePreview()
     }
@@ -338,16 +336,22 @@ final class ReminderWallpaperPreview: UIViewController {
         let order = settings.sortOrder(fallback: store.reminderOrder)
         let now = Date.now
         rows = list?.rows(using: settings, order: order, now: now) ?? []
-        urgencyTimer?.invalidate()
-        urgencyTimer = nil
-        if let list, let nextChange = order.reminderOrder?.nextSoonChange(for: list.reminders, after: now, calendar: .current) {
-            let timer = Timer(fire: nextChange, interval: 0, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateRows() }
+        let next = list.flatMap { order.reminderOrder?.nextSoonChange(for: $0.reminders, after: now, calendar: .current) }
+        schedulePreviewUpdate(at: next) { $0.updateRows() }
+        updatePreview()
+    }
+
+    private func schedulePreviewUpdate(at date: Date?, update: @escaping (ReminderWallpaperPreview) -> Void) {
+        previewTimer?.invalidate()
+        previewTimer = date.map { date in
+            let timer = Timer(fire: date, interval: 0, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if let self { update(self) }
+                }
             }
             RunLoop.main.add(timer, forMode: .default)
-            urgencyTimer = timer
+            return timer
         }
-        updatePreview()
     }
 
     private var wallpaperContent: ReminderWallpaper.Content? {
@@ -380,10 +384,7 @@ final class ReminderWallpaperPreview: UIViewController {
         case .note: imageView.accessibilityValue = settings.noteText
         case .scribble: imageView.accessibilityValue = scribble == nil ? nil : Settings.ContentMode.scribble.label
         case .calendar:
-            imageView.accessibilityValue = calendar.map { calendar in
-                let summary = calendar.accessibilitySummary
-                return calendarAuthorization == .fullAccess ? summary : String(localized: "Sample calendar. \(summary)")
-            }
+            imageView.accessibilityValue = calendar?.accessibilitySummary
         }
         var actions = canCrop ? cropActions : []
         if panel != nil {
@@ -577,7 +578,7 @@ final class ReminderWallpaperPreview: UIViewController {
                 self?.requestCalendarAccess()
             })
         default:
-            form.add(row: ReminderForm.label(String(localized: "Allow Calendar access in Settings to replace the sample events.")))
+            form.add(row: ReminderForm.label(String(localized: "Calendar access is off.")))
             form.add(row: button(String(localized: "Open Settings"), image: "gear") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             })
@@ -601,6 +602,17 @@ final class ReminderWallpaperPreview: UIViewController {
                 self?.changeCalendar { $0[keyPath: key] = value }
             }
         }))
+        let transparency = String(localized: "Color Transparency")
+        let control = slider(transparency, range: 0...1, initial: 1 - options.eventOpacity) { [weak self] value, finish in
+            self?.change(finish: finish) {
+                var calendar = $0.calendar ?? .init()
+                calendar.colorTransparency = value
+                $0.calendar = calendar
+            }
+        }
+        control.accessibilityIdentifier = "wallpaper-calendar-transparency"
+        form.add(transparency, control)
+
     }
 
     private func updateCalendarMenu(_ button: UIButton) {

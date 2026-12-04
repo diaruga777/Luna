@@ -253,7 +253,8 @@ final class ReminderEditorViewController: UIViewController {
         listButton.configuration?.title = selectedName
         listButton.menu = UIMenu(children: calendars.map { calendar in
             let identifier = calendar.calendarIdentifier
-            return UIAction(title: calendar.title, subtitle: calendar.source.title,
+            let icon = ReminderListProfiles.profile(for: identifier).iconImage
+            return UIAction(title: calendar.title, subtitle: calendar.source.title, image: icon,
                             state: identifier == (listID ?? store.defaultList?.calendarIdentifier) ? .on : .off) {
                 [weak self] _ in
                 guard let self else { return }

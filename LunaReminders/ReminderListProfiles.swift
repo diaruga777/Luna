@@ -19,8 +19,24 @@ enum ReminderListKind: String, Codable, AppEnum {
 
 struct ReminderListProfile: Codable, Equatable {
     var kind: ReminderListKind = .standard
-    var symbol = "list.bullet"
+    static let defaultSymbol = "list.bullet"
+
+    var symbol = Self.defaultSymbol
     var emoji: String?
+
+    var symbolImage: UIImage? {
+        UIImage(systemName: symbol) ?? UIImage(systemName: Self.defaultSymbol)
+    }
+
+    var iconImage: UIImage? {
+        guard let emoji, !emoji.isEmpty else { return symbolImage }
+        let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: 18)])
+        let size = text.size()
+        guard size.width > 0, size.height > 0 else { return symbolImage }
+        return UIGraphicsImageRenderer(size: CGSize(width: ceil(size.width), height: ceil(size.height))).image { _ in
+            text.draw(at: .zero)
+        }.withRenderingMode(.alwaysOriginal)
+    }
 }
 
 @MainActor

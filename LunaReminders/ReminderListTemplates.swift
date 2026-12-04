@@ -99,7 +99,8 @@ final class ReminderTemplatesViewController: UITableViewController {
         var content = UIListContentConfiguration.subtitleCell()
         content.text = template.name
         content.secondaryText = String(localized: "\(template.items.count) reminders")
-        content.image = UIImage(systemName: template.profile.symbol)
+        content.image = template.profile.iconImage
+        content.imageProperties.tintColor = template.color.uiColor
         cell.contentConfiguration = content
         cell.accessoryType = .disclosureIndicator
         return cell

@@ -789,7 +789,8 @@ final class RemindersViewController: UIViewController {
         let lists = store.lists.map { list in
             let item = ReminderScope.list(list.calendarIdentifier)
             let subtitle = list.calendarIdentifier == defaultListID ? String(localized: "Default list") : list.source.title
-            return UIAction(title: list.title, subtitle: subtitle, image: UIImage(systemName: item.symbol),
+            let icon = ReminderListProfiles.profile(for: list.calendarIdentifier).iconImage
+            return UIAction(title: list.title, subtitle: subtitle, image: icon,
                             state: scope == item ? .on : .off) { [weak self] _ in self?.select(item) }
         }
         let newList = UIAction(title: String(localized: "New List"), image: UIImage(systemName: "plus")) {
@@ -973,7 +974,8 @@ final class RemindersViewController: UIViewController {
         }
         let destinations = store.lists.filter(\.allowsContentModifications).map { list in
             let id = list.calendarIdentifier
-            return UIAction(title: list.title, subtitle: list.source.title) { [weak self] _ in
+            let icon = ReminderListProfiles.profile(for: id).iconImage
+            return UIAction(title: list.title, subtitle: list.source.title, image: icon) { [weak self] _ in
                 self?.applyToSelection { try $0.moveReminders(ids, to: id) }
             }
         }

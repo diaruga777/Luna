@@ -363,6 +363,8 @@ final class ReminderWallpaperPreview: UIViewController {
             form.add(String(localized: "List"), menu("wallpaper-list", choices: listChoices, selected: settings.listID,
                                                     missingTitle: String(localized: "List Unavailable"), subtitle: { id in
                 id.flatMap { accounts[$0] }
+            }, image: { id in
+                id.flatMap { ReminderListProfiles.profile(for: $0).iconImage }
             }) { [weak self] id in
                 guard let self else { return }
                 list = nil
@@ -609,13 +611,15 @@ final class ReminderWallpaperPreview: UIViewController {
     private func menu<Value: Equatable>(_ id: String, choices: [(Value, String)], selected: Value,
                                         missingTitle: String = "", tracksSelection: Bool = true,
                                         subtitle: ((Value) -> String?)? = nil,
+                                        image: ((Value) -> UIImage?)? = nil,
                                         select: @escaping (Value) -> Void) -> UIButton {
         let button = ReminderForm.menuButton(id: id)
         button.configuration?.title = choices.first(where: { $0.0 == selected })?.1 ?? missingTitle
         button.changesSelectionAsPrimaryAction = tracksSelection
         if tracksSelection { button.configuration?.image = nil }
         button.menu = UIMenu(options: tracksSelection ? .singleSelection : [], children: choices.map { value, label in
-            UIAction(title: label, subtitle: subtitle?(value), state: value == selected ? .on : .off) { _ in
+            UIAction(title: label, subtitle: subtitle?(value), image: image?(value),
+                     state: value == selected ? .on : .off) { _ in
                 select(value)
             }
         })

@@ -231,8 +231,8 @@ final class RemindersHomeViewController: UITableViewController {
             cell.accessibilityIdentifier = "reminder-view-\(scope.symbol)"
         case .list(let list, let count):
             let profile = ReminderListProfiles.profile(for: list.calendarIdentifier)
-            content.text = profile.emoji.map { $0 + "  " + list.title } ?? list.title
-            if profile.emoji == nil { content.image = UIImage(systemName: profile.symbol) }
+            content.text = list.title
+            content.image = profile.iconImage
             content.imageProperties.tintColor = list.cgColor.map(UIColor.init(cgColor:))
             content.secondaryText = count.formatted()
         case .group(let group):

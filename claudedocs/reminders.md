@@ -27,7 +27,10 @@ through AlarmKit. Alarm permission is separate from Reminders access. Regular
 repeats use EventKit.
 
 EventKit manages the reminders and list data that it exposes. iOS requires full
-Reminders permission to access them.
+Reminders permission to access them. List colors come from EventKit. Apple
+Reminders’ list symbols and emoji are unavailable through EventKit. To match
+a list’s icon, choose its symbol or emoji in **Edit List**. Luna saves that
+choice locally and shows it in the overview, list menus, and saved templates.
 
 ## Wallpaper settings
 

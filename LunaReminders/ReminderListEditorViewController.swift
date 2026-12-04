@@ -7,12 +7,20 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
     private var profile: ReminderListProfile
     private let kindButton = ReminderForm.menuButton(id: "list-type")
     private let emojiField = ReminderForm.field(placeholder: String(localized: "Optional"), id: "list-emoji", inset: true)
-    private static let symbols: [(String, String)] = [
-        ("list.bullet", String(localized: "Checklist")), ("cart", String(localized: "Shopping")),
-        ("airplane", String(localized: "Travel")), ("gift", String(localized: "Gifts")),
-        ("house", String(localized: "Home")), ("briefcase", String(localized: "Work")),
-        ("book", String(localized: "Reading")), ("graduationcap", String(localized: "School")),
-        ("stethoscope", String(localized: "Health")), ("heart", String(localized: "Favorites"))
+    static let symbols: [(String, String)] = [
+        (ReminderListProfile.defaultSymbol, String(localized: "Checklist")),
+        ("cart", String(localized: "Shopping")), ("airplane", String(localized: "Travel")),
+        ("gift", String(localized: "Gifts")), ("house", String(localized: "Home")),
+        ("briefcase", String(localized: "Work")), ("book", String(localized: "Reading")),
+        ("graduationcap", String(localized: "School")), ("stethoscope", String(localized: "Health")),
+        ("heart", String(localized: "Favorites")), ("carrot.fill", String(localized: "Groceries")),
+        ("fork.knife", String(localized: "Meals")), ("cup.and.saucer.fill", String(localized: "Coffee")),
+        ("birthday.cake.fill", String(localized: "Birthdays")), ("person.2.fill", String(localized: "Family")),
+        ("pawprint.fill", String(localized: "Pets")), ("car.fill", String(localized: "Car")),
+        ("bicycle", String(localized: "Cycling")), ("dumbbell.fill", String(localized: "Fitness")),
+        ("cross.case.fill", String(localized: "First Aid")), ("creditcard.fill", String(localized: "Finances")),
+        ("camera.fill", String(localized: "Photography")), ("music.note", String(localized: "Music")),
+        ("gamecontroller.fill", String(localized: "Games")), ("hammer.fill", String(localized: "Projects"))
     ]
     private let form = ReminderForm()
     private let name = ReminderForm.field(placeholder: String(localized: "List name"), id: "list-name", inset: true)
@@ -160,7 +168,7 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
 
     private func updateAppearance(animated: Bool) {
         let emoji = emoji
-        let symbol = UIImage(systemName: profile.symbol)
+        let symbol = profile.symbolImage
         let color = selectedColor
         let update = {
             self.preview.backgroundColor = color

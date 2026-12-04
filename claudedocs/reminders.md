@@ -48,6 +48,25 @@ Lock Screen.
 
 The text and image actions work without Reminders access.
 
+## Completion notifications
+
+Tap the gear icon, then turn on **Completion Notifications** in **Automations**.
+The switch is off by default. Enabling it requests Reminders access and quiet
+notification permission if needed. Luna posts a quiet notification for each new
+completion across your Reminders lists. These notifications carry no reminder
+title or notes. Turning the switch off clears Luna's completion notifications.
+
+On iOS 27, use the **Notification** trigger in Shortcuts. Select **Luna Reminders**
+as the app and filter the title for `Luna.reminders.reminder.completed`. To refresh
+the Lock Screen, run **Generate Reminder Wallpaper** and pass the PNG to Apple's
+wallpaper action.
+
+Luna checks on EventKit changes while it runs and when it becomes active.
+iOS does not wake Luna for a reminder completion while the app is suspended or
+closed. Open Luna Reminders to catch up on reminders that are still completed.
+The check also revisits the 24 hours before the latest detected completion to
+pick up out-of-order sync changes without repeating notifications.
+
 ## Simulator checks
 
 Install the Debug app on an isolated iOS 26 or newer simulator. The hosted

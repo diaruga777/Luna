@@ -1,6 +1,32 @@
 import XCTest
 
 final class ReminderFlowTests: XCTestCase {
+    func testCompletionNotificationSwitchPersistsAcrossLaunches() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        let automations = app.buttons["Automations"]
+        XCTAssertTrue(automations.waitForExistence(timeout: 10))
+        automations.tap()
+        let toggle = app.switches["automation.completion-notifications"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        if toggle.value as? String == "1" { toggle.tap() }
+        XCTAssertTrue(toggle.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        XCTAssertTrue(toggle.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+
+        app.terminate()
+        app.launch()
+        automations.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.tap()
+        XCTAssertTrue(toggle.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
     func testWallpaperEditorIsHomeAndPersistsAppearance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

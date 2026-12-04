@@ -5,7 +5,7 @@
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Read your reminder lists to make Lock Screen wallpapers.</string>
+    <string>Read your reminders to make Lock Screen wallpapers and notify you when a reminder is completed.</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

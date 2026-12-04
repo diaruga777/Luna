@@ -74,6 +74,15 @@ final class ReminderStore {
 
     func incompleteReminders(in list: EKCalendar) async throws -> [EKReminder] {
         let predicate = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [list])
+        return try await reminders(matching: predicate)
+    }
+
+    func completedReminders(since start: Date) async throws -> [EKReminder] {
+        let predicate = eventStore.predicateForCompletedReminders(withCompletionDateStarting: start, ending: nil, calendars: nil)
+        return try await reminders(matching: predicate)
+    }
+
+    private func reminders(matching predicate: NSPredicate) async throws -> [EKReminder] {
         return try await withCheckedThrowingContinuation { continuation in
             eventStore.fetchReminders(matching: predicate) { reminders in
                 if let reminders { continuation.resume(returning: reminders) }

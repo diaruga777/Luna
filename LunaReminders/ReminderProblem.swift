@@ -1,12 +1,13 @@
 import Foundation
 
 enum ReminderProblem: LocalizedError {
-    case permission, noDefaultList, missingList, duplicateList, fetchFailed
+    case permission, notificationsDenied, noDefaultList, missingList, duplicateList, fetchFailed
     case emptyText, textTooLong, invalidNoteImage, wallpaperFailed, photoFailed
 
     var errorDescription: String? {
         switch self {
         case .permission: return String(localized: "Allow Reminders access in Settings to use your lists.")
+        case .notificationsDenied: return String(localized: "Allow notifications for Luna Reminders in Settings, then try again.")
         case .noDefaultList: return String(localized: "Choose a list, or set a default list in Settings.")
         case .missingList: return String(localized: "That reminder list could not be found.")
         case .duplicateList: return String(localized: "More than one list has that name. Choose a list in Luna Reminders.")

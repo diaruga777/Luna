@@ -49,6 +49,11 @@ final class ReminderWallpaperPreview: UIViewController {
         photo = ReminderWallpaperPhoto.load()
         configureLayout()
 
+        let automations = UIBarButtonItem(image: UIImage(systemName: "gearshape"), primaryAction: UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(ReminderAutomationSettings(), animated: true)
+        })
+        automations.accessibilityLabel = String(localized: "Automations")
+        navigationItem.leftBarButtonItem = automations
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .action, primaryAction: UIAction { [weak self] _ in
             self?.share()
         })

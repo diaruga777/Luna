@@ -43,6 +43,32 @@ final class ReminderForm: UIView {
 
     func add(row: UIView) { stack.addArrangedSubview(row) }
 
+    func updateLayout(animated: Bool, _ updates: @escaping () -> Void) {
+        layoutIfNeeded()
+        let changes = {
+            updates()
+            self.layoutIfNeeded()
+        }
+        if animated && window != nil && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.28, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                           animations: changes)
+        } else {
+            UIView.performWithoutAnimation(changes)
+        }
+    }
+
+    static func panel(_ rows: [UIView], spacing: CGFloat = 8) -> UIStackView {
+        let panel = UIStackView(arrangedSubviews: rows)
+        panel.axis = .vertical
+        panel.spacing = spacing
+        panel.isLayoutMarginsRelativeArrangement = true
+        panel.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+        panel.backgroundColor = RemindersStyle.surface
+        panel.layer.cornerRadius = 16
+        panel.layer.cornerCurve = .continuous
+        return panel
+    }
+
     static func label(_ title: String) -> UILabel {
         let label = UILabel()
         label.text = title
@@ -52,16 +78,36 @@ final class ReminderForm: UIView {
         return label
     }
 
-    static func field(placeholder: String, id: String) -> UITextField {
-        let field = UITextField()
+    static func field(placeholder: String, id: String, inset: Bool = false) -> UITextField {
+        let field = inset ? InsetField() : UITextField()
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.placeholder = placeholder
-        field.borderStyle = .roundedRect
+        if inset {
+            field.backgroundColor = .tertiarySystemFill
+            field.layer.cornerRadius = 8
+            field.layer.cornerCurve = .continuous
+        } else {
+            field.borderStyle = .roundedRect
+        }
         field.clearButtonMode = .whileEditing
         field.accessibilityIdentifier = id
         field.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         return field
+    }
+
+    private final class InsetField: UITextField {
+        override func textRect(forBounds bounds: CGRect) -> CGRect {
+            super.textRect(forBounds: bounds).insetBy(dx: 10, dy: 0)
+        }
+
+        override func editingRect(forBounds bounds: CGRect) -> CGRect {
+            super.editingRect(forBounds: bounds).insetBy(dx: 10, dy: 0)
+        }
+
+        override func placeholderRect(forBounds bounds: CGRect) -> CGRect {
+            super.placeholderRect(forBounds: bounds).insetBy(dx: 10, dy: 0)
+        }
     }
 
     static func menuButton(id: String) -> UIButton {
@@ -74,7 +120,9 @@ final class ReminderForm: UIView {
         button.contentHorizontalAlignment = .leading
         button.showsMenuAsPrimaryAction = true
         button.accessibilityIdentifier = id
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        let minimumHeight = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        minimumHeight.priority = .defaultHigh
+        minimumHeight.isActive = true
         return button
     }
 

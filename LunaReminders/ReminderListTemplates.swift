@@ -83,9 +83,11 @@ final class ReminderTemplatesViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
+        if navigationController?.viewControllers.first === self {
+            navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+                self?.dismiss(animated: true)
+            })
+        }
         updateEmptyState()
     }
 
@@ -113,8 +115,7 @@ final class ReminderTemplatesViewController: UITableViewController {
             guard let self, let name = alert?.textFields?.first?.text else { return }
             do {
                 let list = try ReminderStore.shared.createList(from: template, name: name)
-                didCreate(list.calendarIdentifier)
-                dismiss(animated: true)
+                dismiss(animated: true) { [didCreate] in didCreate(list.calendarIdentifier) }
             } catch { presentReminderError(error) }
         })
         present(alert, animated: true)

@@ -10,14 +10,13 @@ final class ReminderEditorViewController: UIViewController {
     private let didSave: () -> Void
 
     private let form = ReminderForm()
-    private let text = ReminderForm.field(placeholder: String(localized: "What do you need to do?"), id: "reminder-text")
+    private let text = ReminderForm.field(placeholder: String(localized: "Reminder title"), id: "reminder-text", inset: true)
     private let notes = UITextView()
-    private let link = ReminderForm.field(placeholder: "https://", id: "reminder-link")
+    private let link = ReminderForm.field(placeholder: "https://", id: "reminder-link", inset: true)
     private let listButton = ReminderForm.menuButton(id: "reminder-list")
     private let sectionButton = ReminderForm.menuButton(id: "reminder-section")
-    private let schedule = UISegmentedControl(items: [
-        String(localized: "None"), String(localized: "Date"), String(localized: "Date & Time")
-    ])
+    private let dateSwitch = UISwitch()
+    private let timeSwitch = UISwitch()
     private let datePicker = UIDatePicker()
     private let repeatButton = ReminderForm.menuButton(id: "reminder-repeat")
     private let earlyAlertButton = ReminderForm.menuButton(id: "reminder-early-alert")
@@ -68,7 +67,7 @@ final class ReminderEditorViewController: UIViewController {
         priority = reminder?.priority ?? 0
         self.didSave = didSave
         super.init(nibName: nil, bundle: nil)
-        text.text = reminder?.title ?? initialText
+        text.text = initialText ?? reminder?.title
         notes.text = reminder?.notes
         link.text = reminder?.url?.absoluteString
         flagSwitch.isOn = details.isFlagged
@@ -91,6 +90,8 @@ final class ReminderEditorViewController: UIViewController {
             self?.save()
         })
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "save-reminder"
+        text.addAction(UIAction { [weak self] _ in self?.updateSaveAvailability() }, for: .editingChanged)
+        updateSaveAvailability()
 
         notes.font = .preferredFont(forTextStyle: .body)
         notes.adjustsFontForContentSizeCategory = true
@@ -98,40 +99,61 @@ final class ReminderEditorViewController: UIViewController {
         notes.layer.cornerRadius = 10
         notes.accessibilityLabel = String(localized: "Notes")
         notes.accessibilityIdentifier = "reminder-notes"
-        notes.heightAnchor.constraint(equalToConstant: 82).isActive = true
+        notes.heightAnchor.constraint(greaterThanOrEqualToConstant: 72).isActive = true
+        notes.isScrollEnabled = false
+        let notesLabel = UILabel()
+        notesLabel.text = String(localized: "Notes")
+        notesLabel.font = .preferredFont(forTextStyle: .subheadline)
+        notesLabel.adjustsFontForContentSizeCategory = true
+        notesLabel.textColor = .secondaryLabel
+        notesLabel.isAccessibilityElement = false
         link.keyboardType = .URL
         link.autocapitalizationType = .none
         link.autocorrectionType = .no
-        form.add(String(localized: "Reminder"), text)
-        form.add(String(localized: "Notes"), notes)
-        form.add(String(localized: "Link"), link)
-        form.add(String(localized: "List"), listButton, sectionButton)
-        form.add(String(localized: "Priority"), priorityButton)
-        form.add(row: ReminderForm.toggle(String(localized: "Flag"), control: flagSwitch, id: "reminder-flag"))
+        form.add(row: ReminderForm.panel([text, notesLabel, notes]))
+        text.accessibilityLabel = String(localized: "Title")
 
-        schedule.selectedSegmentIndex = savedDue.map { $0.includesTime ? 2 : 1 } ?? 0
-        schedule.accessibilityLabel = String(localized: "Schedule")
-        schedule.accessibilityIdentifier = "reminder-schedule"
-        schedule.addAction(UIAction { [weak self] _ in self?.updateVisibility() }, for: .valueChanged)
+        dateSwitch.isOn = savedDue != nil
+        timeSwitch.isOn = savedDue?.includesTime == true
+        dateSwitch.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if !dateSwitch.isOn { timeSwitch.setOn(false, animated: !UIAccessibility.isReduceMotionEnabled) }
+            updateVisibility(animated: true)
+        }, for: .valueChanged)
+        timeSwitch.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if timeSwitch.isOn { dateSwitch.setOn(true, animated: !UIAccessibility.isReduceMotionEnabled) }
+            updateVisibility(animated: true)
+        }, for: .valueChanged)
+        urgentSwitch.addAction(UIAction { [weak self] _ in
+            guard let self, urgentSwitch.isOn else { return }
+            dateSwitch.setOn(true, animated: !UIAccessibility.isReduceMotionEnabled)
+            timeSwitch.setOn(true, animated: !UIAccessibility.isReduceMotionEnabled)
+            updateVisibility(animated: true)
+        }, for: .valueChanged)
         datePicker.date = savedDue?.date ?? Date.now.addingTimeInterval(3600)
+        datePicker.preferredDatePickerStyle = .compact
         datePicker.accessibilityIdentifier = "reminder-due"
-        form.add(String(localized: "When"), schedule, datePicker, repeatButton, earlyAlertButton)
-        form.add(row: ReminderForm.toggle(String(localized: "Urgent Alarm"), control: urgentSwitch, id: "reminder-urgent"))
+        let dateControls = ReminderForm.panel([
+            ReminderForm.toggle(String(localized: "Date"), control: dateSwitch, id: "reminder-date"),
+            ReminderForm.toggle(String(localized: "Time"), control: timeSwitch, id: "reminder-time"),
+            datePicker, repeatButton, earlyAlertButton,
+            ReminderForm.toggle(String(localized: "Urgent Alarm"), control: urgentSwitch, id: "reminder-urgent")
+        ])
+        form.add(String(localized: "Schedule"), dateControls)
+        form.add(String(localized: "List"), ReminderForm.panel([listButton, sectionButton]))
 
         placeSwitch.isOn = savedLocation != nil
-        placeSwitch.addAction(UIAction { [weak self] _ in self?.updateVisibility() }, for: .valueChanged)
+        placeSwitch.addAction(UIAction { [weak self] _ in self?.updateVisibility(animated: true) }, for: .valueChanged)
         placeButton.configuration?.image = UIImage(systemName: "mappin.and.ellipse")
         placeButton.configuration?.imagePadding = 10
         placeButton.contentHorizontalAlignment = .leading
         placeButton.accessibilityIdentifier = "reminder-place"
-        placeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        let placeHeight = placeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        placeHeight.priority = .defaultHigh
+        placeHeight.isActive = true
         placeButton.addAction(UIAction { [weak self] _ in self?.showPlacePicker() }, for: .touchUpInside)
         updatePlaceButton()
-        form.add(row: ReminderForm.toggle(String(localized: "Location Alert"), control: placeSwitch, id: "reminder-location"))
-        form.add(row: placeButton)
-        form.add(row: proximityButton)
-        form.add(row: radiusButton)
-
         var detailsConfig = UIButton.Configuration.tinted()
         detailsConfig.title = String(localized: "Tags, Subtasks & Photos")
         detailsConfig.image = UIImage(systemName: "chevron.right")
@@ -142,7 +164,12 @@ final class ReminderEditorViewController: UIViewController {
         })
         detailsButton.contentHorizontalAlignment = .leading
         detailsButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        form.add(row: detailsButton)
+        let location = ReminderForm.toggle(String(localized: "Location Alert"), control: placeSwitch, id: "reminder-location")
+        link.accessibilityLabel = String(localized: "Link")
+        form.add(String(localized: "Options"), ReminderForm.panel([
+            detailsButton, ReminderForm.toggle(String(localized: "Flag"), control: flagSwitch, id: "reminder-flag"),
+            priorityButton, link, location, placeButton, proximityButton, radiusButton
+        ]))
 
         updateVisibility()
         updateMenus()
@@ -160,22 +187,40 @@ final class ReminderEditorViewController: UIViewController {
         navigationController?.pushViewController(picker, animated: true)
     }
 
-    private func updateVisibility() {
-        let hasDate = schedule.selectedSegmentIndex > 0
-        datePicker.isHidden = !hasDate
-        if hasDate { datePicker.datePickerMode = schedule.selectedSegmentIndex == 2 ? .dateAndTime : .date }
-        repeatButton.isHidden = !hasDate
-        earlyAlertButton.isHidden = schedule.selectedSegmentIndex != 2
-        placeButton.isHidden = !placeSwitch.isOn
-        proximityButton.isHidden = !placeSwitch.isOn
-        radiusButton.isHidden = !placeSwitch.isOn
+    private func updateVisibility(animated: Bool = false) {
+        let mode: UIDatePicker.Mode = timeSwitch.isOn ? .dateAndTime : .date
+        if datePicker.datePickerMode != mode { datePicker.datePickerMode = mode }
+        if !timeSwitch.isOn && urgentSwitch.isOn && urgentSwitch.isEnabled {
+            urgentSwitch.setOn(false, animated: animated && !UIAccessibility.isReduceMotionEnabled)
+        }
+        form.updateLayout(animated: animated) {
+            self.datePicker.isHidden = !self.dateSwitch.isOn
+            self.repeatButton.isHidden = !self.dateSwitch.isOn
+            self.earlyAlertButton.isHidden = !self.timeSwitch.isOn
+            self.placeButton.isHidden = !self.placeSwitch.isOn
+            self.proximityButton.isHidden = !self.placeSwitch.isOn
+            self.radiusButton.isHidden = !self.placeSwitch.isOn
+        }
+    }
+
+    private func updateSaveAvailability() {
+        navigationItem.rightBarButtonItem?.isEnabled = !isSaving
+            && !(text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        focusTitleIfNeeded()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        focusTitleIfNeeded()
+    }
+
+    private func focusTitleIfNeeded() {
         if id == nil, !focusedTitle {
-            focusedTitle = true
-            text.becomeFirstResponder()
+            focusedTitle = text.becomeFirstResponder()
         }
     }
 
@@ -361,16 +406,16 @@ final class ReminderEditorViewController: UIViewController {
             view.isUserInteractionEnabled = true
             navigationController?.isModalInPresentation = false
             navigationItem.leftBarButtonItem?.isEnabled = true
-            navigationItem.rightBarButtonItem?.isEnabled = true
+            updateSaveAvailability()
         }
     }
 
     private func saveChanges() async {
 
         let date = datePicker.date
-        let due = schedule.selectedSegmentIndex == 0 ? nil
-            : ReminderDue(date: schedule.selectedSegmentIndex == 2 ? date : Calendar.current.startOfDay(for: date),
-                          includesTime: schedule.selectedSegmentIndex == 2)
+        let due = dateSwitch.isOn
+            ? ReminderDue(date: timeSwitch.isOn ? date : Calendar.current.startOfDay(for: date),
+                          includesTime: timeSwitch.isOn) : nil
         let repeatValue: ReminderRepeat? = due == nil ? (savedRepeat == .never ? nil : .never)
             : (repeatChoice == savedRepeat ? nil : repeatChoice)
         let effectiveEarlyAlert = due?.includesTime == true ? earlyAlert : .off

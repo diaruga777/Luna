@@ -1,6 +1,6 @@
 ---
 name: asc-metadata-sync
-description: Sync, validate, and apply App Store metadata with the current asc canonical metadata workflow. Use when updating metadata, localizations, keywords, or migrating legacy fastlane metadata.
+description: Sync, validate, and apply App Store metadata and store assets with asc. Use when updating localizations, keywords, App Clip or preview assets, Asset Library media and placements, or migrating legacy fastlane metadata.
 ---
 
 # asc metadata sync
@@ -21,6 +21,8 @@ If the app has multiple app-info records, resolve the app-info ID first and pass
 asc apps info list --app "APP_ID" --output table
 asc metadata pull --app "APP_ID" --app-info "APP_INFO_ID" --version "1.2.3" --platform IOS --dir "./metadata"
 ```
+
+Pulling again into the same `--dir` refreshes files that still match App Store Connect. If any file has unpushed local edits, the pull lists them and exits 2 before writing anything; push them first, or pass `--force` only when the remote copy should win.
 
 ### 2. Edit local files
 
@@ -61,12 +63,47 @@ Apply after the plan looks correct:
 asc metadata push --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata"
 ```
 
+Push and apply send only the fields that changed in each localization, so editing one field on a live version does not resend locked ones. When App Store Connect refuses `whatsNew` on an app's first version, the other fields are still pushed, a warning is printed, and the result records `"skippedFields": ["whatsNew"]`. On later versions a refused `whatsNew` still fails.
+
 Use `asc metadata apply` when the user wants the apply-named command shape for the same canonical files:
 
 ```bash
 asc metadata apply --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata" --dry-run
 asc metadata apply --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata"
 ```
+
+For a review-artifact workflow with explicit approval before mutation, use the metadata review commands introduced in `asc` 2.6.1:
+
+```bash
+asc metadata plan --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata" --review-dir ".asc/metadata/review"
+asc metadata approve --review-dir ".asc/metadata/review" --all
+asc metadata status --review-dir ".asc/metadata/review" --output table
+asc metadata apply --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata" --review-dir ".asc/metadata/review" --confirm
+```
+
+Use `asc metadata approve --key "version:1.2.3:en-US:whatsNew"` or `--scope app-info,version` when the user wants selective approval artifacts before the guarded apply. Version-scoped keys include the App Store version string.
+
+## App Clip and preview transfers
+
+Metadata pull/push defaults to localization text. Select asset scopes explicitly:
+
+```bash
+asc metadata pull --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata" --include localizations,app-clip,previews
+asc metadata push --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata" --include localizations,app-clip,previews --dry-run
+asc metadata push --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata" --include localizations,app-clip,previews --confirm
+```
+
+Preview validation requires `ffprobe`. App Clip header replacement deletes the old
+header first and also requires `--allow-deletes`; authorize that replacement explicitly.
+Exports may contain HLS `.m3u8` playlists and `.preview.json` references, not original
+videos. Matching remote previews can be reused; an unmatched reference needs the
+original video or exclusion of `previews` from `--include`. Renaming a playlist to
+`.mp4` does not make it uploadable. Direct `video-previews download` also returns
+playlists; use a `.m3u8` output path for individual downloads.
+
+For reusable library media, headers/search creative assets, or localized placements,
+read [Asset Library workflows](references/asset-library.md). These are separate from
+App Clip header images and ordinary metadata text.
 
 ## Keyword-only workflow
 
@@ -131,8 +168,19 @@ Use this only for existing fastlane-format trees:
 asc migrate export --app "APP_ID" --version-id "VERSION_ID" --output-dir "./fastlane"
 asc migrate validate --fastlane-dir "./fastlane"
 asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir "./fastlane" --dry-run
-asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir "./fastlane"
+asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir "./fastlane" --confirm
 ```
+
+Deliverfile `metadata_path` and `screenshots_path` values take precedence and resolve relative to the Deliverfile. With `--fastlane-dir "./fastlane"`, use `metadata_path "./metadata"` rather than `"./fastlane/metadata"`; the latter resolves to `./fastlane/fastlane/metadata`. Fix stale values in the Deliverfile, or remove them to use the conventional `metadata/` and `screenshots/` directories.
+
+Paths outside the selected Fastlane directory fail unless the operator explicitly trusts them with `--allow-external-metadata` or `--allow-external-screenshots`. Keep those flags off for untrusted imports.
+
+An import `--dry-run` inventories local inputs by default. Add `--check-remote` to
+compare remote store assets without writes; this requires auth and may download
+delivered media. Use `--skip-previews` when exported playlist references cannot be
+matched and the original videos are unavailable.
+
+Inspect the validation body as well as the process exit: `asc migrate validate` can return a report with `valid: false` and a nonzero `errorCount` while exiting 0. A confirmed import can print `status: "partial"` with completed stages and failure details while exiting nonzero, so non-empty stdout does not mean success.
 
 ## Character limits
 
@@ -150,6 +198,7 @@ asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir "./fa
 - Start with `asc metadata pull` unless the user specifically asks for `.strings` or fastlane metadata.
 - Always run `asc metadata validate` before remote writes.
 - Preview remote changes with `--dry-run` when the command supports it.
+- Use `asc metadata plan` plus `approve`/`status` when the user wants a durable review artifact before apply.
 - For quick edits, always pass `--version-id` or `--version` plus `--platform`; do not rely on ambiguous latest-version behavior.
 - Keep app-info fields and version fields separate.
 - Use `--output table` for human verification and JSON for automation.

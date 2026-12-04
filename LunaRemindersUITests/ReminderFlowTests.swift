@@ -92,7 +92,13 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(complete.waitForExistence(timeout: 5))
         XCTAssertLessThan(heading.frame.height, 80)
         complete.tap()
-        XCTAssertTrue(app.staticTexts["Water plants"].waitForNonExistence(timeout: 5))
+        let reopen = app.buttons["Mark Incomplete, Water plants"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: 2))
+        reopen.tap()
+        XCTAssertTrue(complete.waitForExistence(timeout: 2))
+        complete.tap()
+        XCTAssertTrue(reopen.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Water plants"].waitForNonExistence(timeout: 6))
 
         app.buttons["reminder-options"].tap()
         app.buttons["Sort By"].tap()

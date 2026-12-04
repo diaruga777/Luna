@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>LunaAppGroupID</key>
+    <string>$(APP_GROUP_ID)</string>
+    <key>LunaRemindersURLScheme</key>
+    <string>$(PRODUCT_BUNDLE_PREFIX).reminders</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Show and check off reminders in your widgets.</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.widgetkit-extension</string>
+    </dict>
+</dict>
+</plist>

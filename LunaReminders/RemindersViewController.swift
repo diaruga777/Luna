@@ -90,6 +90,7 @@ final class RemindersViewController: UIViewController {
         let scope: ReminderScope
         let completed: Bool
         let row: Int
+        let removal: Task<Void, Never>
     }
 
     private var pendingCompletions: [String: PendingCompletion] = [:]
@@ -1066,30 +1067,27 @@ final class RemindersViewController: UIViewController {
     }
 
     private func toggleCompletion(_ id: String) {
-        guard pendingCompletions[id] == nil, let reminder = rowsByID[id],
-              let path = dataSource.indexPath(for: id) else { return }
-        let completed = !reminder.isCompleted
-        let animate = !UIAccessibility.isReduceMotionEnabled
-        pendingCompletions[id] = PendingCompletion(scope: scope, completed: completed, row: path.row)
+        guard let reminder = rowsByID[id], let path = dataSource.indexPath(for: id) else { return }
+        let pending = pendingCompletions[id]
+        let completed = !(pending?.completed ?? reminder.isCompleted)
         do {
             try store.setCompletion(id, completed: completed)
+            pending?.removal.cancel()
+            let removal = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(ReminderCompletionPresentation.undoInterval))
+                guard !Task.isCancelled else { return }
+                self?.finishCompletion(id)
+            }
+            pendingCompletions[id] = PendingCompletion(scope: scope, completed: completed,
+                                                       row: path.row, removal: removal)
             if let updated = try? store.reminder(id: id),
                let index = all.firstIndex(where: { $0.calendarItemIdentifier == id }) {
                 all[index] = updated
             }
             if let cell = table.cellForRow(at: path) as? ReminderCell {
-                cell.setCompleted(completed, animated: animate)
-            }
-            if animate {
-                Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(750))
-                    self?.finishCompletion(id)
-                }
-            } else {
-                finishCompletion(id)
+                cell.setCompleted(completed, animated: !UIAccessibility.isReduceMotionEnabled)
             }
         } catch {
-            pendingCompletions[id] = nil
             presentReminderError(error)
         }
     }

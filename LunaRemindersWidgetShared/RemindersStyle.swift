@@ -18,8 +18,13 @@ enum RemindersStyle {
         }
         return UIColor(red: 0.99, green: 0.995, blue: 0.985, alpha: 1)
     }
+}
 
-    static func completionSymbol(_ completed: Bool) -> String {
+enum ReminderCompletionPresentation {
+    static let undoInterval: TimeInterval = 4
+    static let animationDuration: TimeInterval = 0.18
+
+    static func symbol(_ completed: Bool) -> String {
         completed ? "checkmark.circle.fill" : "circle"
     }
 }

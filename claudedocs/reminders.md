@@ -11,7 +11,8 @@ list’s sort order. Press Return to save and start the next reminder. Leaving
 the list or putting the app in the background saves a draft with a title and
 discards an empty row. Tap an existing reminder to edit its title. Open
 Reminder Details for scheduling, sections, and other fields. Completed rows briefly
-show their checked state before leaving views that hide completed items.
+show their checked state for four seconds before leaving views that hide
+completed items. Tap the circle again during that window to reopen the reminder.
 Select multiple tasks to complete, reopen, move, or delete them together.
 Set dates, early alerts, repeats, location alerts, priority, notes, and links
 in a reminder’s editor. Set up sections from the
@@ -31,6 +32,16 @@ Reminders permission to access them. List colors come from EventKit. Apple
 Reminders’ list symbols and emoji are unavailable through EventKit. To match
 a list’s icon, choose its symbol or emoji in **Edit List**. Luna saves that
 choice locally and shows it in the overview, list menus, and saved templates.
+
+## Home Screen widgets
+
+Add the **Reminder List** widget in small, medium, or large. On iOS 27, the
+gallery also offers an extra-large portrait size. Edit the widget to choose an
+EventKit list, or leave the selection blank to follow your default list.
+
+The badge shows the number of incomplete reminders. Tap a reminder’s circle to
+check it off, or tap it again while the checked row is visible to undo. Tap
+elsewhere to open the list in Luna Reminders. Read-only lists open the same way.
 
 ## Wallpaper settings
 

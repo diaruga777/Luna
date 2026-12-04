@@ -164,6 +164,7 @@
 		F93AB620C2214228B585BCF9 /* LunaWriterReadAlong in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000017 /* LunaWriterReadAlong */; };
 		FA88FCCD56494F558A0E73CA /* CompanionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C0B597EA884658B6B5D613 /* CompanionController.swift */; };
 		FB950E259D3BCCE8086784D0 /* KeyboardShortcutsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9902E4E5BD4291F7145229C2 /* KeyboardShortcutsController.swift */; };
+		4DAE1C000000000000000008 /* LunaRemindersWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4DAE1C000000000000000002; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -307,6 +308,13 @@
 			remoteGlobalIDString = 1937B5D2227C35A654C6756C;
 			remoteInfo = LunaKeyboardShare;
 		};
+		4DAE1C000000000000000009 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AAA000000000000000000000;
+			proxyType = 1;
+			remoteGlobalIDString = 4DAE1C000000000000000001;
+			remoteInfo = LunaRemindersWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -400,6 +408,15 @@
 			files = (
 				5C64C799B70B65DA83FDEF7C /* LunaWriterShare.appex in Embed Foundation Extensions */,
 			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DAE1C000000000000000007 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (4DAE1C000000000000000008, );
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -502,6 +519,7 @@
 		FD1D29675F1E44E6894AA4F2 /* CompanionSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionSessions.swift; sourceTree = "<group>"; };
 		FF703AF04B63ED294953F60F /* LunaVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		QZ00000000000000000001 /* Luna.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Luna.xcconfig; path = Config/Luna.xcconfig; sourceTree = "<group>"; };
+		4DAE1C000000000000000002 /* LunaRemindersWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaRemindersWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -509,6 +527,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				Reminders.entitlements,
 			);
 			target = 4DAE1B000000000000000001 /* LunaReminders */;
 		};
@@ -548,6 +567,11 @@
 			);
 			target = F73C67777995F8F752A0056A /* LunaReader */;
 		};
+		4DAE1C000000000000000004 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (Info.plist, RemindersWidgets.entitlements, );
+			target = 4DAE1C000000000000000001;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -563,6 +587,8 @@
 		AA0700000000000000000003 /* LunaTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaTests; sourceTree = "<group>"; };
 		AA0700000000000000000004 /* LunaShare */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (83D9DA958F41E60A2CF03609 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LunaShare; sourceTree = "<group>"; };
 		LDLA0000000000000000008 /* LunaLiveActivity */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LunaLiveActivity; sourceTree = "<group>"; };
+		4DAE1C000000000000000003 /* LunaRemindersWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (4DAE1C000000000000000004, ); path = LunaRemindersWidgets; sourceTree = "<group>"; };
+		4DAE1C000000000000000005 /* LunaRemindersWidgetShared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LunaRemindersWidgetShared; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -990,6 +1016,8 @@
 				FD2843812F73AFFCF36C5886 /* LunaVaultShare */,
 				5C570000000000000000AA03 /* LunaWriter */,
 				4DAE1B000000000000000003 /* LunaReminders */,
+				4DAE1C000000000000000003 /* LunaRemindersWidgets */,
+				4DAE1C000000000000000005 /* LunaRemindersWidgetShared */,
 				4DAE1B00000000000000002B /* LunaRemindersUITests */,
 				4DAE1B000000000000000017 /* LunaRemindersTests */,
 				4473B31E063C62F84F85FF6E /* LunaLaunchTests */,
@@ -1029,6 +1057,7 @@
 				03209A3839713E5B2151D087 /* LunaVaultShare.appex */,
 				5C570000000000000000AA02 /* LunaWriter.app */,
 				4DAE1B000000000000000002 /* LunaReminders.app */,
+				4DAE1C000000000000000002 /* LunaRemindersWidgets.appex */,
 				4DAE1B00000000000000002A /* LunaRemindersUITests.xctest */,
 				4DAE1B000000000000000016 /* LunaRemindersTests.xctest */,
 				644462699E3679C7B4128524 /* LunaLaunchTests.xctest */,
@@ -1334,13 +1363,16 @@
 				4DAE1B000000000000000005 /* Sources */,
 				4DAE1B000000000000000006 /* Frameworks */,
 				4DAE1B000000000000000007 /* Resources */,
+				4DAE1C000000000000000007 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4DAE1C00000000000000000A,
 			);
 			fileSystemSynchronizedGroups = (
 				4DAE1B000000000000000003 /* LunaReminders */,
+				4DAE1C000000000000000005 /* LunaRemindersWidgetShared */,
 			);
 			name = LunaReminders;
 			productName = LunaReminders;
@@ -1782,6 +1814,18 @@
 			productReference = A57870A0D223D2CB75BC7281 /* LunaReader.app */;
 			productType = "com.apple.product-type.application";
 		};
+		4DAE1C000000000000000001 /* LunaRemindersWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DAE1C00000000000000000B;
+			buildPhases = (4DAE1C000000000000000006, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (4DAE1C000000000000000003, 4DAE1C000000000000000005, );
+			name = LunaRemindersWidgets;
+			productName = LunaRemindersWidgets;
+			productReference = 4DAE1C000000000000000002;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1841,6 +1885,7 @@
 				0CEBC49567245F50D79EA991 /* LunaVault */,
 				5C570000000000000000AA01 /* LunaWriter */,
 				4DAE1B000000000000000001 /* LunaReminders */,
+				4DAE1C000000000000000001 /* LunaRemindersWidgets */,
 				4DAE1B00000000000000002F /* LunaRemindersUITests */,
 				4DAE1B00000000000000001B /* LunaRemindersTests */,
 				7E30034D8CFBB706C24C9448 /* LunaVaultShare */,
@@ -2519,6 +2564,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4DAE1C000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -2639,6 +2690,11 @@
 			name = LunaKeyboardExtension;
 			target = 91FC136BD709CC2AD4149ACD /* LunaKeyboardExtension */;
 			targetProxy = 673006ED86E4A1AAAD01F091 /* PBXContainerItemProxy */;
+		};
+		4DAE1C00000000000000000A = {
+			isa = PBXTargetDependency;
+			target = 4DAE1C000000000000000001;
+			targetProxy = 4DAE1C000000000000000009;
 		};
 /* End PBXTargetDependency section */
 
@@ -2942,6 +2998,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = LunaReminders/Reminders.entitlements;
 				INFOPLIST_FILE = LunaReminders/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
 				INFOPLIST_KEY_UIBackgroundModes = "";
@@ -2971,6 +3028,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = LunaReminders/Reminders.entitlements;
 				INFOPLIST_FILE = LunaReminders/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
 				INFOPLIST_KEY_UIBackgroundModes = "";
@@ -4173,6 +4231,60 @@
 			};
 			name = Debug;
 		};
+		4DAE1C00000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = LunaRemindersWidgets/RemindersWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LunaRemindersWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) REMINDERS_WIDGET";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4DAE1C00000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = LunaRemindersWidgets/RemindersWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LunaRemindersWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(DISPLAY_NAME_PREFIX) Reminders";
+				INFOPLIST_KEY_UIBackgroundModes = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_PREFIX).reminders.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) REMINDERS_WIDGET";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -4434,6 +4546,12 @@
 				A415BAABF0C2C9590DC3A6FB /* Release */,
 				CD6325282D34BB155BD82F14 /* Debug */,
 			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DAE1C00000000000000000B = {
+			isa = XCConfigurationList;
+			buildConfigurations = (4DAE1C00000000000000000C, 4DAE1C00000000000000000D, );
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

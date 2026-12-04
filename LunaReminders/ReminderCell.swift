@@ -61,13 +61,13 @@ final class ReminderCell: UITableViewCell {
         let title = heading.text ?? ""
         marker.accessibilityLabel = String(localized: "\(name), \(title)")
         let config = UIImage.SymbolConfiguration(pointSize: 21, weight: .regular)
-        let image = UIImage(systemName: RemindersStyle.completionSymbol(completed), withConfiguration: config)
+        let image = UIImage(systemName: ReminderCompletionPresentation.symbol(completed), withConfiguration: config)
         let updates = {
             self.marker.setImage(image, for: .normal)
             self.heading.textColor = completed ? .secondaryLabel : .label
         }
         if animated {
-            UIView.transition(with: contentView, duration: 0.18,
+            UIView.transition(with: contentView, duration: ReminderCompletionPresentation.animationDuration,
                               options: [.transitionCrossDissolve, .allowUserInteraction], animations: updates)
         } else {
             updates()

@@ -64,7 +64,7 @@ final class ReminderDetailsViewController: UITableViewController, PHPickerViewCo
             } else {
                 let step = details.steps[indexPath.row]
                 content.text = step.title
-                content.image = UIImage(systemName: RemindersStyle.completionSymbol(step.isComplete))
+                content.image = UIImage(systemName: ReminderCompletionPresentation.symbol(step.isComplete))
                 cell.accessibilityTraits = step.isComplete ? [.button, .selected] : .button
             }
         case .photos:

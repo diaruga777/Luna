@@ -6,11 +6,11 @@ final class ReminderStore {
 
     private let eventStore = EKEventStore()
     private let preferences = UserDefaults.standard
-    private let defaultListKey = "reminders.defaultListID"
-    private let reminderOrderKey = "reminders.order"
+    private let defaultListKey = ReminderWidgetInfo.defaultListKey
+    private let reminderOrderKey = ReminderWidgetInfo.orderKey
     private var accessRequest: Task<Bool, Error>?
 
-    static var authorization: EKAuthorizationStatus { EKEventStore.authorizationStatus(for: .reminder) }
+    static var authorization: EKAuthorizationStatus { ReminderEventKit.authorization }
 
     func requireAccess() async throws {
         switch Self.authorization {
@@ -57,6 +57,14 @@ final class ReminderStore {
         }
     }
 
+    func publishWidgetPreferences() {
+        guard let shared = ReminderWidgetInfo.preferences else { return }
+        for key in [defaultListKey, reminderOrderKey] {
+            let value = preferences.string(forKey: key)
+            if value != shared.string(forKey: key) { shared.set(value, forKey: key) }
+        }
+    }
+
     var hasCustomDefault: Bool { preferences.string(forKey: defaultListKey) != nil }
 
     func list(id: String?) throws -> EKCalendar {
@@ -95,12 +103,10 @@ final class ReminderStore {
     }
 
     private func reminders(matching predicate: NSPredicate) async throws -> [EKReminder] {
-        return try await withCheckedThrowingContinuation { continuation in
-            eventStore.fetchReminders(matching: predicate) { reminders in
-                if let reminders { continuation.resume(returning: reminders) }
-                else { continuation.resume(throwing: ReminderProblem.fetchFailed) }
-            }
+        guard let reminders = await ReminderEventKit.fetch(predicate, from: eventStore) else {
+            throw ReminderProblem.fetchFailed
         }
+        return reminders
     }
 
     func reminder(id: String) throws -> EKReminder {
@@ -202,12 +208,7 @@ final class ReminderStore {
     func setCompletion(_ ids: [String], completed: Bool) throws {
         let items = try writableReminders(ids).filter { $0.isCompleted != completed }
         guard !items.isEmpty else { return }
-        try commit {
-            for reminder in items {
-                reminder.isCompleted = completed
-                try eventStore.save(reminder, commit: false)
-            }
-        }
+        try ReminderEventKit.commitCompletion(completed, for: items, in: eventStore)
         for reminder in items {
             guard let alarmID = ReminderDetailsStore.shared.details(for: reminder.calendarItemIdentifier).alarmID else { continue }
             if completed {

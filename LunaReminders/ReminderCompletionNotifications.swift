@@ -88,7 +88,7 @@ final class ReminderCompletionNotifications {
             let content = UNMutableNotificationContent()
             content.title = Self.title
             content.interruptionLevel = .passive
-            content.threadIdentifier = "luna.changes"
+            content.threadIdentifier = ReminderChangeNotifications.threadIdentifier
             content.userInfo = ["itemID": completion.itemID, "kind": "reminder", "operation": "completed",
                                 "app": "reminders", "date": completion.date.timeIntervalSince1970]
             let id = initialState.notificationPrefix + completion.itemID + "." + String(completion.date.timeIntervalSince1970)

@@ -12,6 +12,7 @@ enum ReminderChangeNotifications {
     }
 
     nonisolated static let title = "Luna.reminders.changed"
+    static let threadIdentifier = "luna.changes"
     static let didCommit = Notification.Name("LunaRemindersDidCommit")
     private static let identifierPrefix = "luna.reminders.changed."
     private static let key = "reminders.changeNotifications"
@@ -71,8 +72,11 @@ enum ReminderChangeNotifications {
 
     static func clearDelivered() async {
         let center = UNUserNotificationCenter.current()
-        let ids = await center.deliveredNotifications().map(\.request.identifier)
-        center.removeDeliveredNotifications(withIdentifiers: ids.filter { $0.hasPrefix(identifierPrefix) })
+        let delivered = await center.deliveredNotifications()
+        let ids = delivered.filter {
+            $0.request.content.threadIdentifier == threadIdentifier
+        }.map(\.request.identifier)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
     }
 
     static func requestNotificationAccess() async throws {
@@ -138,7 +142,7 @@ enum ReminderChangeNotifications {
         let content = UNMutableNotificationContent()
         content.title = title
         content.interruptionLevel = .passive
-        content.threadIdentifier = "luna.changes"
+        content.threadIdentifier = threadIdentifier
         content.userInfo = ["app": "reminders", "operation": operation.rawValue]
         let request = UNNotificationRequest(identifier: identifierPrefix + UUID().uuidString, content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()

@@ -103,8 +103,9 @@ On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.
 Run **Generate Reminder Wallpaper** and pass the PNG to Apple’s wallpaper
 action. Add **Clear Reminder Change Notifications** as the last action to
-remove the delivered change notifications from Notification Center in one
-step. Each wallpaper run reads the selected list again.
+remove all delivered change and completion notifications from Notification
+Center. Reminder alerts stay visible. Each wallpaper run reads the selected
+list again.
 
 **Completion Notifications** remains available for automations that filter
 for `Luna.reminders.reminder.completed`. Luna checks for these completions on

@@ -86,25 +86,41 @@ final class ReminderChangeNotificationTests: XCTestCase {
                     && $0.request.content.interruptionLevel == .passive
             })
 
-            let completionID = UUID().uuidString
-            defer { center.removeDeliveredNotifications(withIdentifiers: [completionID]) }
+            let completionID = "luna.reminders.completed.\(UUID()).test"
+            let alertID = UUID().uuidString
+            let fixtureIDs: Set<String> = [completionID, alertID]
+            defer { center.removeDeliveredNotifications(withIdentifiers: Array(fixtureIDs)) }
+
             let completion = UNMutableNotificationContent()
             completion.title = ReminderCompletionNotifications.title
             completion.interruptionLevel = .passive
+            completion.threadIdentifier = "luna.changes"
             try await center.add(UNNotificationRequest(identifier: completionID, content: completion, trigger: nil))
+
+            let alert = UNMutableNotificationContent()
+            // The app delegate only lists known titles while the test host is in the foreground.
+            alert.title = ReminderCompletionNotifications.title
+            alert.sound = .default
+            try await center.add(UNNotificationRequest(identifier: alertID, content: alert, trigger: nil))
+
+            var deliveredIDs: Set<String> = []
             for _ in 0..<40 {
-                if await center.deliveredNotifications().contains(where: { $0.request.identifier == completionID }) { break }
+                deliveredIDs = Set(await center.deliveredNotifications().map(\.request.identifier))
+                if fixtureIDs.isSubset(of: deliveredIDs) { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
+            XCTAssertTrue(fixtureIDs.isSubset(of: deliveredIDs))
+
             _ = try await ClearReminderChangeNotificationsIntent().perform()
             var remaining: [UNNotification] = []
             for _ in 0..<40 {
                 remaining = await center.deliveredNotifications()
-                if !remaining.contains(where: { $0.request.content.title == ReminderChangeNotifications.title }) { break }
+                if !remaining.contains(where: { $0.request.content.threadIdentifier == "luna.changes" }) { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            XCTAssertFalse(remaining.contains { $0.request.content.title == ReminderChangeNotifications.title })
-            XCTAssertTrue(remaining.contains { $0.request.identifier == completionID })
+            XCTAssertFalse(remaining.contains { $0.request.content.threadIdentifier == "luna.changes" })
+            XCTAssertFalse(remaining.contains { $0.request.identifier == completionID })
+            XCTAssertTrue(remaining.contains { $0.request.identifier == alertID })
             XCTAssertTrue(ReminderChangeNotifications.isEnabled)
         } catch {
             try? await ReminderChangeNotifications.setEnabled(wasEnabled)

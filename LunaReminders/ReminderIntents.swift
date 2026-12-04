@@ -274,7 +274,7 @@ struct GenerateImageWallpaperIntent: AppIntent {
 
 struct ClearReminderChangeNotificationsIntent: AppIntent {
     static let title: LocalizedStringResource = "Clear Reminder Change Notifications"
-    static let description = IntentDescription("Remove Luna Reminders change notifications from Notification Center.")
+    static let description = IntentDescription("Clear change and completion notifications from Notification Center. Reminder alerts stay visible.")
 
     func perform() async throws -> some IntentResult {
         await ReminderChangeNotifications.clearDelivered()

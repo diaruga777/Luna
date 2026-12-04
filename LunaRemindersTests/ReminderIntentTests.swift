@@ -7,6 +7,84 @@ import XCTest
 
 @MainActor
 final class ReminderIntentTests: XCTestCase {
+    func testCreateReminderModesIgnoreUnusedFieldsAndKeepLegacyDates() async throws {
+        let fixture = try SimulatorReminderFixture()
+        let list = try fixture.makeList()
+        defer { fixture.remove(list) }
+        let date = Date.now.addingTimeInterval(86_400)
+        let intent = CreateLunaReminderIntent()
+        intent.text = "Collect the keys"
+        intent.list = ReminderListEntity(list)
+        intent.alertTime = date
+        intent.repeatFrequency = .daily
+
+        let legacyResult = try await intent.perform()
+        let legacy = try XCTUnwrap(legacyResult.value)
+        XCTAssertNotNil(legacy.dueDate)
+
+        intent.alert = .noAlert
+        let noAlertResult = try await intent.perform()
+        let noAlert = try XCTUnwrap(noAlertResult.value)
+        XCTAssertNil(noAlert.dueDate)
+        let store = ReminderStore.shared
+        XCTAssertFalse(try store.reminder(id: noAlert.id).hasRecurrenceRules)
+
+        intent.alert = .onDate
+        let allDayResult = try await intent.perform()
+        let allDay = try XCTUnwrap(allDayResult.value)
+        let reminder = try store.reminder(id: allDay.id)
+        XCTAssertEqual(ReminderDue(reminder.dueDateComponents)?.includesTime, false)
+        XCTAssertTrue(reminder.hasRecurrenceRules)
+    }
+
+    func testEditReminderUsesOnlySelectedDetailAndPreservesLegacyMultiEdit() async throws {
+        let fixture = try SimulatorReminderFixture()
+        let list = try fixture.makeList()
+        defer { fixture.remove(list) }
+        let reminder = try fixture.add("Old title", to: list, notes: "Original notes")
+        let intent = EditLunaReminderIntent()
+        intent.reminder = LunaReminderEntity(reminder)
+        intent.titleText = "New title"
+        intent.notes = "New notes"
+        intent.detail = .title
+
+        let titleResult = try await intent.perform()
+        let renamed = try XCTUnwrap(titleResult.value)
+        XCTAssertEqual(renamed.title, "New title")
+        XCTAssertEqual(renamed.notes, "Original notes")
+
+        intent.reminder = renamed
+        intent.detail = .completed
+        let completionResult = try await intent.perform()
+        let completed = try XCTUnwrap(completionResult.value)
+        XCTAssertTrue(completed.isCompleted)
+        XCTAssertEqual(completed.notes, "Original notes")
+
+        intent.reminder = completed
+        intent.detail = nil
+        intent.titleText = "Another title"
+        let multiEditResult = try await intent.perform()
+        let updated = try XCTUnwrap(multiEditResult.value)
+        XCTAssertEqual(updated.title, "Another title")
+        XCTAssertEqual(updated.notes, "New notes")
+    }
+
+    func testCreateReminderListAssignsParentGroupAndReturnsList() async throws {
+        _ = try SimulatorReminderFixture()
+        let group = try ReminderGroups.save(name: "Shortcut QA", listIDs: [])
+        defer { try? ReminderGroups.delete([group.id]) }
+        let intent = CreateLunaReminderListIntent()
+        intent.name = "Shortcut QA " + UUID().uuidString
+        intent.kind = .groceries
+        intent.group = ReminderGroupEntity(group)
+
+        let result = try await intent.perform()
+        let list = try XCTUnwrap(result.value)
+        defer { try? ReminderStore.shared.deleteList(list.id, knownReminderIDs: []) }
+        XCTAssertEqual(list.kind, .groceries)
+        XCTAssertEqual(try ReminderGroups.group(id: group.id).listIDs, [list.id])
+    }
+
     func testReminderWallpaperUsesSavedSettingsAndSupportsLegacyListNames() async throws {
         let fixture = try SimulatorReminderFixture()
         let inbox = try fixture.makeList()

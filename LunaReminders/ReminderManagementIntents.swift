@@ -131,21 +131,37 @@ struct GetLunaReminderListsIntent: AppIntent {
 struct CreateLunaReminderListIntent: AppIntent {
     static let title: LocalizedStringResource = "Create Reminder List"
     static let description = IntentDescription("Create a list and return it for use in another action.")
-    @Parameter(title: "Name") var name: String
+    static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    @Parameter(title: "List Name") var name: String
     @Parameter(title: "List Type", default: .standard) var kind: ReminderListKind
+    @Parameter(title: "Parent Group") var group: ReminderGroupEntity?
+    @Parameter(title: "Open When Run", default: false) var openWhenRun: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Create reminder list \(\.$name)") { \.$kind }
+        Summary("Create list \(\.$name) with type \(\.$kind)") {
+            \.$group
+            \.$openWhenRun
+        }
     }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<ReminderListEntity> {
+        if openWhenRun, systemContext.currentMode.canContinueInForeground {
+            try await continueInForeground(alwaysConfirm: false)
+        }
+        let home = openWhenRun ? try ReminderIntentNavigation.home() : nil
         let store = ReminderStore.shared
         try await store.requireAccess()
+        let parent = try group.map { try ReminderGroups.group(id: $0.id) }
         let list = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-            try store.saveList(name: name, color: RemindersStyle.deepTeal.cgColor,
-                               profile: ReminderListProfile(kind: kind))
+            let list = try store.saveList(name: name, color: RemindersStyle.deepTeal.cgColor,
+                                          profile: ReminderListProfile(kind: kind))
+            if let parent {
+                try ReminderGroups.addList(list.calendarIdentifier, to: parent)
+            }
+            return list
         }
+        home?.open(.list(list.calendarIdentifier))
         return .result(value: ReminderListEntity(list))
     }
 }
@@ -168,6 +184,17 @@ enum LunaReminderPriority: String, AppEnum {
     }
 }
 
+enum LunaReminderDetail: String, AppEnum {
+    case title, notes, dueDate, priority, completed, flagged, list, tags, url, section, urgent
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Reminder Detail"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .title: "Title", .notes: "Notes", .dueDate: "Due Date", .priority: "Priority",
+        .completed: "Is Completed", .flagged: "Is Flagged", .list: "List", .tags: "Tags",
+        .url: "URL", .section: "Section", .urgent: "Urgent Alarm"
+    ]
+}
+
 struct EditLunaReminderIntent: AppIntent {
     static let title: LocalizedStringResource = "Edit Reminder"
     static let description = IntentDescription("Update a reminder’s details, schedule, or list.")
@@ -186,20 +213,65 @@ struct EditLunaReminderIntent: AppIntent {
     @Parameter(title: "Tags") var tags: [String]?
     @Parameter(title: "Priority") var priority: LunaReminderPriority?
 
+    // Older shortcuts can still update several fields in one action.
+    @Parameter(title: "Detail") var detail: LunaReminderDetail?
+    @Parameter(title: "Completed", default: true) var completed: Bool
+
     static var parameterSummary: some ParameterSummary {
-        Summary("Edit \(\.$reminder)") {
-            \.$titleText
-            \.$notes
-            \.$list
-            \.$section
-            \.$clearSection
-            \.$dueDate
-            \.$clearDueDate
-            \.$url
-            \.$flagged
-            \.$urgent
-            \.$tags
-            \.$priority
+        Switch(\.$detail) {
+            Case(.title) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$titleText)")
+            }
+            Case(.notes) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$notes)")
+            }
+            Case(.dueDate) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$dueDate)") {
+                    \.$clearDueDate
+                }
+            }
+            Case(.priority) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$priority)")
+            }
+            Case(.completed) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$completed)")
+            }
+            Case(.flagged) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$flagged)")
+            }
+            Case(.list) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$list)")
+            }
+            Case(.tags) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$tags)")
+            }
+            Case(.url) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$url)")
+            }
+            Case(.section) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$section)") {
+                    \.$clearSection
+                }
+            }
+            Case(.urgent) {
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$urgent)")
+            }
+            DefaultCase() {
+                Summary("Set \(\.$detail) of \(\.$reminder)") {
+                    \.$titleText
+                    \.$notes
+                    \.$list
+                    \.$section
+                    \.$clearSection
+                    \.$dueDate
+                    \.$clearDueDate
+                    \.$url
+                    \.$flagged
+                    \.$urgent
+                    \.$tags
+                    \.$priority
+                }
+            }
         }
     }
 
@@ -207,6 +279,26 @@ struct EditLunaReminderIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<LunaReminderEntity> {
         let store = ReminderStore.shared
         try await store.requireAccess()
+        if detail == .completed {
+            try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
+                try store.setCompletion(reminder.id, completed: completed)
+            }
+            return .result(value: LunaReminderEntity(try store.reminder(id: reminder.id)))
+        }
+
+        let titleText = selected(.title, titleText)
+        let notes = selected(.notes, notes)
+        let dueDate = selected(.dueDate, dueDate)
+        let clearDueDate = selected(.dueDate, clearDueDate) ?? false
+        let priority = selected(.priority, priority)
+        let flagged = selected(.flagged, flagged)
+        let list = selected(.list, list)
+        let tags = selected(.tags, tags)
+        let url = selected(.url, url)
+        let section = selected(.section, section)
+        let clearSection = selected(.section, clearSection) ?? false
+        let urgent = selected(.urgent, urgent)
+
         let current = try store.reminder(id: reminder.id)
         let detailsStore = ReminderDetailsStore.shared
         let previousDetails = detailsStore.details(for: reminder.id)
@@ -272,6 +364,10 @@ struct EditLunaReminderIntent: AppIntent {
         savedAlarm = true
         if previousAlarm != details.alarmID { ReminderAlarms.cancel(previousAlarm) }
         return .result(value: LunaReminderEntity(updated))
+    }
+
+    private func selected<Value>(_ field: LunaReminderDetail, _ value: Value?) -> Value? {
+        detail == nil || detail == field ? value : nil
     }
 }
 

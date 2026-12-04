@@ -4,7 +4,7 @@ enum ReminderProblem: LocalizedError {
     case permission, notificationsDenied, noDefaultList, missingList, duplicateList, fetchFailed
     case emptyText, textTooLong, invalidNoteImage, wallpaperFailed, photoFailed
 
-    case readOnly, emptyListName, noAccount, invalidLink, placeNotFound, missingPlace, invalidRadius
+    case readOnly, emptyListName, noAccount, invalidLink, placeNotFound, missingPlace, invalidRadius, missingAlertDate
     case repeatNeedsDate, missingReminder, earlyAlertNeedsTime, invalidEarlyAlert, invalidRepeatInterval, invalidRepeatDays, invalidRepeatEnd
     case emptyGroupName, missingGroup, workspaceUnavailable, urgentNeedsFutureTime, alarmsDenied
     case emptyReminderTitle, emptySectionName, missingSection
@@ -17,6 +17,7 @@ enum ReminderProblem: LocalizedError {
         case .invalidLink: return String(localized: "Enter a link that starts with https:// or http://.")
         case .placeNotFound: return String(localized: "Choose a valid location on the map.")
         case .missingPlace: return String(localized: "Choose a location for the alert.")
+        case .missingAlertDate: return String(localized: "Choose a date for the alert.")
         case .invalidRadius: return String(localized: "Enter a radius of zero or more metres.")
         case .repeatNeedsDate: return String(localized: "Add a due date to repeat this reminder.")
         case .invalidRepeatInterval: return String(localized: "Enter a positive number between repeats.")

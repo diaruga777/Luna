@@ -13,7 +13,8 @@ enum ReminderWidgetInfo {
     struct Completion: Codable {
         let row: Int
         let listID: String
-        let stamp: Date
+        let undo: ReminderEventKit.CompletionUndo
+        var stamp: Date { undo.stamp }
         var expires: Date { stamp.addingTimeInterval(ReminderCompletionPresentation.undoInterval) }
     }
 

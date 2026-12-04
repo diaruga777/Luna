@@ -129,7 +129,7 @@ private struct ReminderWidgetView: View {
         return HStack(spacing: 6) {
             if let listID = entry.listID, entry.canComplete {
                 Button(intent: SetWidgetReminderCompletion(reminderID: row.id, listID: listID, row: index,
-                                                           completionDate: row.hold?.stamp)) {
+                                                           dueDate: row.dueDate, completionDate: row.hold?.stamp)) {
                     marker(completed).frame(width: 30, height: height).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

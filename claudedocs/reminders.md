@@ -36,8 +36,8 @@ choice locally and shows it in the overview, list menus, and saved templates.
 ## Home Screen widgets
 
 Add the **Reminder List** widget in small, medium, or large. On iOS 27, the
-gallery also offers an extra-large portrait size. Edit the widget to choose an
-EventKit list, or leave the selection blank to follow your default list.
+gallery also offers an extra-large portrait size in builds made with the iOS 27 SDK.
+Edit the widget to choose an EventKit list or follow your default list.
 
 The badge shows the number of incomplete reminders. Tap a reminder’s circle to
 check it off, or tap it again while the checked row is visible to undo. Tap

@@ -226,6 +226,25 @@ final class ReminderStore {
         ReminderChangeNotifications.committed(completed ? .completed : .reopened)
     }
 
+    func completeWithUndo(_ id: String) async throws -> ReminderEventKit.CompletionUndo? {
+        guard let item = try writableReminders([id]).first, !item.isCompleted else { return nil }
+        return try await ReminderEventKit.completeWithUndo(item, in: eventStore) {
+            try setCompletion(id, completed: true)
+        }
+    }
+
+    @discardableResult
+    func undoCompletion(_ id: String, completion: ReminderEventKit.CompletionUndo) throws -> Bool {
+        guard let item = try writableReminders([id]).first, completion.matches(item, in: eventStore) else { return false }
+        if completion.recurrence != nil {
+            guard try ReminderEventKit.undoRecurrence(completion, for: item, in: eventStore) else { return false }
+            ReminderChangeNotifications.committed(.reopened)
+        } else {
+            try setCompletion(id, completed: false)
+        }
+        return true
+    }
+
     func deleteReminder(_ id: String) throws {
         try deleteReminders([id])
     }

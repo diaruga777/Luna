@@ -90,10 +90,12 @@ final class RemindersViewController: UIViewController {
         let scope: ReminderScope
         let completed: Bool
         let row: Int
+        let undo: ReminderEventKit.CompletionUndo?
         let removal: Task<Void, Never>
     }
 
     private var pendingCompletions: [String: PendingCompletion] = [:]
+    private var completionOperations = Set<String>()
     private var rowsByID: [String: EKReminder] = [:]
     private var groupNames: [GroupID: String] = [:]
     private var dataSource: RowsDataSource!
@@ -1067,24 +1069,46 @@ final class RemindersViewController: UIViewController {
     }
 
     private func toggleCompletion(_ id: String) {
+        guard completionOperations.insert(id).inserted else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            defer { completionOperations.remove(id) }
+            await applyCompletionTap(id)
+        }
+    }
+
+    private func applyCompletionTap(_ id: String) async {
         guard let reminder = rowsByID[id], let path = dataSource.indexPath(for: id) else { return }
         let pending = pendingCompletions[id]
+        let originalScope = scope
         let completed = !(pending?.completed ?? reminder.isCompleted)
         do {
-            try store.setCompletion(id, completed: completed)
+            let undo: ReminderEventKit.CompletionUndo?
+            if completed {
+                undo = try await store.completeWithUndo(id)
+                guard undo != nil else { reload(); return }
+            } else {
+                if let undo = pending?.undo {
+                    guard try store.undoCompletion(id, completion: undo) else { finishCompletion(id); return }
+                } else {
+                    try store.setCompletion(id, completed: false)
+                }
+                undo = nil
+            }
             pending?.removal.cancel()
             let removal = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(ReminderCompletionPresentation.undoInterval))
                 guard !Task.isCancelled else { return }
                 self?.finishCompletion(id)
             }
-            pendingCompletions[id] = PendingCompletion(scope: scope, completed: completed,
-                                                       row: path.row, removal: removal)
+            pendingCompletions[id] = PendingCompletion(scope: originalScope, completed: completed,
+                                                       row: path.row, undo: undo, removal: removal)
             if let updated = try? store.reminder(id: id),
                let index = all.firstIndex(where: { $0.calendarItemIdentifier == id }) {
                 all[index] = updated
             }
-            if let cell = table.cellForRow(at: path) as? ReminderCell {
+            if scope == originalScope, let current = dataSource.indexPath(for: id),
+               let cell = table.cellForRow(at: current) as? ReminderCell {
                 cell.setCompleted(completed, animated: !UIAccessibility.isReduceMotionEnabled)
             }
         } catch {

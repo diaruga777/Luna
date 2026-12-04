@@ -6,12 +6,15 @@ struct WidgetReminderList: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Reminder List"
     static let defaultQuery = WidgetReminderListQuery()
 
+    static let defaultList = Self(id: "default", name: String(localized: "Default List"), account: nil)
+
     let id: String
     let name: String
-    let account: String
+    let account: String?
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "\(account)")
+        if let account { return DisplayRepresentation(title: "\(name)", subtitle: "\(account)") }
+        return DisplayRepresentation(title: "\(name)")
     }
 }
 
@@ -22,10 +25,12 @@ struct WidgetReminderListQuery: EntityQuery {
 
     func suggestedEntities() async throws -> [WidgetReminderList] { await lists() }
 
+    func defaultResult() async -> WidgetReminderList? { .defaultList }
+
     @MainActor
     private func lists() -> [WidgetReminderList] {
-        guard ReminderEventKit.authorization == .fullAccess else { return [] }
-        return EKEventStore().calendars(for: .reminder)
+        guard ReminderEventKit.authorization == .fullAccess else { return [.defaultList] }
+        return [.defaultList] + EKEventStore().calendars(for: .reminder)
             .map { WidgetReminderList(id: $0.calendarIdentifier, name: $0.title, account: $0.source.title) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -41,6 +46,7 @@ struct ChooseWidgetReminderList: WidgetConfigurationIntent {
 struct ReminderWidgetRow: Identifiable {
     let id: String
     let title: String
+    var dueDate: Date?
     var repeats = false
     var hold: ReminderWidgetInfo.Completion?
 }
@@ -88,7 +94,7 @@ struct ReminderWidgetProvider: AppIntentTimelineProvider {
         let lists = store.calendars(for: .reminder)
         let preferences = ReminderWidgetInfo.preferences
         let list: EKCalendar?
-        if let selectedID {
+        if let selectedID, selectedID != WidgetReminderList.defaultList.id {
             list = lists.first { $0.calendarIdentifier == selectedID }
         } else {
             let preferred = preferences?.string(forKey: ReminderWidgetInfo.defaultListKey)
@@ -108,19 +114,21 @@ struct ReminderWidgetProvider: AppIntentTimelineProvider {
         let held = ReminderWidgetInfo.completions.compactMap { id, hold -> ReminderWidgetRow? in
             guard hold.listID == listID, hold.expires > now,
                   let reminder = store.calendarItem(withIdentifier: id) as? EKReminder,
-                  reminder.calendar.calendarIdentifier == listID, reminder.isCompleted,
-                  reminder.completionDate == hold.stamp else { return nil }
+                  reminder.calendar.calendarIdentifier == listID, hold.undo.matches(reminder, in: store) else { return nil }
             return row(for: reminder, hold: hold)
         }.sorted { ($0.hold?.row ?? 0, $0.id) < ($1.hold?.row ?? 0, $1.id) }
         let dates = [now] + Set(held.compactMap { $0.hold?.expires }).sorted()
         return dates.map { date in
-            var rows = incomplete
-            for item in held {
-                guard let hold = item.hold, hold.expires > date else { continue }
+            let visibleHolds = held.filter { ($0.hold?.expires ?? date) > date }
+            let heldIDs = Set(visibleHolds.map(\.id))
+            var rows = incomplete.filter { !heldIDs.contains($0.id) }
+            let remaining = rows.count
+            for item in visibleHolds {
+                guard let hold = item.hold else { continue }
                 rows.insert(item, at: min(max(0, hold.row), rows.count))
             }
             return ReminderWidgetEntry(date: date, listID: listID, title: list.title,
-                                       rows: rows, count: incomplete.count,
+                                       rows: rows, count: remaining,
                                        canComplete: list.allowsContentModifications)
         }
     }
@@ -128,6 +136,7 @@ struct ReminderWidgetProvider: AppIntentTimelineProvider {
     @MainActor
     private func row(for reminder: EKReminder, hold: ReminderWidgetInfo.Completion? = nil) -> ReminderWidgetRow {
         ReminderWidgetRow(id: reminder.calendarItemIdentifier, title: reminder.title ?? "",
+                          dueDate: ReminderDue(reminder.dueDateComponents)?.date,
                           repeats: reminder.hasRecurrenceRules, hold: hold)
     }
 }

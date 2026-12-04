@@ -32,10 +32,10 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
 final class RemindersSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func remindersHome() -> RemindersHomeViewController? {
+    func remindersHome(resetNavigation: Bool = true) -> RemindersHomeViewController? {
         guard let navigation = window?.rootViewController as? UINavigationController,
               let home = navigation.viewControllers.first as? RemindersHomeViewController else { return nil }
-        navigation.popToRootViewController(animated: false)
+        if resetNavigation { navigation.popToRootViewController(animated: false) }
         return home
     }
 

@@ -30,6 +30,12 @@ final class ReminderEditorViewController: UIViewController {
     private var isSaving = false
     private var focusedTitle = false
     private let focusNewTitle: Bool
+    let isQuickComposer: Bool
+    private var quickSchedulePanel: UIView?
+    private var quickLocationPanel: UIView?
+    private var quickScheduleButton: UIButton?
+    private var quickLocationButton: UIButton?
+    private var quickFlagButton: UIButton?
 
     private var savedDue: ReminderDue?
     private var savedRepeat: ReminderRepeat
@@ -44,7 +50,7 @@ final class ReminderEditorViewController: UIViewController {
     private var priority: Int
 
     init(reminder: EKReminder? = nil, listID: String?, suggestedDue: ReminderDue? = nil,
-         initialText: String? = nil, focusNewTitle: Bool = true, didSave: @escaping () -> Void) {
+         initialText: String? = nil, focusNewTitle: Bool = true, quick: Bool = false, didSave: @escaping () -> Void) {
         id = reminder?.calendarItemIdentifier
         detailsID = id
         details = ReminderDetailsStore.shared.details(for: id)
@@ -68,6 +74,7 @@ final class ReminderEditorViewController: UIViewController {
         priority = reminder?.priority ?? 0
         self.didSave = didSave
         self.focusNewTitle = focusNewTitle
+        isQuickComposer = quick
         super.init(nibName: nil, bundle: nil)
         text.text = initialText ?? reminder?.title
         notes.text = reminder?.notes
@@ -84,13 +91,16 @@ final class ReminderEditorViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = id == nil ? String(localized: "New Reminder") : String(localized: "Edit Reminder")
+        title = isQuickComposer ? String(localized: "Quick Reminder")
+            : id == nil ? String(localized: "New Reminder") : String(localized: "Edit Reminder")
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
-        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .save, primaryAction: UIAction { [weak self] _ in
-            self?.save()
-        })
+        let saveAction = UIAction { [weak self] _ in self?.save() }
+        navigationItem.rightBarButtonItem = isQuickComposer
+            ? UIBarButtonItem(title: String(localized: "Add"), style: .prominent, target: nil, action: nil)
+            : UIBarButtonItem(systemItem: .save, primaryAction: saveAction)
+        if isQuickComposer { navigationItem.rightBarButtonItem?.primaryAction = saveAction }
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "save-reminder"
         text.addAction(UIAction { [weak self] _ in self?.updateSaveAvailability() }, for: .editingChanged)
         updateSaveAvailability()
@@ -101,7 +111,7 @@ final class ReminderEditorViewController: UIViewController {
         notes.layer.cornerRadius = 10
         notes.accessibilityLabel = String(localized: "Notes")
         notes.accessibilityIdentifier = "reminder-notes"
-        notes.heightAnchor.constraint(greaterThanOrEqualToConstant: 72).isActive = true
+        notes.heightAnchor.constraint(greaterThanOrEqualToConstant: isQuickComposer ? 48 : 72).isActive = true
         notes.isScrollEnabled = false
         let notesLabel = UILabel()
         notesLabel.text = String(localized: "Notes")
@@ -112,7 +122,6 @@ final class ReminderEditorViewController: UIViewController {
         link.keyboardType = .URL
         link.autocapitalizationType = .none
         link.autocorrectionType = .no
-        form.add(row: ReminderForm.panel([text, notesLabel, notes]))
         text.accessibilityLabel = String(localized: "Title")
 
         dateSwitch.isOn = savedDue != nil
@@ -136,17 +145,24 @@ final class ReminderEditorViewController: UIViewController {
         datePicker.date = savedDue?.date ?? Date.now.addingTimeInterval(3600)
         datePicker.preferredDatePickerStyle = .compact
         datePicker.accessibilityIdentifier = "reminder-due"
+        if isQuickComposer {
+            datePicker.addAction(UIAction { [weak self] _ in self?.updateQuickControls() }, for: .valueChanged)
+        }
         let dateControls = ReminderForm.panel([
             ReminderForm.toggle(String(localized: "Date"), control: dateSwitch, id: "reminder-date"),
             ReminderForm.toggle(String(localized: "Time"), control: timeSwitch, id: "reminder-time"),
             datePicker, repeatButton, earlyAlertButton,
             ReminderForm.toggle(String(localized: "Urgent Alarm"), control: urgentSwitch, id: "reminder-urgent")
         ])
-        form.add(String(localized: "Schedule"), dateControls)
-        form.add(String(localized: "List"), ReminderForm.panel([listButton, sectionButton]))
-
         placeSwitch.isOn = savedLocation != nil
-        placeSwitch.addAction(UIAction { [weak self] _ in self?.updateVisibility(animated: true) }, for: .valueChanged)
+        placeSwitch.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if isQuickComposer, placeSwitch.isOn, selectedPlace == nil {
+                placeSwitch.isOn = false
+                showPlacePicker()
+            }
+            updateVisibility(animated: true)
+        }, for: .valueChanged)
         placeButton.configuration?.image = UIImage(systemName: "mappin.and.ellipse")
         placeButton.configuration?.imagePadding = 10
         placeButton.contentHorizontalAlignment = .leading
@@ -156,6 +172,22 @@ final class ReminderEditorViewController: UIViewController {
         placeHeight.isActive = true
         placeButton.addAction(UIAction { [weak self] _ in self?.showPlacePicker() }, for: .touchUpInside)
         updatePlaceButton()
+        let location = ReminderForm.toggle(String(localized: "Location Alert"), control: placeSwitch, id: "reminder-location")
+        let locationControls = [location, placeButton, proximityButton, radiusButton]
+        if isQuickComposer {
+            buildQuickComposer(notesLabel: notesLabel, schedule: dateControls, locationControls: locationControls)
+        } else {
+            form.add(row: ReminderForm.panel([text, notesLabel, notes]))
+            form.add(String(localized: "Schedule"), dateControls)
+            form.add(String(localized: "List"), ReminderForm.panel([listButton, sectionButton]))
+            buildFullOptions(locationControls)
+        }
+
+        updateVisibility()
+        updateMenus()
+    }
+
+    private func buildFullOptions(_ locationControls: [UIView]) {
         var detailsConfig = UIButton.Configuration.tinted()
         detailsConfig.title = String(localized: "Tags, Subtasks & Photos")
         detailsConfig.image = UIImage(systemName: "chevron.right")
@@ -166,15 +198,75 @@ final class ReminderEditorViewController: UIViewController {
         })
         detailsButton.contentHorizontalAlignment = .leading
         detailsButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        let location = ReminderForm.toggle(String(localized: "Location Alert"), control: placeSwitch, id: "reminder-location")
         link.accessibilityLabel = String(localized: "Link")
         form.add(String(localized: "Options"), ReminderForm.panel([
             detailsButton, ReminderForm.toggle(String(localized: "Flag"), control: flagSwitch, id: "reminder-flag"),
-            priorityButton, link, location, placeButton, proximityButton, radiusButton
-        ]))
+            priorityButton, link
+        ] + locationControls))
+    }
 
-        updateVisibility()
-        updateMenus()
+    private func buildQuickComposer(notesLabel: UILabel, schedule: UIView, locationControls: [UIView]) {
+        let scheduleButton = quickControl("Schedule", symbol: "calendar.badge.clock", id: "quick-reminder-schedule") { [weak self] in
+            guard let self, let panel = quickSchedulePanel else { return }
+            if panel.isHidden, !dateSwitch.isOn {
+                dateSwitch.isOn = true
+                timeSwitch.isOn = true
+            }
+            panel.isHidden.toggle()
+            updateVisibility(animated: true)
+        }
+        let locationButton = quickControl("Location", symbol: "location", id: "quick-reminder-location") { [weak self] in
+            guard let self, let panel = quickLocationPanel else { return }
+            if selectedPlace == nil {
+                showPlacePicker()
+            } else {
+                panel.isHidden.toggle()
+                updateVisibility(animated: true)
+            }
+        }
+        let flagButton = quickControl("Flag", symbol: "flag", id: "quick-reminder-flag") { [weak self] in
+            guard let self else { return }
+            flagSwitch.isOn.toggle()
+            updateQuickControls()
+        }
+        quickScheduleButton = scheduleButton
+        quickLocationButton = locationButton
+        quickFlagButton = flagButton
+
+        let tools = UIStackView(arrangedSubviews: [scheduleButton, locationButton, flagButton])
+        tools.distribution = .fillEqually
+        tools.spacing = 8
+        let location = ReminderForm.panel(locationControls)
+        quickSchedulePanel = schedule
+        quickLocationPanel = location
+        schedule.isHidden = savedDue == nil
+        location.isHidden = savedLocation == nil
+        form.add(row: ReminderForm.panel([listButton, sectionButton, text, notesLabel, notes, tools], spacing: 6))
+        form.add(row: schedule)
+        form.add(row: location)
+    }
+
+    private func quickControl(_ label: LocalizedStringResource, symbol: String, id: String,
+                              action: @escaping () -> Void) -> UIButton {
+        var configuration = UIButton.Configuration.tinted()
+        configuration.image = UIImage(systemName: symbol)
+        configuration.cornerStyle = .medium
+        let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
+        button.accessibilityLabel = String(localized: label)
+        button.accessibilityIdentifier = id
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        return button
+    }
+
+    private func updateQuickControls() {
+        quickScheduleButton?.configuration?.image = UIImage(systemName: dateSwitch.isOn ? "calendar.badge.checkmark" : "calendar.badge.clock")
+        quickLocationButton?.configuration?.image = UIImage(systemName: placeSwitch.isOn ? "location.fill" : "location")
+        quickFlagButton?.configuration?.image = UIImage(systemName: flagSwitch.isOn ? "flag.fill" : "flag")
+        quickScheduleButton?.accessibilityValue = dateSwitch.isOn ? datePicker.date.formatted(
+            date: .abbreviated, time: timeSwitch.isOn ? .shortened : .omitted
+        ) : nil
+        quickLocationButton?.accessibilityValue = placeSwitch.isOn ? selectedPlace?.address : nil
+        quickFlagButton?.accessibilityValue = flagSwitch.isOn ? String(localized: "On") : String(localized: "Off")
     }
 
     private func updatePlaceButton() {
@@ -183,8 +275,14 @@ final class ReminderEditorViewController: UIViewController {
 
     private func showPlacePicker() {
         let picker = ReminderLocationPickerViewController(place: selectedPlace, radius: Double(radius)) { [weak self] place in
-            self?.selectedPlace = place
-            self?.updatePlaceButton()
+            guard let self else { return }
+            selectedPlace = place
+            updatePlaceButton()
+            if isQuickComposer {
+                placeSwitch.isOn = true
+                quickLocationPanel?.isHidden = false
+                updateVisibility()
+            }
         }
         navigationController?.pushViewController(picker, animated: true)
     }
@@ -195,6 +293,7 @@ final class ReminderEditorViewController: UIViewController {
         if !timeSwitch.isOn && urgentSwitch.isOn && urgentSwitch.isEnabled {
             urgentSwitch.setOn(false, animated: animated && !UIAccessibility.isReduceMotionEnabled)
         }
+        updateQuickControls()
         form.updateLayout(animated: animated) {
             self.datePicker.isHidden = !self.dateSwitch.isOn
             self.repeatButton.isHidden = !self.dateSwitch.isOn

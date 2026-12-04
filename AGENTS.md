@@ -31,8 +31,8 @@ Luna is a family of native apps (UIKit, deployment target iOS 26).
   providers and hosted Luna infrastructure are deferred.
 
 - **Luna Reminders** (`com.hsanabria.luna.reminders`, target `LunaReminders`) —
-  a Lock Screen wallpaper editor with read-only EventKit access and Shortcuts
-  actions that render reminders, text, or a note image. See
+  an EventKit reminder workspace and Lock Screen wallpaper editor with Shortcuts
+  actions for reminders, lists, and wallpaper generation. See
   `claudedocs/reminders.md`.
 
 - **Orbit** is the standalone source editor, Mac build/install companion and

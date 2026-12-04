@@ -62,6 +62,8 @@ final class ReminderWallpaperPreview: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
+                                               name: ReminderChangeNotifications.didCommit, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
                                                name: UIApplication.significantTimeChangeNotification, object: nil)

@@ -3,21 +3,33 @@
 `LunaReminders` is a standalone UIKit app for iOS 26+. It uses
 `$(PRODUCT_BUNDLE_PREFIX).reminders` and the `LunaReminders` scheme.
 
-Create, edit, and complete reminders in Apple Reminders. Luna uses EventKit
-to read your lists. iOS requires full Reminders permission to read them.
-Luna refreshes the preview when EventKit reports a database change or
-the app becomes active. Each reminder wallpaper run fetches the selected
-list again. EventKit does not wake a suspended app or trigger Shortcuts when
-a reminder is added. To update the installed wallpaper automatically, run a
-shortcut with Apple's wallpaper action on a supported trigger, such as a
-time of day or when you close Apple Reminders.
+The **Reminders** tab is Luna’s workspace for the lists in your Reminders
+accounts. The overview shows Today, Scheduled, All Reminders, Flagged, Urgent,
+and Completed, then your lists and groups. Create and edit reminders or lists,
+complete and reopen tasks, and search across the workspace. Select multiple
+tasks to complete, reopen, move, or delete them together. Set dates, early
+alerts, repeats, location alerts,
+priority, notes, and links in a reminder’s editor. Set up sections from the
+list’s options menu and choose a section in the reminder editor. Luna stores
+groups, sections, flags, tags, subtasks, and photos locally. Create Smart Lists
+from filters, choose an icon or emoji for a list, and use Groceries for automatic
+grouping of common English grocery items. The list options menu can share active
+reminders as text or save a reusable checklist template. Templates save titles,
+notes, links, priorities, and sections. They start fresh without dates or alarms.
+
+Use **Urgent Alarm** with a future date and time to schedule the next occurrence
+through AlarmKit. Alarm permission is separate from Reminders access. Regular
+repeats use EventKit.
+
+EventKit manages the reminders and list data that it exposes. iOS requires full
+Reminders permission to access them.
 
 ## Wallpaper settings
 
-The app opens to a live preview with sample Lock Screen elements.
+The **Wallpaper** tab opens a live preview with sample Lock Screen elements.
 **Reminders** sets the list, sort order, maximum rows, and details to show.
-**Default List** follows Apple Reminders' default list, or Luna's saved
-default from an older version, and shows **Reminders** as the heading.
+**Default List** follows Apple Reminders' default list, or a default set in Luna,
+and shows **Reminders** as the heading.
 An explicitly selected list shows its own name. The automatic sort puts
 overdue reminders and items due or alerting today first, then items due or
 alerting in the next 24 hours. Each group is sorted newest first.
@@ -30,7 +42,7 @@ without the sample clock, widgets, notification, and controls.
 
 ## Shortcuts
 
-All three actions return a portrait PNG at the built-in display's native
+The three wallpaper actions return a portrait PNG at the built-in display's native
 resolution. Pass the output to Apple's wallpaper action to use it on the
 Lock Screen.
 
@@ -48,24 +60,40 @@ Lock Screen.
 
 The text and image actions work without Reminders access.
 
-## Completion notifications
+Use **Create Reminder** to add a task with optional notes, time, early alert,
+repeat, and location. The action returns a reminder you can pass to
+**Edit Reminder**, **Set Reminder Completion**, **Move Reminders**, or
+**Remove Reminders**. **Find Reminders** searches by text, list, due date,
+completion, flag, and tag. **Get Reminder Lists** and **Create Reminder List**
+return lists for other actions. A shortcut can also open, edit, or delete lists,
+create or delete groups and sections,
+read reminder details, and get upcoming reminders. **Create Reminder Section**
+returns a section to use in **Create Reminder** or **Edit Reminder**. Use
+**Open Reminder View**, **Search in Reminders**, and **Show Quick Reminder**
+to take a shortcut into the workspace. The settings actions read or change
+Luna’s default list, sort order, and notification switches.
 
-Tap the gear icon, then turn on **Completion Notifications** in **Automations**.
-The switch is off by default. Enabling it requests Reminders access and quiet
-notification permission if needed. Luna posts a quiet notification for each new
-completion across your Reminders lists. These notifications carry no reminder
-title or notes. Turning the switch off clears Luna's completion notifications.
+## Change notifications
 
-On iOS 27, use the **Notification** trigger in Shortcuts. Select **Luna Reminders**
-as the app and filter the title for `Luna.reminders.reminder.completed`. To refresh
-the Lock Screen, run **Generate Reminder Wallpaper** and pass the PNG to Apple's
-wallpaper action.
+Open **Automations** from the gear in either tab or the options menu inside a list.
+Switch on **Change Notifications** to send a quiet notification after Luna
+creates, edits, moves, completes, reopens, or deletes a reminder. Changes to
+lists, groups, sections, Smart Lists, and Luna’s default list also send it.
+The workspace and Luna’s Shortcuts actions share the same save path.
+Notifications carry no title or notes from the reminder itself.
 
-Luna checks on EventKit changes while it runs and when it becomes active.
-iOS does not wake Luna for a reminder completion while the app is suspended or
-closed. Open Luna Reminders to catch up on reminders that are still completed.
-The check also revisits the 24 hours before the latest detected completion to
-pick up out-of-order sync changes without repeating notifications.
+On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
+Reminders**, and filter the notification title for `Luna.reminders.changed`.
+Run **Generate Reminder Wallpaper** and pass the PNG to Apple’s wallpaper
+action. Each wallpaper run reads the selected list again.
+
+**Completion Notifications** remains available for automations that filter
+for `Luna.reminders.reminder.completed`. Luna checks for these completions on
+EventKit changes while it runs and when it becomes active. iOS does not wake
+Luna for changes made in another app while Luna is suspended or closed. Open
+Luna Reminders to catch up on reminders that are still completed. The check
+revisits up to 24 hours before the latest detected completion to handle
+out-of-order sync changes without repeating notifications.
 
 ## Simulator checks
 

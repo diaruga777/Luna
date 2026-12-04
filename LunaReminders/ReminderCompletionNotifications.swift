@@ -47,16 +47,7 @@ final class ReminderCompletionNotifications {
         guard enabled != isEnabled else { return }
         if enabled {
             try await store.requireAccess()
-            switch await center.notificationSettings().authorizationStatus {
-            case .authorized, .provisional:
-                break
-            case .notDetermined:
-                guard try await center.requestAuthorization(options: [.alert, .provisional]) else {
-                    throw ReminderProblem.notificationsDenied
-                }
-            default:
-                throw ReminderProblem.notificationsDenied
-            }
+            try await ReminderChangeNotifications.requestNotificationAccess()
             // EventKit records completion dates at whole-second precision.
             let start = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970))
             let existing = try await completions(since: start)

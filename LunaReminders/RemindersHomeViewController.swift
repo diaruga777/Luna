@@ -1,0 +1,225 @@
+import EventKit
+import UIKit
+
+final class RemindersHomeViewController: UITableViewController {
+    private enum Row {
+        case scope(ReminderScope, Int)
+        case list(EKCalendar, Int)
+        case group(ReminderGroup)
+    }
+
+    private struct Section {
+        var title: String?
+        var rows: [Row]
+    }
+
+    private let store = ReminderStore.shared
+    private var sections: [Section] = []
+    private var loadTask: Task<Void, Never>?
+
+    init() {
+        super.init(style: .insetGrouped)
+        title = String(localized: "Luna Reminders")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init()") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.backgroundColor = RemindersStyle.paper
+        navigationItem.largeTitleDisplayMode = .always
+        navigationController?.navigationBar.prefersLargeTitles = true
+
+        let settings = UIBarButtonItem(image: UIImage(systemName: "gearshape"), primaryAction: UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(ReminderAutomationSettings(), animated: true)
+        })
+        settings.accessibilityLabel = String(localized: "Automations")
+        let add = UIBarButtonItem(image: UIImage(systemName: "plus"))
+        add.accessibilityLabel = String(localized: "Add")
+        add.menu = UIMenu(children: [
+            UIAction(title: String(localized: "New Reminder"), image: UIImage(systemName: "checkmark.circle")) {
+                [weak self] _ in self?.quickReminder()
+            },
+            UIAction(title: String(localized: "New List"), image: UIImage(systemName: "list.bullet")) {
+                [weak self] _ in self?.newList()
+            },
+            UIAction(title: String(localized: "Templates"), image: UIImage(systemName: "square.on.square")) {
+                [weak self] _ in self?.browseTemplates()
+            },
+            UIAction(title: String(localized: "New Smart List"), image: UIImage(systemName: "line.3.horizontal.decrease")) {
+                [weak self] _ in self?.newSmartList()
+            },
+            UIAction(title: String(localized: "New Group"), image: UIImage(systemName: "folder.badge.plus")) {
+                [weak self] _ in self?.editGroup(nil)
+            }
+        ])
+        let search = UIBarButtonItem(image: UIImage(systemName: "magnifyingglass"), primaryAction: UIAction { [weak self] _ in
+            self?.open(.all, searching: "")
+        })
+        search.accessibilityLabel = String(localized: "Search")
+        navigationItem.rightBarButtonItems = [add, search, settings]
+
+        for notification in [.EKEventStoreChanged, ReminderChangeNotifications.didCommit,
+                             UIApplication.didBecomeActiveNotification, UIApplication.significantTimeChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(reload), name: notification, object: nil)
+        }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        reload()
+    }
+
+    @objc private func reload() {
+        loadTask?.cancel()
+        let authorized = ReminderStore.authorization == .fullAccess
+        navigationItem.rightBarButtonItems?.prefix(2).forEach { $0.isEnabled = authorized }
+        guard authorized else {
+            sections = []
+            tableView.reloadData()
+            var content = UIContentUnavailableConfiguration.empty()
+            content.image = UIImage(systemName: "checklist")
+            content.text = String(localized: "Connect your reminders")
+            content.button.title = ReminderStore.authorization == .notDetermined
+                ? String(localized: "Allow Access") : String(localized: "Open Settings")
+            content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.requestAccess() }
+            contentUnavailableConfiguration = content
+            return
+        }
+        contentUnavailableConfiguration = nil
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let items = try await store.reminders()
+                guard !Task.isCancelled else { return }
+                render(items)
+            } catch {
+                guard !Task.isCancelled else { return }
+                var content = UIContentUnavailableConfiguration.empty()
+                content.text = String(localized: "Couldn’t load reminders")
+                content.button.title = String(localized: "Try Again")
+                content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
+                contentUnavailableConfiguration = content
+            }
+        }
+    }
+
+    private func render(_ items: [EKReminder]) {
+        let detailsStore = ReminderDetailsStore.shared
+        let end = Calendar.current.dateInterval(of: .day, for: .now)?.end ?? .now
+        let views = ReminderScope.standard + ReminderSmartLists.all.map(ReminderScope.smart)
+        let rows = views.map { scope in
+            let count = items.count(where: {
+                scope.includes($0, details: detailsStore.details(for: $0.calendarItemIdentifier), endOfToday: end)
+            })
+            return Row.scope(scope, count)
+        }
+        let lists = store.lists
+        let groups = ReminderGroups.all
+        let groupedIDs = Set(groups.flatMap(\.listIDs))
+        let counts = Dictionary(grouping: items.filter { !$0.isCompleted }, by: { $0.calendar.calendarIdentifier })
+        func row(_ list: EKCalendar) -> Row {
+            .list(list, counts[list.calendarIdentifier]?.count ?? 0)
+        }
+        sections = [Section(title: String(localized: "Views"), rows: rows)]
+        let ungrouped = lists.filter { !groupedIDs.contains($0.calendarIdentifier) }.map(row)
+        sections.append(Section(title: String(localized: "My Lists"), rows: ungrouped))
+        for group in groups {
+            let members = group.listIDs.compactMap { id in lists.first { $0.calendarIdentifier == id } }.map(row)
+            sections.append(Section(rows: [.group(group)] + members))
+        }
+        tableView.reloadData()
+    }
+
+    private func requestAccess() {
+        if ReminderStore.authorization != .notDetermined {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            return
+        }
+        Task {
+            do { try await store.requireAccess() }
+            catch ReminderProblem.permission {}
+            catch { presentReminderError(error) }
+            reload()
+        }
+    }
+
+    func open(_ scope: ReminderScope, searching query: String? = nil) {
+        let workspace = RemindersViewController()
+        workspace.navigationItem.largeTitleDisplayMode = .never
+        navigationController?.pushViewController(workspace, animated: true)
+        workspace.show(scope, searching: query)
+    }
+
+    func quickReminder(text: String? = nil, listID: String? = nil) {
+        let editor = ReminderEditorViewController(listID: listID ?? store.defaultList?.calendarIdentifier,
+                                                  initialText: text) { [weak self] in self?.reload() }
+        present(UINavigationController(rootViewController: editor), animated: true)
+    }
+
+    private func newList() {
+        let editor = ReminderListEditorViewController(list: nil) { [weak self] id in
+            self?.open(.list(id))
+        }
+        present(UINavigationController(rootViewController: editor), animated: true)
+    }
+
+    private func browseTemplates() {
+        let browser = ReminderTemplatesViewController { [weak self] id in self?.open(.list(id)) }
+        present(UINavigationController(rootViewController: browser), animated: true)
+    }
+
+    private func newSmartList() {
+        let editor = ReminderSmartListEditor { [weak self] list in
+            if let list { self?.open(.smart(list)) }
+        }
+        present(UINavigationController(rootViewController: editor), animated: true)
+    }
+
+    private func editGroup(_ group: ReminderGroup?) {
+        present(UINavigationController(rootViewController: ReminderGroupEditor(group: group)), animated: true)
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        sections[section].rows.count
+    }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        sections[section].title
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell()
+        var content = UIListContentConfiguration.valueCell()
+        switch sections[indexPath.section].rows[indexPath.row] {
+        case .scope(let scope, let count):
+            content.text = scope.title
+            content.image = UIImage(systemName: scope.symbol)
+            content.secondaryText = count.formatted()
+            cell.accessibilityIdentifier = "reminder-view-\(scope.symbol)"
+        case .list(let list, let count):
+            let profile = ReminderListProfiles.profile(for: list.calendarIdentifier)
+            content.text = profile.emoji.map { $0 + "  " + list.title } ?? list.title
+            if profile.emoji == nil { content.image = UIImage(systemName: profile.symbol) }
+            content.imageProperties.tintColor = list.cgColor.map(UIColor.init(cgColor:))
+            content.secondaryText = count.formatted()
+        case .group(let group):
+            content.text = group.name
+            content.textProperties.font = .preferredFont(forTextStyle: .headline)
+            content.image = UIImage(systemName: "folder")
+        }
+        cell.contentConfiguration = content
+        cell.accessoryType = .disclosureIndicator
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        switch sections[indexPath.section].rows[indexPath.row] {
+        case .scope(let scope, _): open(scope)
+        case .list(let list, _): open(.list(list.calendarIdentifier))
+        case .group(let group): editGroup(group)
+        }
+    }
+}

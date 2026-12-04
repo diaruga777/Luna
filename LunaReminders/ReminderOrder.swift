@@ -1,3 +1,4 @@
+import AppIntents
 import EventKit
 
 enum ReminderOrder: String, CaseIterable, Codable {
@@ -106,4 +107,12 @@ enum ReminderOrder: String, CaseIterable, Codable {
         case .orderedSame: return a.calendarItemIdentifier < b.calendarItemIdentifier
         }
     }
+}
+
+extension ReminderOrder: AppEnum {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Reminder Sort Order"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .automatic: "Due Soon, Then Newest", .due: "Due Date", .newest: "Newest First",
+        .title: "Title", .priority: "Priority"
+    ]
 }

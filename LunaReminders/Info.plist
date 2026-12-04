@@ -4,8 +4,12 @@
 <dict>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSAlarmKitUsageDescription</key>
+    <string>Ring an alarm for reminders you mark urgent.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Use your current location when you choose where a reminder should alert you.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Read your reminders to make Lock Screen wallpapers and notify you when a reminder is completed.</string>
+    <string>See and edit your reminder lists, schedule alerts, and make reminder wallpapers.</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

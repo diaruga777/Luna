@@ -1,10 +1,83 @@
 import XCTest
 
 final class ReminderFlowTests: XCTestCase {
+    func testListSectionsAndBatchCompletion() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let listName = "Weekend " + UUID().uuidString.prefix(5)
+        let task = "Pick up film"
+        app.launch()
+
+        let all = app.cells["reminder-view-tray"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        all.tap()
+        let lists = app.buttons["reminder-lists"]
+        XCTAssertTrue(lists.waitForExistence(timeout: 10))
+        lists.tap()
+        app.buttons["New List"].tap()
+        let name = app.textFields["list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["save-list"].tap()
+
+        let heading = app.staticTexts["reminder-heading"]
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: listName, timeout: 5))
+        app.buttons["reminder-options"].tap()
+        app.buttons["Sections"].tap()
+        app.buttons["New Section"].tap()
+        let sectionAlert = app.alerts["New Section"]
+        sectionAlert.textFields.firstMatch.typeText("Errands")
+        sectionAlert.buttons["Save"].tap()
+        app.buttons["new-reminder"].tap()
+        let text = app.textFields["reminder-text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText(task)
+        let section = app.buttons["reminder-section"]
+        for _ in 0..<4 where !section.isHittable { app.swipeUp() }
+        section.tap()
+        app.buttons["Errands"].tap()
+        app.buttons["save-reminder"].tap()
+
+        let row = app.staticTexts[task]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Errands"].exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Luna reminder workspace"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        row.tap()
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText(" and prints")
+        app.buttons["save-reminder"].tap()
+        XCTAssertTrue(app.staticTexts[task + " and prints"].waitForExistence(timeout: 5))
+        app.buttons["new-reminder"].tap()
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText("Buy picnic supplies")
+        app.buttons["save-reminder"].tap()
+
+        app.buttons["reminder-options"].tap()
+        app.buttons["Select Reminders"].tap()
+        app.staticTexts[task + " and prints"].tap()
+        app.staticTexts["Buy picnic supplies"].tap()
+        app.buttons["reminder-batch-actions"].tap()
+        app.buttons["Complete"].tap()
+        XCTAssertTrue(app.staticTexts["All caught up"].waitForExistence(timeout: 5))
+
+        app.buttons["reminder-options"].tap()
+        app.buttons["Delete List"].tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
+    }
+
     func testCompletionNotificationSwitchPersistsAcrossLaunches() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
+        app.tabBars.buttons["Wallpaper"].tap()
 
         let automations = app.buttons["Automations"]
         XCTAssertTrue(automations.waitForExistence(timeout: 10))
@@ -20,6 +93,7 @@ final class ReminderFlowTests: XCTestCase {
 
         app.terminate()
         app.launch()
+        app.tabBars.buttons["Wallpaper"].tap()
         automations.tap()
         XCTAssertEqual(toggle.value as? String, "1")
         toggle.tap()
@@ -27,10 +101,11 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
-    func testWallpaperEditorIsHomeAndPersistsAppearance() throws {
+    func testWallpaperEditorPersistsAppearance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
+        app.tabBars.buttons["Wallpaper"].tap()
 
         let preview = app.images["Reminder wallpaper preview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
@@ -59,6 +134,7 @@ final class ReminderFlowTests: XCTestCase {
 
         app.terminate()
         app.launch()
+        app.tabBars.buttons["Wallpaper"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 6))
         tabs.buttons["Appearance"].tap()
         XCTAssertEqual(bullet.label, nextBullet)
@@ -74,10 +150,12 @@ final class ReminderFlowTests: XCTestCase {
         reminders.launch()
         let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
         shortcuts.launch()
+        let intro = shortcuts.buttons["Continue"]
+        if intro.exists, intro.isHittable { intro.tap() }
         let library = shortcuts.buttons["Library"]
         if library.exists, library.isHittable { library.tap() }
         let allShortcuts = shortcuts.buttons["All Shortcuts"]
-        if allShortcuts.exists, allShortcuts.isHittable { allShortcuts.tap() }
+        if #unavailable(iOS 27), allShortcuts.exists, allShortcuts.isHittable { allShortcuts.tap() }
 
         let wallpaper = shortcuts.otherElements["Reminder Wallpaper"].firstMatch
         if !wallpaper.exists {
@@ -87,10 +165,13 @@ final class ReminderFlowTests: XCTestCase {
             appHeading.tap()
         }
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 5))
+        let image = shortcuts.otherElements["Image Wallpaper"].firstMatch
+        for _ in 0..<3 where !image.exists { shortcuts.swipeUp() }
+        XCTAssertTrue(image.exists)
         let text = shortcuts.otherElements["Text Wallpaper"].firstMatch
-        XCTAssertTrue(text.exists)
-        XCTAssertTrue(shortcuts.otherElements["Image Wallpaper"].firstMatch.exists)
-        XCTAssertFalse(shortcuts.otherElements["Create Reminder"].firstMatch.exists)
+        for _ in 0..<3 where !text.isHittable { shortcuts.swipeDown() }
+        XCTAssertTrue(text.isHittable)
+        XCTAssertTrue(shortcuts.otherElements["Create Reminder"].firstMatch.exists)
         if shortcuts.alerts.buttons["OK"].exists { shortcuts.alerts.buttons["OK"].tap() }
 
         text.tap()

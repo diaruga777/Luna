@@ -1,6 +1,10 @@
 import AppIntents
 import EventKit
 import OSLog
+import WidgetKit
+#if !REMINDERS_WIDGET
+import UIKit
+#endif
 
 struct SetWidgetReminderCompletion: AppIntent {
     static let title: LocalizedStringResource = "Set Reminder Completion"
@@ -73,13 +77,40 @@ struct SetWidgetReminderCompletion: AppIntent {
                 #else
                 let undo = try await store.completeWithUndo(reminderID)
                 #endif
-                ReminderWidgetInfo.record(undo.map { .init(row: row, listID: listID, undo: $0) }, for: reminderID)
+                let hold = undo.map { ReminderWidgetInfo.Completion(row: row, listID: listID, undo: $0) }
+                ReminderWidgetInfo.record(hold, for: reminderID)
+                if let hold { requestExpiryRefresh(for: hold) }
             }
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "LunaReminders", category: "Widgets")
                 .error("Couldn’t update reminder: \(error.localizedDescription, privacy: .public)")
         }
         return .result()
+    }
+
+    @MainActor
+    private func requestExpiryRefresh(for hold: ReminderWidgetInfo.Completion) {
+        // WidgetKit can coalesce closely spaced timeline entries. Also request
+        // a refresh after the undo period when this process is still running.
+        #if !REMINDERS_WIDGET
+        let application = UIApplication.shared
+        var backgroundTask = UIBackgroundTaskIdentifier.invalid
+        func endBackgroundTask() {
+            guard backgroundTask != .invalid else { return }
+            application.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+        backgroundTask = application.beginBackgroundTask(withName: "Refresh reminder widget", expirationHandler: endBackgroundTask)
+        #endif
+
+        Task {
+            #if !REMINDERS_WIDGET
+            defer { endBackgroundTask() }
+            #endif
+            try? await Task.sleep(for: .seconds(max(0, hold.expires.timeIntervalSinceNow) + 0.2))
+            guard ReminderWidgetInfo.completions[reminderID]?.stamp == hold.stamp else { return }
+            WidgetCenter.shared.reloadTimelines(ofKind: ReminderWidgetInfo.kind)
+        }
     }
 }
 

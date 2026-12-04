@@ -82,7 +82,10 @@ struct ReminderWidgetProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: ChooseWidgetReminderList, in context: Context) async -> Timeline<ReminderWidgetEntry> {
         let entries = await entries(for: configuration.list?.id)
-        return Timeline(entries: entries, policy: .after(entries[0].date.addingTimeInterval(Self.refreshInterval)))
+        let policy: TimelineReloadPolicy = entries.count > 1
+            ? .atEnd
+            : .after(entries[0].date.addingTimeInterval(Self.refreshInterval))
+        return Timeline(entries: entries, policy: policy)
     }
 
     @MainActor

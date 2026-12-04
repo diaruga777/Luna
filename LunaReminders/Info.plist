@@ -23,6 +23,8 @@
     <false/>
     <key>NSAlarmKitUsageDescription</key>
     <string>Ring an alarm for reminders you mark urgent.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Scan text from photos and documents to add it to reminders.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Use your current location when you choose where a reminder should alert you.</string>
     <key>NSRemindersFullAccessUsageDescription</key>

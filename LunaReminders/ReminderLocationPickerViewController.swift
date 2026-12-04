@@ -3,13 +3,11 @@ import MapKit
 import UIKit
 
 final class ReminderLocationPickerViewController: UIViewController {
-    private enum LocationRequest { case idle, permission, fix }
-
     private let searchBar = UISearchBar()
     private let map = MKMapView()
     private let results = UITableView(frame: .zero, style: .plain)
     private let marker = MKPointAnnotation()
-    private let locationManager = CLLocationManager()
+    private let currentLocation = ReminderCurrentLocation()
     private let currentLocationButton = UIButton(configuration: .tinted())
     private let selectedLabel = UILabel()
     private let radius: Double
@@ -17,7 +15,6 @@ final class ReminderLocationPickerViewController: UIViewController {
     private var place: ReminderPlace?
     private var matches: [MKMapItem] = []
     private var activeSearch: MKLocalSearch?
-    private var locationRequest = LocationRequest.idle
     private lazy var mapResultsHeight = map.heightAnchor.constraint(equalTo: results.heightAnchor, multiplier: 0.8)
 
     init(place: ReminderPlace?, radius: Double, onSelect: @escaping (ReminderPlace) -> Void) {
@@ -112,8 +109,6 @@ final class ReminderLocationPickerViewController: UIViewController {
             crosshair.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        locationManager.delegate = self
-        locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         if let place { display(place) }
         else { updateSelection() }
     }
@@ -170,20 +165,22 @@ final class ReminderLocationPickerViewController: UIViewController {
     }
 
     private func requestCurrentLocation() {
-        guard locationRequest == .idle else { return }
+        guard !currentLocation.isRequesting else { return }
         currentLocationButton.configuration?.showsActivityIndicator = true
         currentLocationButton.isEnabled = false
-        locationRequest = .permission
-        if locationManager.authorizationStatus == .notDetermined {
-            locationManager.requestWhenInUseAuthorization()
-        } else {
-            locationManagerDidChangeAuthorization(locationManager)
+        currentLocation.request { [weak self] place in
+            guard let self else { return }
+            if let place {
+                choose(place)
+            } else {
+                finishLocationRequest()
+                showLocationUnavailable()
+            }
         }
     }
 
     private func finishLocationRequest() {
-        locationRequest = .idle
-        locationManager.stopUpdatingLocation()
+        currentLocation.cancel()
         currentLocationButton.configuration?.showsActivityIndicator = false
         currentLocationButton.isEnabled = true
     }
@@ -259,7 +256,7 @@ extension ReminderLocationPickerViewController: UISearchBarDelegate, UITableView
     }
 }
 
-extension ReminderLocationPickerViewController: MKMapViewDelegate, CLLocationManagerDelegate {
+extension ReminderLocationPickerViewController: MKMapViewDelegate {
     func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
         guard let circle = overlay as? MKCircle else { return MKOverlayRenderer(overlay: overlay) }
         let renderer = MKCircleRenderer(circle: circle)
@@ -267,35 +264,5 @@ extension ReminderLocationPickerViewController: MKMapViewDelegate, CLLocationMan
         renderer.strokeColor = RemindersStyle.accent.withAlphaComponent(0.7)
         renderer.lineWidth = 1.5
         return renderer
-    }
-
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard locationRequest == .permission else { return }
-        switch manager.authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways:
-            locationRequest = .fix
-            manager.requestLocation()
-        case .notDetermined:
-            break
-        default:
-            finishLocationRequest()
-            showLocationUnavailable()
-        }
-    }
-
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard locationRequest == .fix else { return }
-        guard let location = locations.last else {
-            finishLocationRequest()
-            showLocationUnavailable()
-            return
-        }
-        choose(ReminderPlace(address: String(localized: "Current Location"), coordinate: location.coordinate))
-    }
-
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        guard locationRequest == .fix else { return }
-        finishLocationRequest()
-        showLocationUnavailable()
     }
 }

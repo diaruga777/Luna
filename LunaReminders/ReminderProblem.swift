@@ -8,6 +8,7 @@ enum ReminderProblem: LocalizedError {
     case repeatNeedsDate, missingReminder, earlyAlertNeedsTime, invalidEarlyAlert, invalidRepeatInterval, invalidRepeatDays, invalidRepeatEnd
     case emptyGroupName, missingGroup, workspaceUnavailable, urgentNeedsFutureTime, alarmsDenied
     case emptyReminderTitle, emptySectionName, missingSection
+    case currentLocationUnavailable, noCapturedText, textCaptureFailed
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +34,9 @@ enum ReminderProblem: LocalizedError {
         case .missingGroup: return String(localized: "That group could not be found.")
         case .emptySectionName: return String(localized: "Enter a section name.")
         case .missingSection: return String(localized: "That section could not be found.")
+        case .currentLocationUnavailable: return String(localized: "Couldn’t get your current location.")
+        case .noCapturedText: return String(localized: "Couldn’t find readable text in the image.")
+        case .textCaptureFailed: return String(localized: "Couldn’t read the image.")
         case .emptyReminderTitle: return String(localized: "Enter some reminder text.")
         case .permission: return String(localized: "Allow Reminders access in Settings to use your lists.")
         case .notificationsDenied: return String(localized: "Allow notifications for Luna Reminders in Settings, then try again.")

@@ -1,13 +1,14 @@
 import EventKit
 import UIKit
 
-final class ReminderEditorViewController: UIViewController {
+final class ReminderEditorViewController: UIViewController, UIAdaptivePresentationControllerDelegate {
     private let store = ReminderStore.shared
     private var id: String?
     private var detailsID: String?
     private var details: ReminderDetails
     private var newPhotos: [UUID: Data] = [:]
     private let didSave: () -> Void
+    var didClose: (() -> Void)?
 
     private let form = ReminderForm()
     private let text = ReminderForm.field(placeholder: String(localized: "Reminder title"), id: "reminder-text", inset: true)
@@ -38,6 +39,8 @@ final class ReminderEditorViewController: UIViewController {
     private var quickFlagButton: UIButton?
 
     private var savedDue: ReminderDue?
+    private let initialDue: ReminderDue?
+    private let initialLocation: ReminderLocation?
     private var savedRepeat: ReminderRepeat
     private var savedEarlyAlert: ReminderEarlyAlert
     private var earlyAlert: ReminderEarlyAlert
@@ -50,7 +53,8 @@ final class ReminderEditorViewController: UIViewController {
     private var priority: Int
 
     init(reminder: EKReminder? = nil, listID: String?, suggestedDue: ReminderDue? = nil,
-         initialText: String? = nil, focusNewTitle: Bool = true, quick: Bool = false, didSave: @escaping () -> Void) {
+         initialText: String? = nil, focusNewTitle: Bool = true, quick: Bool = false,
+         inlineChanges: InlineReminderEdit? = nil, didSave: @escaping () -> Void) {
         id = reminder?.calendarItemIdentifier
         detailsID = id
         details = ReminderDetailsStore.shared.details(for: id)
@@ -58,19 +62,21 @@ final class ReminderEditorViewController: UIViewController {
         savedRepeat = ReminderRepeat(rules: reminder?.recurrenceRules)
         savedEarlyAlert = ReminderEarlyAlert(reminder: reminder)
         earlyAlert = savedEarlyAlert
-        savedLocation = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil })
-            .flatMap { alarm in
-                guard let location = alarm.structuredLocation, let point = location.geoLocation else { return nil }
-                let name = location.title ?? String(localized: "Selected Location")
-                return ReminderLocation(place: ReminderPlace(address: name, coordinate: point.coordinate),
-                                        proximity: alarm.proximity == .leave ? .leaving : .arriving,
-                                        radius: location.radius)
-            }
+        savedLocation = ReminderLocation(reminder: reminder)
+        if let inlineChanges {
+            initialDue = reminder == nil || inlineChanges.due != inlineChanges.originalDue ? inlineChanges.due : savedDue
+            initialLocation = inlineChanges.location != inlineChanges.originalLocation ? inlineChanges.location : savedLocation
+            if inlineChanges.isFlagged != inlineChanges.originalDetails.isFlagged { details.isFlagged = inlineChanges.isFlagged }
+            if inlineChanges.tags != inlineChanges.originalDetails.tags { details.tags = inlineChanges.tags }
+        } else {
+            initialDue = savedDue
+            initialLocation = savedLocation
+        }
         self.listID = reminder?.calendar?.calendarIdentifier ?? listID
         repeatChoice = savedRepeat
-        selectedPlace = savedLocation?.place
-        proximity = savedLocation?.proximity ?? .arriving
-        radius = savedLocation.flatMap { Int(exactly: $0.radius.rounded()) } ?? 200
+        selectedPlace = initialLocation?.place
+        proximity = initialLocation?.proximity ?? .arriving
+        radius = initialLocation.flatMap { Int(exactly: $0.radius.rounded()) } ?? 200
         priority = reminder?.priority ?? 0
         self.didSave = didSave
         self.focusNewTitle = focusNewTitle
@@ -80,7 +86,8 @@ final class ReminderEditorViewController: UIViewController {
         notes.text = reminder?.notes
         link.text = reminder?.url?.absoluteString
         flagSwitch.isOn = details.isFlagged
-        urgentSwitch.isOn = details.alarmID != nil
+        urgentSwitch.isOn = details.alarmID != nil && (inlineChanges == nil || initialDue == savedDue
+            || (initialDue?.includesTime == true && (initialDue?.date ?? .distantPast) > .now))
         urgentSwitch.isEnabled = reminder?.isCompleted != true
     }
 
@@ -89,12 +96,21 @@ final class ReminderEditorViewController: UIViewController {
 
     override func loadView() { view = form }
 
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        didClose?()
+    }
+
+    private func close() {
+        let didClose = didClose
+        dismiss(animated: true, completion: didClose)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = isQuickComposer ? String(localized: "Quick Reminder")
             : id == nil ? String(localized: "New Reminder") : String(localized: "Edit Reminder")
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
+            self?.close()
         })
         let saveAction = UIAction { [weak self] _ in self?.save() }
         navigationItem.rightBarButtonItem = isQuickComposer
@@ -124,8 +140,8 @@ final class ReminderEditorViewController: UIViewController {
         link.autocorrectionType = .no
         text.accessibilityLabel = String(localized: "Title")
 
-        dateSwitch.isOn = savedDue != nil
-        timeSwitch.isOn = savedDue?.includesTime == true
+        dateSwitch.isOn = initialDue != nil
+        timeSwitch.isOn = initialDue?.includesTime == true
         dateSwitch.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             if !dateSwitch.isOn { timeSwitch.setOn(false, animated: !UIAccessibility.isReduceMotionEnabled) }
@@ -142,7 +158,7 @@ final class ReminderEditorViewController: UIViewController {
             timeSwitch.setOn(true, animated: !UIAccessibility.isReduceMotionEnabled)
             updateVisibility(animated: true)
         }, for: .valueChanged)
-        datePicker.date = savedDue?.date ?? Date.now.addingTimeInterval(3600)
+        datePicker.date = initialDue?.date ?? Date.now.addingTimeInterval(3600)
         datePicker.preferredDatePickerStyle = .compact
         datePicker.accessibilityIdentifier = "reminder-due"
         if isQuickComposer {
@@ -154,7 +170,7 @@ final class ReminderEditorViewController: UIViewController {
             datePicker, repeatButton, earlyAlertButton,
             ReminderForm.toggle(String(localized: "Urgent Alarm"), control: urgentSwitch, id: "reminder-urgent")
         ])
-        placeSwitch.isOn = savedLocation != nil
+        placeSwitch.isOn = initialLocation != nil
         placeSwitch.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             if isQuickComposer, placeSwitch.isOn, selectedPlace == nil {
@@ -239,8 +255,8 @@ final class ReminderEditorViewController: UIViewController {
         let location = ReminderForm.panel(locationControls)
         quickSchedulePanel = schedule
         quickLocationPanel = location
-        schedule.isHidden = savedDue == nil
-        location.isHidden = savedLocation == nil
+        schedule.isHidden = initialDue == nil
+        location.isHidden = initialLocation == nil
         form.add(row: ReminderForm.panel([listButton, sectionButton, text, notesLabel, notes, tools], spacing: 6))
         form.add(row: schedule)
         form.add(row: location)
@@ -576,7 +592,7 @@ final class ReminderEditorViewController: UIViewController {
             savedAlarm = true
             if alarm != updatedDetails.alarmID { ReminderAlarms.cancel(alarm) }
             didSave()
-            dismiss(animated: true)
+            close()
         } catch {
             presentReminderError(error)
         }

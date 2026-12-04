@@ -46,7 +46,21 @@ struct ReminderPlace: Equatable {
     }
 }
 
-struct ReminderLocation {
+struct ReminderLocation: Equatable {
+    init(place: ReminderPlace, proximity: ReminderProximity, radius: Double) {
+        self.place = place
+        self.proximity = proximity
+        self.radius = radius
+    }
+
+    init?(reminder: EKReminder?) {
+        guard let alarm = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil }),
+              let location = alarm.structuredLocation, let point = location.geoLocation else { return nil }
+        let name = location.title ?? String(localized: "Selected Location")
+        self.init(place: ReminderPlace(address: name, coordinate: point.coordinate),
+                  proximity: alarm.proximity == .leave ? .leaving : .arriving, radius: location.radius)
+    }
+
     let place: ReminderPlace
     var proximity: ReminderProximity
     var radius: Double
@@ -74,4 +88,86 @@ struct ReminderDraft {
     var repeatChoice: ReminderRepeat?
     var earlyAlert: ReminderEarlyAlert?
     var priority = 0
+}
+
+@MainActor
+final class InlineReminderEdit {
+    let reminder: EKReminder
+    let id: String?
+    var preview: EKReminder? { id == nil ? reminder : nil }
+    let originalDue: ReminderDue?
+    let originalLocation: ReminderLocation?
+    let originalDetails: ReminderDetails
+    var due: ReminderDue? {
+        didSet { preview?.dueDateComponents = due?.components }
+    }
+    var location: ReminderLocation?
+    var isFlagged: Bool
+    var tags: [String]
+    private var savedID: String?
+    var persistedID: String? { savedID ?? id }
+
+    init(reminder: EKReminder, isNew: Bool, details: ReminderDetails) {
+        self.reminder = reminder
+        id = isNew ? nil : reminder.calendarItemIdentifier
+        originalDue = ReminderDue(reminder.dueDateComponents)
+        originalLocation = ReminderLocation(reminder: reminder)
+        originalDetails = details
+        due = originalDue
+        location = originalLocation
+        isFlagged = details.isFlagged
+        tags = details.tags
+    }
+
+    func alarmReplacement(for title: String, store: ReminderStore) throws -> ReminderDue? {
+        guard let id, ReminderDetailsStore.shared.details(for: id).alarmID != nil else { return nil }
+        let current = try store.reminder(id: id)
+        let currentDue = ReminderDue(current.dueDateComponents)
+        let finalDue = due != originalDue ? due : currentDue
+        guard !current.isCompleted, title != current.title || finalDue != currentDue,
+              let finalDue, finalDue.includesTime, finalDue.date > .now else { return nil }
+        return finalDue
+    }
+
+    func save(title: String, replacementAlarm: UUID?, store: ReminderStore,
+              detailsStore: ReminderDetailsStore) throws -> EKReminder {
+        let currentID = persistedID
+        let current = try currentID.map { try store.reminder(id: $0) }
+        let currentDue = ReminderDue(current?.dueDateComponents)
+        let updateDue = current == nil || due != originalDue
+        let finalDue = updateDue ? due : currentDue
+        let updateLocation = current == nil || location != originalLocation
+        var details = detailsStore.details(for: currentID)
+        let previousDetails = details
+        let oldAlarm = details.alarmID
+        if let replacementAlarm {
+            details.alarmID = replacementAlarm
+        } else if updateDue && (finalDue?.includesTime != true || (finalDue?.date ?? .distantPast) <= .now) {
+            details.alarmID = nil
+        }
+        if isFlagged != originalDetails.isFlagged { details.isFlagged = isFlagged }
+        if tags != originalDetails.tags { details.tags = tags }
+        let draft = ReminderDraft(title: title, notes: current?.notes ?? "", link: current?.url,
+                                  listID: (current ?? reminder).calendar.calendarIdentifier, due: finalDue,
+                                  location: location,
+                                  repeatChoice: finalDue == nil && current?.hasRecurrenceRules == true ? .never : nil,
+                                  priority: current?.priority ?? 0)
+        let saved: EKReminder
+        let changedReminder: Bool
+        if let current, current.title == title, !updateDue, !updateLocation {
+            saved = current
+            changedReminder = false
+        } else {
+            saved = try store.save(draft, editing: currentID, updateDue: updateDue,
+                                   updateLocation: updateLocation, notify: false)
+            savedID = saved.calendarItemIdentifier
+            changedReminder = true
+        }
+        try detailsStore.save(details, id: saved.calendarItemIdentifier, replacing: currentID)
+        if oldAlarm != details.alarmID { ReminderAlarms.cancel(oldAlarm) }
+        if changedReminder || details != previousDetails {
+            ReminderChangeNotifications.committed(currentID == nil ? .created : .edited)
+        }
+        return saved
+    }
 }

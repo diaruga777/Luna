@@ -147,6 +147,91 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
     }
 
+    func testInlineControlsAndKeyboardDismissal() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let listName = "Inline " + UUID().uuidString.prefix(5)
+        app.launch()
+
+        let workspace = app.buttons["reminder-view-tray"]
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        app.buttons["reminder-lists"].tap()
+        app.buttons["New List"].tap()
+        let name = app.textFields["list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["save-list"].tap()
+        XCTAssertTrue(app.staticTexts["reminder-heading"].wait(for: \.label, toEqual: listName, timeout: 5))
+
+        let blank = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45))
+        let draft = app.tables.cells["inline-reminder-row"]
+        let title = draft.textFields["inline-reminder-title"]
+        let keyboard = app.keyboards.firstMatch
+        blank.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+        let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.28))
+        scrollStart.press(forDuration: 0.03, thenDragTo: scrollEnd)
+        XCTAssertTrue(draft.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+
+        blank.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let task = "Bring a camera"
+        title.typeText(task)
+        draft.buttons["inline-reminder-time"].tap()
+        app.buttons["Tomorrow"].tap()
+        draft.buttons["inline-reminder-tags"].tap()
+        app.buttons["New Tag"].tap()
+        let tag = draft.textFields["inline-reminder-new-tag"]
+        XCTAssertTrue(tag.waitForExistence(timeout: 5))
+        tag.typeText("Weekend\n")
+        draft.buttons["inline-reminder-flag"].tap()
+        XCTAssertEqual(draft.buttons["inline-reminder-flag"].label, "Unflag")
+        draft.buttons["inline-reminder-location"].tap()
+        XCTAssertTrue(app.buttons["Current Location"].exists)
+        app.buttons["Custom"].tap()
+        XCTAssertTrue(app.textFields["reminder-text"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches["reminder-date"].value as? String, "1")
+        app.navigationBars["New Reminder"].buttons["Cancel"].tap()
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        draft.buttons["inline-reminder-save"].tap()
+
+        let row = app.staticTexts[task]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, task)
+        XCTAssertLessThanOrEqual(draft.frame.maxY, keyboard.frame.minY + 1)
+        XCTAssertEqual(draft.buttons["inline-reminder-flag"].label, "Unflag")
+        XCTAssertEqual(draft.buttons["inline-reminder-tags"].value as? String, "Weekend")
+        XCTAssertNotNil(draft.buttons["inline-reminder-time"].value)
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: task.count))
+        XCTAssertEqual(title.value as? String ?? "", "")
+        scrollStart.press(forDuration: 0.03, thenDragTo: scrollEnd)
+        XCTAssertTrue(draft.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["All caught up"].waitForExistence(timeout: 5))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        app.buttons["reminder-lists"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", String(listName))).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["reminder-heading"].wait(for: \.label, toEqual: listName, timeout: 5))
+        XCTAssertTrue(app.staticTexts["All caught up"].waitForExistence(timeout: 5))
+        XCTAssertFalse(row.exists)
+
+        app.buttons["reminder-options"].tap()
+        app.buttons["Delete List"].tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(app.staticTexts["reminder-heading"].wait(for: \.label, toEqual: "All Reminders", timeout: 5))
+    }
+
     func testCompletionNotificationSwitchPersistsAcrossLaunches() {
         continueAfterFailure = false
         let app = XCUIApplication()

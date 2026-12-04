@@ -1,4 +1,5 @@
 import EventKit
+import VisionKit
 import UIKit
 
 enum ReminderScope: Equatable {
@@ -58,7 +59,7 @@ enum ReminderScope: Equatable {
     }
 }
 
-final class RemindersViewController: UIViewController {
+final class RemindersViewController: UIViewController, UIGestureRecognizerDelegate {
     private let store = ReminderStore.shared
     private let detailsStore = ReminderDetailsStore.shared
     private let table = UITableView(frame: .zero, style: .plain)
@@ -69,7 +70,7 @@ final class RemindersViewController: UIViewController {
     private let addButton = UIButton(configuration: .prominentGlass())
     private lazy var cancelDraftButton: UIBarButtonItem = {
         let item = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
-            self?.cancelDraft()
+            self?.clearInlineEditor()
             self?.render()
         })
         item.accessibilityIdentifier = "cancel-new-reminder"
@@ -99,19 +100,17 @@ final class RemindersViewController: UIViewController {
     private var rowsByID: [String: EKReminder] = [:]
     private var groupNames: [GroupID: String] = [:]
     private var dataSource: RowsDataSource!
-    private let composerTitle = ReminderForm.field(placeholder: String(localized: "Reminder title"), id: "inline-reminder-title", inset: true)
-    private let composer = UIStackView()
-    private let composerSave = UIButton(configuration: .filled())
-    private var composerItem: EKReminder?
-    private var tableComposerBottom: NSLayoutConstraint!
-    private var tableBottom: NSLayoutConstraint!
-    private let draftID = UUID().uuidString
-    private var draftReminder: EKReminder?
+    private let inlineID = UUID().uuidString
+    private var inlineEdit: InlineReminderEdit?
+    private var draftReminder: EKReminder? { inlineEdit?.preview }
     private var hasDraft: Bool { draftReminder != nil }
-    private var wantsDraftFocus = false
-    private let draftTitle = ReminderForm.field(placeholder: "", id: "inline-reminder-title")
-    private let draftSave = UIButton(configuration: .tinted())
-    private lazy var draftCell = makeDraftCell()
+    private var wantsInlineFocus = false
+    private var isFinishingInline = false
+    private var isUsingInlineTool = false
+    private lazy var inlineCell = makeInlineCell()
+    private lazy var textCapture = ReminderTextCapture(presenter: self)
+    private lazy var currentLocation = ReminderCurrentLocation()
+    private var afterLocationRequest: (() -> Void)?
 
     private var visible: [EKReminder] = []
     private var scope = ReminderScope.all
@@ -126,7 +125,6 @@ final class RemindersViewController: UIViewController {
         view.backgroundColor = RemindersStyle.paper
         configureTable()
         configureAddButton()
-        configureComposer()
         configureNavigation()
         NotificationCenter.default.addObserver(self, selector: #selector(storeChanged),
                                                name: .EKEventStoreChanged, object: nil)
@@ -136,8 +134,10 @@ final class RemindersViewController: UIViewController {
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(revealDraft),
+        NotificationCenter.default.addObserver(self, selector: #selector(revealInlineEditor),
                                                name: UIResponder.keyboardDidShowNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidHide),
+                                               name: UIResponder.keyboardDidHideNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sceneDidEnterBackground),
                                                name: UIScene.didEnterBackgroundNotification, object: nil)
         reload()
@@ -145,12 +145,12 @@ final class RemindersViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        finishDraft()
+        finishInlineEditing()
     }
 
     @objc private func sceneDidEnterBackground(_ notification: Notification) {
         guard let scene = view.window?.windowScene, notification.object as? UIScene === scene else { return }
-        finishDraft()
+        finishInlineEditing()
     }
 
     @objc private func storeChanged() { reload() }
@@ -190,12 +190,13 @@ final class RemindersViewController: UIViewController {
         table.backgroundColor = .clear
         table.separatorInset = UIEdgeInsets(top: 0, left: 67, bottom: 0, right: 20)
         table.keyboardDismissMode = .onDrag
+        table.alwaysBounceVertical = true
         table.allowsMultipleSelectionDuringEditing = true
         table.delegate = self
         table.register(ReminderCell.self, forCellReuseIdentifier: "Reminder")
         dataSource = RowsDataSource(tableView: table) { [weak self] table, path, id in
             guard let self else { return nil }
-            return id == draftID ? draftCell : reminderCell(in: table, at: path, id: id)
+            return id == inlineID ? inlineCell : reminderCell(in: table, at: path, id: id)
         }
         dataSource.header = { [weak self] id in self?.groupNames[id] }
         table.refreshControl = refreshControl
@@ -208,7 +209,10 @@ final class RemindersViewController: UIViewController {
         emptyState.setContentCompressionResistancePriority(.fittingSizeLevel, for: .vertical)
         emptyState.isHidden = true
         view.addSubview(emptyState)
-        tableBottom = table.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        let blankTap = UITapGestureRecognizer(target: self, action: #selector(tappedBlankSpace))
+        blankTap.delegate = self
+        blankTap.cancelsTouchesInView = false
+        view.addGestureRecognizer(blankTap)
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             heading.topAnchor.constraint(equalTo: guide.topAnchor, constant: 5),
@@ -221,7 +225,7 @@ final class RemindersViewController: UIViewController {
             emptyState.bottomAnchor.constraint(equalTo: table.bottomAnchor),
             emptyState.leadingAnchor.constraint(equalTo: table.leadingAnchor),
             emptyState.trailingAnchor.constraint(equalTo: table.trailingAnchor),
-            tableBottom
+            table.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         ])
     }
 
@@ -243,117 +247,19 @@ final class RemindersViewController: UIViewController {
         ])
     }
 
-    private func configureComposer() {
-        composer.spacing = 8
-        composer.alignment = .center
-        composer.isLayoutMarginsRelativeArrangement = true
-        composer.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-        composer.backgroundColor = RemindersStyle.surface
-        composer.layer.cornerRadius = 16
-        composer.layer.cornerCurve = .continuous
-        composer.translatesAutoresizingMaskIntoConstraints = false
-
-        let cancel = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
-            self?.endComposing()
-        })
-        cancel.configuration?.image = UIImage(systemName: "xmark")
-        cancel.accessibilityLabel = String(localized: "Cancel")
-        let details = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
-            self?.expandComposer()
-        })
-        details.configuration?.image = UIImage(systemName: "slider.horizontal.3")
-        details.accessibilityLabel = String(localized: "Reminder Details")
-        details.accessibilityIdentifier = "inline-reminder-details"
-        composerSave.configuration?.image = UIImage(systemName: "checkmark")
-        composerSave.accessibilityLabel = String(localized: "Save")
-        composerSave.accessibilityIdentifier = "inline-reminder-save"
-        composerSave.addAction(UIAction { [weak self] _ in self?.saveComposer() }, for: .touchUpInside)
-        [cancel, details, composerSave].forEach { button in
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        }
-        [cancel, composerTitle, details, composerSave].forEach { composer.addArrangedSubview($0) }
-        composerTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        composerTitle.returnKeyType = .done
-        composerTitle.addAction(UIAction { [weak self] _ in self?.updateComposerSave() }, for: .editingChanged)
-        composerTitle.addAction(UIAction { [weak self] _ in self?.saveComposer() }, for: .editingDidEndOnExit)
-
-        view.addSubview(composer)
-        tableComposerBottom = table.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -8)
-        NSLayoutConstraint.activate([
-            composer.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            composer.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-            composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8)
-        ])
-        composer.isHidden = true
-    }
-
-    private func makeDraftCell() -> UITableViewCell {
-        let cell = UITableViewCell()
-        cell.selectionStyle = .none
-        cell.backgroundColor = RemindersStyle.surface
-        cell.accessibilityIdentifier = "inline-reminder-row"
-        let circle = UIImageView(image: UIImage(systemName: "circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
-        circle.tintColor = .tertiaryLabel
-        circle.contentMode = .center
-        circle.widthAnchor.constraint(equalToConstant: 44).isActive = true
-
-        draftTitle.borderStyle = .none
-        draftTitle.clearButtonMode = .never
-        draftTitle.accessibilityLabel = String(localized: "Reminder title")
-        draftTitle.returnKeyType = .next
-        draftTitle.delegate = self
-        draftTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        draftTitle.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            let title = draftText
-            draftSave.isEnabled = !title.isEmpty
-            guard let draftReminder, draftTitle.markedTextRange == nil, draftReminder.title != title else { return }
-            draftReminder.title = title
-            render(animated: false, draftTextChanged: true) { [weak self] in
-                self?.revealDraft()
-            }
-        }, for: .editingChanged)
-
-        let details = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
-            guard let self else { return }
-            do {
-                let reminder = try commitDraft()
-                cancelDraft()
-                render(animated: false)
-                editReminder(reminder, focusNewTitle: false)
-            } catch {
-                presentReminderError(error)
-            }
-        })
-        details.configuration?.image = UIImage(systemName: "info.circle")
-        details.accessibilityLabel = String(localized: "Reminder Details")
-        details.accessibilityIdentifier = "inline-reminder-details"
-        draftSave.configuration?.image = UIImage(systemName: "checkmark")
-        draftSave.accessibilityLabel = String(localized: "Save")
-        draftSave.accessibilityIdentifier = "inline-reminder-save"
-        draftSave.addAction(UIAction { [weak self] _ in self?.saveDraft() }, for: .touchUpInside)
-
-        let row = UIStackView(arrangedSubviews: [circle, draftTitle, details, draftSave])
-        row.setCustomSpacing(9, after: circle)
-        row.alignment = .center
-        row.translatesAutoresizingMaskIntoConstraints = false
-        cell.contentView.addSubview(row)
-        for button in [details, draftSave] {
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        }
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 14),
-            row.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
-            row.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 6),
-            row.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -6)
-        ])
+    private func makeInlineCell() -> ReminderInlineCell {
+        let cell = ReminderInlineCell()
+        cell.titleField.delegate = self
+        cell.tagField.delegate = self
+        cell.titleField.addAction(UIAction { [weak self] _ in self?.inlineTitleChanged() }, for: .editingChanged)
+        cell.detailsButton.addAction(UIAction { [weak self] _ in self?.showInlineDetails() }, for: .touchUpInside)
+        cell.saveButton.addAction(UIAction { [weak self] _ in self?.finishInlineEditing() }, for: .touchUpInside)
+        cell.flagButton.addAction(UIAction { [weak self] _ in
+            guard let self, let edit = inlineEdit else { return }
+            edit.isFlagged.toggle()
+            updateInlineControls()
+        }, for: .touchUpInside)
         return cell
-    }
-
-    private var draftText: String {
-        (draftTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var newReminderListID: String? {
@@ -365,189 +271,387 @@ final class RemindersViewController: UIViewController {
         scope == .today ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
     }
 
-    private func beginDraft() {
-        guard !hasDraft else { return }
-        guard !search.isActive, allowsQuickCreation else {
-            editReminder(nil)
-            return
+    @objc private func tappedBlankSpace() { beginDraft() }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let point = touch.location(in: table)
+        guard table.bounds.contains(point), table.indexPathForRow(at: point) == nil,
+              !table.isEditing, !search.isActive, !isUsingInlineTool,
+              !addButton.isHidden || inlineEdit != nil else { return false }
+        if let listID = scope.listID, (try? store.list(id: listID).allowsContentModifications) != true { return false }
+        var touched = touch.view
+        while let candidate = touched, candidate !== view {
+            if candidate is UIControl || candidate is UITableViewHeaderFooterView { return false }
+            touched = candidate.superview
         }
+        return true
+    }
+
+    private func beginDraft() {
+        guard !hasDraft, !isUsingInlineTool else { return }
+        finishInlineEditing { [weak self] in self?.createInlineDraft() }
+    }
+
+    private func createInlineDraft() {
         do {
-            let reminder = try store.previewReminder(listID: newReminderListID, due: suggestedDue)
-            endComposing()
-            startDraft(reminder)
+            let preview = try store.previewReminder(listID: newReminderListID, due: suggestedDue)
+            let edit = InlineReminderEdit(reminder: preview, isNew: true, details: .init())
+            switch scope {
+            case .flagged: edit.isFlagged = true
+            case .tag(let name): edit.tags = [name]
+            default: break
+            }
+            startInlineEditor(edit)
         } catch {
             presentReminderError(error)
         }
     }
 
-    private func startDraft(_ reminder: EKReminder) {
-        draftReminder = reminder
-        draftTitle.text = ""
-        draftSave.isEnabled = false
-        wantsDraftFocus = true
-        render(animated: false) { [weak self] in self?.revealDraft() }
+    private func beginInlineEditing(_ reminder: EKReminder) {
+        let id = reminder.calendarItemIdentifier
+        guard reminder.calendar.allowsContentModifications, !isUsingInlineTool,
+              inlineEdit?.id != id else { return }
+        finishInlineEditing { [weak self] in
+            guard let self, let current = try? store.reminder(id: id) else { return }
+            startInlineEditor(InlineReminderEdit(reminder: current, isNew: false, details: detailsStore.details(for: id)))
+        }
     }
 
-    @objc private func revealDraft() {
-        guard hasDraft, let path = dataSource.indexPath(for: draftID) else { return }
+    private func startInlineEditor(_ edit: InlineReminderEdit) {
+        inlineEdit = edit
+        inlineCell.setTagEntryVisible(false)
+        inlineCell.titleField.text = edit.reminder.title ?? ""
+        inlineCell.titleField.returnKeyType = edit.id == nil ? .next : .done
+        inlineCell.setCompleted(edit.reminder.isCompleted)
+        wantsInlineFocus = true
+        updateInlineControls()
+        render(animated: false) { [weak self] in self?.revealInlineEditor() }
+    }
+
+    @objc private func revealInlineEditor() {
+        guard inlineEdit != nil, !isUsingInlineTool, let path = dataSource.indexPath(for: inlineID) else { return }
         view.layoutIfNeeded()
         let row = table.rectForRow(at: path)
         let viewport = table.bounds.inset(by: table.adjustedContentInset)
         if row.minY < viewport.minY || row.maxY > viewport.maxY {
-            let animated = !UIAccessibility.isReduceMotionEnabled
             let position: UITableView.ScrollPosition = row.minY < viewport.minY ? .top : .bottom
-            table.scrollToRow(at: path, at: position, animated: animated)
-            if !animated { table.layoutIfNeeded() }
+            table.scrollToRow(at: path, at: position, animated: false)
+            table.layoutIfNeeded()
         }
-        focusDraftIfNeeded()
+        guard wantsInlineFocus, inlineCell.window != nil else { return }
+        wantsInlineFocus = !inlineCell.titleField.becomeFirstResponder()
     }
 
-    private func focusDraftIfNeeded() {
-        guard wantsDraftFocus, hasDraft, draftCell.window != nil else { return }
-        wantsDraftFocus = !draftTitle.becomeFirstResponder()
+    private var inlineTitle: String {
+        (inlineCell.titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func cancelDraft() {
+    private func inlineTitleChanged() {
+        guard let preview = draftReminder, inlineCell.titleField.markedTextRange == nil,
+              preview.title != inlineTitle else { return }
+        preview.title = inlineTitle
+        renderDraftOrder()
+    }
+
+    private func renderDraftOrder() {
         guard hasDraft else { return }
-        draftReminder = nil
-        wantsDraftFocus = false
-        draftTitle.resignFirstResponder()
+        render(animated: false, draftOrderChanged: true) { [weak self] in self?.revealInlineEditor() }
     }
 
-    private func commitDraft() throws -> EKReminder? {
-        guard let draftReminder, !draftText.isEmpty else { return nil }
-        let saved = try store.save(ReminderDraft(title: draftText, listID: draftReminder.calendar.calendarIdentifier,
-                                                 due: ReminderDue(draftReminder.dueDateComponents)))
-        all.append(saved)
-        return saved
+    private func clearInlineEditor() {
+        cancelInlineLocationRequest()
+        inlineEdit = nil
+        wantsInlineFocus = false
+        inlineCell.endEditing(true)
+        inlineCell.setTagEntryVisible(false)
     }
 
-    private func saveDraft(startAnother: Bool = false) {
-        do {
-            let next = startAnother && !draftText.isEmpty
-                ? try store.previewReminder(listID: newReminderListID, due: suggestedDue) : nil
-            guard try commitDraft() != nil else { return }
-            if let next {
-                startDraft(next)
-            } else {
-                cancelDraft()
+    private func finishInlineEditing(startAnother: Bool = false, then completion: (() -> Void)? = nil) {
+        guard !isFinishingInline, !isUsingInlineTool else { return }
+        guard let edit = inlineEdit else { completion?(); return }
+        commitInlineTag()
+        let title = inlineTitle
+        if title.isEmpty {
+            do {
+                if let id = edit.persistedID {
+                    do { try store.deleteReminder(id) }
+                    catch ReminderProblem.missingReminder { }
+                    all.removeAll { $0.calendarItemIdentifier == id }
+                }
+                clearInlineEditor()
                 render(animated: false)
+                completion?()
+            } catch {
+                presentReminderError(error)
             }
-        } catch {
-            presentReminderError(error)
-        }
-    }
-
-    @discardableResult
-    private func finishDraft() -> Bool {
-        guard hasDraft else { return true }
-        do {
-            _ = try commitDraft()
-            cancelDraft()
-            render(animated: false)
-            return true
-        } catch {
-            if view.window != nil, presentedViewController == nil { presentReminderError(error) }
-            return false
-        }
-    }
-
-    private func beginComposing(_ reminder: EKReminder) {
-        guard !tableComposerBottom.isActive, reminder.calendar.allowsContentModifications,
-              finishDraft() else { return }
-        if search.isActive || detailsStore.details(for: reminder.calendarItemIdentifier).alarmID != nil {
-            editReminder(reminder)
             return
         }
-        composerItem = reminder
-        composerTitle.text = reminder.title ?? ""
-        updateComposerSave()
-        if composer.isHidden { composer.alpha = 0 }
-        composer.isHidden = false
-        composer.isUserInteractionEnabled = true
-        composer.accessibilityElementsHidden = false
-        view.layoutIfNeeded()
-        tableBottom.isActive = false
-        tableComposerBottom.isActive = true
-        updateEmptyState(query: "")
-        updateMenus(list: scope.listID.flatMap { try? store.list(id: $0) })
-        composerTitle.becomeFirstResponder()
-        animateComposer(visible: true)
-        if let path = dataSource.indexPath(for: reminder.calendarItemIdentifier) {
-            table.scrollToRow(at: path, at: .none, animated: !UIAccessibility.isReduceMotionEnabled)
-        }
-    }
 
-    private var allowsQuickCreation: Bool {
-        switch scope {
-        case .today, .all, .list: return true
-        default: return false
-        }
-    }
-
-    private func endComposing() {
-        guard tableComposerBottom.isActive else { return }
-        composer.isUserInteractionEnabled = false
-        composer.accessibilityElementsHidden = true
-        view.layoutIfNeeded()
-        composerTitle.resignFirstResponder()
-        composerItem = nil
-        tableComposerBottom.isActive = false
-        tableBottom.isActive = true
-        animateComposer(visible: false)
-        updateEmptyState(query: search.searchBar.text ?? "")
-        updateMenus(list: scope.listID.flatMap { try? store.list(id: $0) })
-    }
-
-    private func animateComposer(visible: Bool) {
-        let changes = {
-            self.composer.alpha = visible ? 1 : 0
-            self.view.layoutIfNeeded()
-        }
-        let completion: (Bool) -> Void = { [weak self] _ in
-            guard let self, !visible, !tableComposerBottom.isActive else { return }
-            composer.isHidden = true
-        }
-        if UIAccessibility.isReduceMotionEnabled {
-            UIView.performWithoutAnimation(changes)
-            completion(true)
-        } else {
-            UIView.animate(withDuration: 0.26, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
-                           animations: changes, completion: completion)
-        }
-    }
-
-    private func updateComposerSave() {
-        composerSave.isEnabled = !(composerTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func expandComposer() {
-        let reminder = composerItem
-        let text = composerTitle.text
-        endComposing()
-        editReminder(reminder, initialText: text)
-    }
-
-    private func saveComposer() {
-        let title = (composerTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard tableComposerBottom.isActive, let id = composerItem?.calendarItemIdentifier, !title.isEmpty else { return }
-        do {
-            let current = try store.reminder(id: id)
-            if detailsStore.details(for: id).alarmID != nil {
-                endComposing()
-                editReminder(current, initialText: title)
-                return
+        if currentLocation.isRequesting {
+            afterLocationRequest = { [weak self] in
+                self?.finishInlineEditing(startAnother: startAnother, then: completion)
             }
-            let draft = ReminderDraft(title: title, notes: current.notes ?? "", link: current.url,
-                                      listID: current.calendar.calendarIdentifier, priority: current.priority)
-            let updated = try store.save(draft, editing: id, updateDue: false, updateLocation: false)
-            all.removeAll { $0.calendarItemIdentifier == updated.calendarItemIdentifier }
-            all.append(updated)
-            endComposing()
-            render()
-            reload()
+            return
+        }
+
+        let finished = { [weak self] in
+            guard let self else { return }
+            if startAnother {
+                createInlineDraft()
+                if inlineEdit === edit { clearInlineEditor(); render(animated: false) }
+            } else {
+                clearInlineEditor()
+                render(animated: false)
+            }
+            completion?()
+        }
+        do {
+            if let request = try edit.alarmReplacement(for: title, store: store) {
+                isFinishingInline = true
+                inlineCell.isUserInteractionEnabled = false
+                Task { [weak self] in
+                    guard let self else { return }
+                    defer {
+                        isFinishingInline = false
+                        inlineCell.isUserInteractionEnabled = true
+                    }
+                    do {
+                        let alarm = try await ReminderAlarms.schedule(title: title, due: request)
+                        do { try saveInline(edit, title: title, replacementAlarm: alarm) }
+                        catch { ReminderAlarms.cancel(alarm); throw error }
+                        finished()
+                    } catch {
+                        presentReminderError(error)
+                    }
+                }
+            } else {
+                try saveInline(edit, title: title)
+                finished()
+            }
         } catch {
             presentReminderError(error)
+        }
+    }
+
+    private func saveInline(_ edit: InlineReminderEdit, title: String, replacementAlarm: UUID? = nil) throws {
+        let saved = try edit.save(title: title, replacementAlarm: replacementAlarm, store: store, detailsStore: detailsStore)
+        all.removeAll { $0.calendarItemIdentifier == edit.id || $0.calendarItemIdentifier == saved.calendarItemIdentifier }
+        all.append(saved)
+    }
+
+    @objc private func keyboardDidHide() {
+        guard inlineEdit != nil, !wantsInlineFocus, !isUsingInlineTool, presentedViewController == nil else { return }
+        // A moving draft cell can momentarily hide the keyboard while it is reinserted.
+        guard !inlineCell.titleField.isFirstResponder, !inlineCell.tagField.isFirstResponder else { return }
+        finishInlineEditing()
+    }
+
+    private func showInlineDetails() {
+        guard let edit = inlineEdit, !isUsingInlineTool else { return }
+        commitInlineTag()
+        do {
+            let reminder = try edit.persistedID.map { try store.reminder(id: $0) }
+            let editor = ReminderEditorViewController(reminder: reminder,
+                                                      listID: edit.reminder.calendar.calendarIdentifier,
+                                                      initialText: inlineTitle, focusNewTitle: false,
+                                                      inlineChanges: edit) { [weak self] in
+                self?.clearInlineEditor()
+                self?.reload()
+            }
+            cancelInlineLocationRequest()
+            isUsingInlineTool = true
+            view.endEditing(true)
+            editor.didClose = { [weak self] in self?.resumeInlineEditing() }
+            let navigation = UINavigationController(rootViewController: editor)
+            navigation.presentationController?.delegate = editor
+            present(navigation, animated: true)
+        } catch {
+            presentReminderError(error)
+        }
+    }
+
+    private func resumeInlineEditing() {
+        isUsingInlineTool = false
+        guard inlineEdit != nil else { return }
+        wantsInlineFocus = true
+        revealInlineEditor()
+    }
+
+    private func updateInlineControls() {
+        guard let edit = inlineEdit else { return }
+        inlineCell.updateAlertSymbols(hasTime: edit.due != nil, hasLocation: edit.location != nil,
+                                      hasTags: !edit.tags.isEmpty, isFlagged: edit.isFlagged)
+        inlineCell.timeButton.accessibilityValue = edit.due?.label
+        inlineCell.locationButton.accessibilityValue = edit.location?.place.address
+        inlineCell.tagsButton.accessibilityValue = edit.tags.isEmpty ? nil : edit.tags.joined(separator: ", ")
+        inlineCell.timeButton.menu = UIMenu(children: [
+            UIDeferredMenuElement.uncached { [weak self] reply in reply(self?.inlineTimeActions() ?? []) }
+        ])
+        inlineCell.locationButton.menu = inlineLocationMenu(for: edit)
+        inlineCell.locationButton.configuration?.showsActivityIndicator = currentLocation.isRequesting
+        inlineCell.tagsButton.menu = inlineTagsMenu(for: edit)
+        inlineCell.captureButton.menu = UIMenu(children: [
+            UIAction.captureTextFromCamera(responder: inlineCell.titleField, identifier: nil),
+            UIAction(title: String(localized: "Scan Document"), image: UIImage(systemName: "doc.viewfinder"),
+                     attributes: VNDocumentCameraViewController.isSupported ? [] : .disabled) { [weak self] _ in
+                self?.captureInlineText(.document)
+            },
+            UIAction(title: String(localized: "Choose Photo"), image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
+                self?.captureInlineText(.library)
+            },
+            UIAction(title: String(localized: "Take Photo"), image: UIImage(systemName: "camera"),
+                     attributes: UIImagePickerController.isSourceTypeAvailable(.camera) ? [] : .disabled) { [weak self] _ in
+                self?.captureInlineText(.camera)
+            }
+        ])
+    }
+
+    private func inlineTimeActions() -> [UIMenuElement] {
+        guard let edit = inlineEdit else { return [] }
+        let calendar = Calendar.current
+        let now = Date.now
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)
+        let weekend = calendar.dateIntervalOfWeekend(containing: now) ?? calendar.nextWeekend(startingAfter: now)
+        let choices: [(String, String, ReminderDue?)] = [
+            (String(localized: "None"), "bell.slash", nil),
+            (String(localized: "Today"), "calendar", ReminderDue(date: today, includesTime: false)),
+            (String(localized: "Tomorrow"), "calendar.badge.clock", tomorrow.map { ReminderDue(date: $0, includesTime: false) }),
+            (String(localized: "This Weekend"), "sun.max", weekend.map {
+                ReminderDue(date: max(today, calendar.startOfDay(for: $0.start)), includesTime: false)
+            }),
+            (String(localized: "In 1 Hour"), "clock", ReminderDue(date: now.addingTimeInterval(3600), includesTime: true))
+        ]
+        let actions = choices.map { label, symbol, due in
+            UIAction(title: label, image: UIImage(systemName: symbol), state: edit.due == due ? .on : .off) { [weak self, weak edit] _ in
+                guard let self, let edit, inlineEdit === edit else { return }
+                edit.due = due
+                updateInlineControls()
+                renderDraftOrder()
+            }
+        }
+        return [UIMenu(options: .displayInline, children: actions), inlineCustomAction()]
+    }
+
+    private func inlineCustomAction() -> UIAction {
+        UIAction(title: String(localized: "Custom"), image: UIImage(systemName: "ellipsis")) { [weak self] _ in
+            self?.showInlineDetails()
+        }
+    }
+
+    private func inlineLocationMenu(for edit: InlineReminderEdit) -> UIMenu {
+        let none = UIAction(title: String(localized: "None"), image: UIImage(systemName: "location.slash"),
+                            state: edit.location == nil ? .on : .off) { [weak self, weak edit] _ in
+            guard let self, let edit, inlineEdit === edit else { return }
+            cancelInlineLocationRequest()
+            edit.location = nil
+            updateInlineControls()
+        }
+        let current = UIMenu(title: String(localized: "Current Location"), image: UIImage(systemName: "location.fill"),
+                             children: ReminderProximity.allCases.map { proximity in
+            UIAction(title: proximity.title) { [weak self, weak edit] _ in
+                guard let self, let edit, inlineEdit === edit else { return }
+                requestInlineLocation(proximity, for: edit)
+            }
+        })
+        var choices: [UIMenuElement] = [none, current]
+        if let location = edit.location {
+            let name = location.place.address == current.title ? String(localized: "Saved Location") : location.place.address
+            choices.append(UIMenu(title: name, image: UIImage(systemName: "mappin"),
+                                  options: .singleSelection, children: ReminderProximity.allCases.map { proximity in
+                UIAction(title: proximity.title, state: location.proximity == proximity ? .on : .off) { [weak self, weak edit] _ in
+                    guard let self, let edit, inlineEdit === edit else { return }
+                    cancelInlineLocationRequest()
+                    edit.location?.proximity = proximity
+                    updateInlineControls()
+                }
+            }))
+        }
+        return UIMenu(children: [UIMenu(options: .displayInline, children: choices), inlineCustomAction()])
+    }
+
+    private func requestInlineLocation(_ proximity: ReminderProximity, for edit: InlineReminderEdit) {
+        currentLocation.request { [weak self, weak edit] place in
+            guard let self, let edit, inlineEdit === edit else { return }
+            let afterRequest = afterLocationRequest
+            afterLocationRequest = nil
+            if let place {
+                edit.location = ReminderLocation(place: place, proximity: proximity, radius: 200)
+                afterRequest?()
+            } else {
+                presentReminderError(ReminderProblem.currentLocationUnavailable)
+            }
+            updateInlineControls()
+        }
+        updateInlineControls()
+    }
+
+    private func cancelInlineLocationRequest() {
+        currentLocation.cancel()
+        afterLocationRequest = nil
+    }
+
+    private func inlineTagsMenu(for edit: InlineReminderEdit) -> UIMenu {
+        let tags = ReminderDetails.tags(from: (edit.tags + all.flatMap {
+            detailsStore.details(for: $0.calendarItemIdentifier).tags
+        }).joined(separator: ",")).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let choices = tags.map { tag in
+            let existing = edit.tags.firstIndex { $0.localizedCaseInsensitiveCompare(tag) == .orderedSame }
+            return UIAction(title: tag, state: existing == nil ? .off : .on) { [weak self, weak edit] _ in
+                guard let self, let edit, inlineEdit === edit else { return }
+                if let existing { edit.tags.remove(at: existing) } else { edit.tags.append(tag) }
+                updateInlineControls()
+            }
+        }
+        let add = UIAction(title: String(localized: "New Tag"), image: UIImage(systemName: "plus")) { [weak self] _ in
+            self?.openInlineTagEntry()
+        }
+        return UIMenu(children: [UIMenu(options: .displayInline, children: choices), add])
+    }
+
+    private func openInlineTagEntry() {
+        guard let edit = inlineEdit else { return }
+        isUsingInlineTool = true
+        inlineCell.setTagEntryVisible(true)
+        table.performBatchUpdates(nil) { [weak self, weak edit] _ in
+            guard let self else { return }
+            isUsingInlineTool = false
+            guard let edit, inlineEdit === edit else { return }
+            inlineCell.tagField.becomeFirstResponder()
+            revealInlineEditor()
+        }
+    }
+
+    private func commitInlineTag() {
+        guard let edit = inlineEdit, !inlineCell.tagField.isHidden else { return }
+        edit.tags = ReminderDetails.tags(from: (edit.tags + [inlineCell.tagField.text ?? ""]).joined(separator: ","))
+        inlineCell.setTagEntryVisible(false)
+        updateInlineControls()
+    }
+
+    private func resizeInlineEditor() {
+        table.performBatchUpdates(nil) { [weak self] _ in self?.revealInlineEditor() }
+    }
+
+    private func captureInlineText(_ source: ReminderTextCapture.Source) {
+        guard let edit = inlineEdit, !isUsingInlineTool else { return }
+        isUsingInlineTool = true
+        view.endEditing(true)
+        textCapture.capture(source) { [weak self, weak edit] result in
+            guard let self else { return }
+            if let edit, inlineEdit === edit {
+                switch result {
+                case .success(let text):
+                    if let text {
+                        let current = (inlineCell.titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        inlineCell.titleField.text = current.isEmpty ? text : current + " " + text
+                        inlineTitleChanged()
+                    }
+                case .failure(let error):
+                    presentReminderError(error)
+                }
+            }
+            resumeInlineEditing()
         }
     }
 
@@ -577,7 +681,7 @@ final class RemindersViewController: UIViewController {
         if all.isEmpty, pendingCompletions.isEmpty, !hasDraft { render(animated: false) }
     }
 
-    private func render(animated: Bool = true, draftTextChanged: Bool = false,
+    private func render(animated: Bool = true, draftOrderChanged: Bool = false,
                         completion: (() -> Void)? = nil) {
         let calendar = Calendar.current
         let now = Date.now
@@ -587,6 +691,7 @@ final class RemindersViewController: UIViewController {
         let matching = all.filter { reminder in
             let details = detailsStore.details(for: reminder.calendarItemIdentifier)
             let wasVisible = pendingCompletions[reminder.calendarItemIdentifier]?.scope == scope
+            if reminder.calendarItemIdentifier == inlineEdit?.id { return true }
             guard wasVisible || scope.includes(reminder, details: details, endOfToday: endOfToday,
                                                showsCompletedInList: showsCompletedInList) else { return false }
             return query.isEmpty || (reminder.title?.localizedStandardContains(query) ?? false)
@@ -632,23 +737,33 @@ final class RemindersViewController: UIViewController {
         var snapshot = NSDiffableDataSourceSnapshot<GroupID, String>()
         for group in groups {
             snapshot.appendSections([group.id])
-            let ids = group.reminders.map { $0 === draftReminder ? draftID : $0.calendarItemIdentifier }
+            let ids = group.reminders.map { reminder in
+                reminder === draftReminder || reminder.calendarItemIdentifier == inlineEdit?.id
+                    ? inlineID : reminder.calendarItemIdentifier
+            }
             snapshot.appendItems(ids, toSection: group.id)
         }
         let previous = dataSource.snapshot()
-        if draftTextChanged {
+        if draftOrderChanged {
             guard snapshot.sectionIdentifiers != previous.sectionIdentifiers
                 || snapshot.sectionIdentifiers.contains(where: {
                     snapshot.itemIdentifiers(inSection: $0) != previous.itemIdentifiers(inSection: $0)
                 }) else { return }
-            wantsDraftFocus = draftTitle.isFirstResponder
         } else {
             let existing = Set(previous.itemIdentifiers)
-            snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { $0 != draftID && existing.contains($0) })
+            snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { $0 != inlineID && existing.contains($0) })
         }
+        let previousSection = previous.sectionIdentifier(containingItem: inlineID)
+        let section = snapshot.sectionIdentifier(containingItem: inlineID)
+        let movedEditor = section != nil && (previousSection != section
+            || previous.indexOfItem(inlineID) != snapshot.indexOfItem(inlineID))
+        if movedEditor && inlineCell.titleField.isFirstResponder { wantsInlineFocus = true }
         let animateChanges = animated && view.window != nil && !table.isEditing && !UIAccessibility.isReduceMotionEnabled
-        dataSource.apply(snapshot, animatingDifferences: animateChanges, completion: completion)
-        if draftTextChanged { return }
+        dataSource.apply(snapshot, animatingDifferences: animateChanges) { [weak self] in
+            if movedEditor { self?.revealInlineEditor() }
+            completion?()
+        }
+        if draftOrderChanged { return }
         if table.isEditing {
             selection.formIntersection(snapshot.itemIdentifiers)
             for id in selection {
@@ -704,11 +819,10 @@ final class RemindersViewController: UIViewController {
 
     private func updateEmptyState(query: String) {
         let authorization = ReminderStore.authorization
-        guard visible.isEmpty, !hasDraft, !tableComposerBottom.isActive else {
-            emptyState.isHidden = true
-            return
-        }
-        emptyState.isHidden = false
+        let showsEmptyState = visible.isEmpty && inlineEdit == nil
+        emptyState.isHidden = !showsEmptyState
+        table.accessibilityElementsHidden = showsEmptyState
+        guard showsEmptyState else { return }
         if authorization != .fullAccess {
             var content = UIContentUnavailableConfiguration.empty()
             content.image = UIImage(systemName: "checklist")
@@ -757,7 +871,7 @@ final class RemindersViewController: UIViewController {
     private func updateMenus(list: EKCalendar?) {
         let authorized = ReminderStore.authorization == .fullAccess
         let canAdd = list?.allowsContentModifications ?? store.lists.contains(where: \.allowsContentModifications)
-        addButton.isHidden = !authorized || !canAdd || table.isEditing || search.isActive || hasDraft || tableComposerBottom.isActive
+        addButton.isHidden = !authorized || !canAdd || table.isEditing || search.isActive || inlineEdit != nil
         let bottomInset: CGFloat = addButton.isHidden ? 0 : 76
         table.contentInset.bottom = bottomInset
         table.verticalScrollIndicatorInsets.bottom = bottomInset
@@ -948,8 +1062,10 @@ final class RemindersViewController: UIViewController {
     }
 
     private func setSelecting(_ selecting: Bool) {
-        guard finishDraft() else { return }
-        endComposing()
+        finishInlineEditing { [weak self] in self?.applySelectionMode(selecting) }
+    }
+
+    private func applySelectionMode(_ selecting: Bool) {
         selection.removeAll()
         if selecting {
             navigationItem.leftItemsSupplementBackButton = false
@@ -1021,21 +1137,15 @@ final class RemindersViewController: UIViewController {
     }
 
     private func select(_ scope: ReminderScope) {
-        guard finishDraft() else { return }
-        endComposing()
+        finishInlineEditing { [weak self] in self?.applyScope(scope) }
+    }
+
+    private func applyScope(_ scope: ReminderScope) {
         if table.isEditing { setSelecting(false) }
         self.scope = scope
         search.isActive = false
         search.searchBar.text = nil
         render(animated: false)
-    }
-
-    private func editReminder(_ reminder: EKReminder?, initialText: String? = nil, focusNewTitle: Bool = true) {
-        if let reminder, !reminder.calendar.allowsContentModifications { return }
-        let editor = ReminderEditorViewController(reminder: reminder, listID: newReminderListID,
-                                                  suggestedDue: reminder == nil ? suggestedDue : nil,
-                                                  initialText: initialText, focusNewTitle: focusNewTitle) { [weak self] in self?.reload() }
-        present(UINavigationController(rootViewController: editor), animated: true)
     }
 
     private func editList(_ list: EKCalendar?) {
@@ -1058,7 +1168,7 @@ final class RemindersViewController: UIViewController {
                 let id = list.calendarIdentifier
                 let reminderIDs = all.filter { $0.calendar?.calendarIdentifier == id }.map(\.calendarItemIdentifier)
                 try store.deleteList(id, knownReminderIDs: reminderIDs)
-                cancelDraft()
+                clearInlineEditor()
                 select(.all)
                 reload()
             } catch {
@@ -1125,20 +1235,38 @@ final class RemindersViewController: UIViewController {
 
 extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating, UITextFieldDelegate {
     func updateSearchResults(for searchController: UISearchController) {
-        if searchController.isActive, hasDraft {
-            finishDraft()
+        if searchController.searchBar.searchTextField.isFirstResponder, inlineEdit != nil {
+            finishInlineEditing()
         } else {
             render(animated: false)
         }
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        saveDraft(startAnother: true)
+        if textField === inlineCell.tagField {
+            inlineCell.titleField.becomeFirstResponder()
+            commitInlineTag()
+            resizeInlineEditor()
+        } else {
+            finishInlineEditing(startAnother: hasDraft && !inlineTitle.isEmpty)
+        }
         return false
     }
 
-    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        focusDraftIfNeeded()
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        guard let edit = inlineEdit, !isUsingInlineTool else { return }
+        // The title and tag fields share one editing session. UIKit finishes the old field first.
+        DispatchQueue.main.async { [weak self, weak edit] in
+            guard let self, let edit, inlineEdit === edit, !wantsInlineFocus, !isUsingInlineTool,
+                  !inlineCell.titleField.isFirstResponder, !inlineCell.tagField.isFirstResponder else { return }
+            finishInlineEditing()
+        }
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        if inlineCell.titleField.isFirstResponder || inlineCell.tagField.isFirstResponder {
+            finishInlineEditing()
+        }
     }
 
     private func reminderCell(in tableView: UITableView, at indexPath: IndexPath, id: String) -> UITableViewCell? {
@@ -1169,7 +1297,7 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
     }
 
     func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
-        guard dataSource.itemIdentifier(for: indexPath) != draftID else { return nil }
+        guard dataSource.itemIdentifier(for: indexPath) != inlineID else { return nil }
         if tableView.isEditing, item(at: indexPath)?.calendar.allowsContentModifications != true { return nil }
         return indexPath
     }
@@ -1188,7 +1316,7 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
             return
         }
         tableView.deselectRow(at: indexPath, animated: true)
-        beginComposing(reminder)
+        beginInlineEditing(reminder)
     }
 
     func tableView(_ tableView: UITableView,

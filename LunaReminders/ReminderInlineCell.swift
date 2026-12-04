@@ -1,0 +1,114 @@
+import UIKit
+
+final class ReminderInlineCell: UITableViewCell {
+    let titleField = ReminderForm.field(placeholder: "", id: "inline-reminder-title")
+    let tagField = UITextField()
+    let detailsButton = UIButton(configuration: .plain())
+    let saveButton = UIButton(configuration: .tinted())
+    let timeButton = UIButton(configuration: .plain())
+    let locationButton = UIButton(configuration: .plain())
+    let tagsButton = UIButton(configuration: .plain())
+    let flagButton = UIButton(configuration: .plain())
+    let captureButton = UIButton(configuration: .plain())
+    private let circle = UIImageView()
+
+    init() {
+        super.init(style: .default, reuseIdentifier: nil)
+        selectionStyle = .none
+        backgroundColor = RemindersStyle.surface
+        accessibilityIdentifier = "inline-reminder-row"
+
+        circle.tintColor = .tertiaryLabel
+        circle.contentMode = .center
+        circle.isAccessibilityElement = false
+        circle.widthAnchor.constraint(equalToConstant: 38).isActive = true
+        titleField.borderStyle = .none
+        titleField.clearButtonMode = .never
+        titleField.accessibilityLabel = String(localized: "Reminder title")
+        titleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tagField.font = .preferredFont(forTextStyle: .body)
+        tagField.adjustsFontForContentSizeCategory = true
+        tagField.placeholder = String(localized: "New tag")
+        tagField.borderStyle = .roundedRect
+        tagField.accessibilityLabel = String(localized: "New tag")
+        tagField.accessibilityIdentifier = "inline-reminder-new-tag"
+        tagField.isAccessibilityElement = true
+        tagField.returnKeyType = .done
+        let tagHeight = tagField.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        tagHeight.priority = .defaultHigh
+        tagHeight.isActive = true
+        setTagEntryVisible(false)
+
+        configure(detailsButton, symbol: "info.circle", label: String(localized: "Reminder Details"), id: "details")
+        configure(saveButton, symbol: "checkmark", label: String(localized: "Save"), id: "save")
+        detailsButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        saveButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        configure(timeButton, symbol: "calendar", label: String(localized: "Time Alert"), id: "time")
+        configure(locationButton, symbol: "location", label: String(localized: "Location Alert"), id: "location")
+        configure(tagsButton, symbol: "number", label: String(localized: "Tags"), id: "tags")
+        configure(flagButton, symbol: "flag", label: String(localized: "Flag"), id: "flag")
+        configure(captureButton, symbol: "text.viewfinder", label: String(localized: "Import Text"), id: "capture")
+        for button in [timeButton, locationButton, tagsButton, captureButton] {
+            button.showsMenuAsPrimaryAction = true
+        }
+
+        let titleRow = UIStackView(arrangedSubviews: [titleField, detailsButton, saveButton])
+        titleRow.alignment = .center
+        let tools = UIStackView(arrangedSubviews: [timeButton, locationButton, tagsButton, flagButton, captureButton])
+        tools.spacing = 2
+        tools.distribution = .fillEqually
+        let toolRow = UIStackView(arrangedSubviews: [tools, UIView()])
+        toolRow.spacing = 4
+
+        let content = UIStackView(arrangedSubviews: [titleRow, tagField, toolRow])
+        content.axis = .vertical
+        content.spacing = 2
+        content.translatesAutoresizingMaskIntoConstraints = false
+        circle.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(circle)
+        contentView.addSubview(content)
+        NSLayoutConstraint.activate([
+            circle.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            circle.centerYAnchor.constraint(equalTo: titleRow.centerYAnchor),
+            content.leadingAnchor.constraint(equalTo: circle.trailingAnchor, constant: 10),
+            content.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            content.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5),
+            content.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init()") }
+
+    func setCompleted(_ completed: Bool) {
+        circle.image = UIImage(systemName: completed ? "checkmark.circle.fill" : "circle",
+                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 22))
+        circle.tintColor = completed ? RemindersStyle.accent : .tertiaryLabel
+    }
+
+    func setTagEntryVisible(_ visible: Bool) {
+        tagField.isHidden = !visible
+        if !visible { tagField.text = nil }
+        var controls: [UIView] = [titleField, detailsButton, saveButton]
+        if visible { controls.append(tagField) }
+        accessibilityElements = controls + [timeButton, locationButton, tagsButton, flagButton, captureButton]
+    }
+
+    func updateAlertSymbols(hasTime: Bool, hasLocation: Bool, hasTags: Bool, isFlagged: Bool) {
+        timeButton.configuration?.baseForegroundColor = hasTime ? RemindersStyle.accent : .secondaryLabel
+        locationButton.configuration?.baseForegroundColor = hasLocation ? RemindersStyle.accent : .secondaryLabel
+        tagsButton.configuration?.baseForegroundColor = hasTags ? RemindersStyle.accent : .secondaryLabel
+        flagButton.configuration?.baseForegroundColor = isFlagged ? .systemOrange : .secondaryLabel
+        flagButton.configuration?.image = UIImage(systemName: isFlagged ? "flag.fill" : "flag")
+        flagButton.accessibilityLabel = isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
+    }
+
+    private func configure(_ button: UIButton, symbol: String, label: String, id: String) {
+        button.configuration?.image = UIImage(systemName: symbol)
+        button.configuration?.contentInsets = .init(top: 4, leading: 4, bottom: 4, trailing: 4)
+        button.accessibilityLabel = label
+        button.accessibilityIdentifier = "inline-reminder-" + id
+        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+    }
+}

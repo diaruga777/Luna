@@ -13,6 +13,7 @@ final class ReminderWallpaperPreview: UIViewController {
     private var list: ReminderWallpaper.List?
     private var rows: [ReminderWallpaper.Row] = []
     private var loadTask: Task<Void, Never>?
+    private var urgencyTimer: Timer?
 
     private let imageView = UIImageView()
     private let status = UILabel()
@@ -48,9 +49,6 @@ final class ReminderWallpaperPreview: UIViewController {
         photo = ReminderWallpaperPhoto.load()
         configureLayout()
 
-        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .action, primaryAction: UIAction { [weak self] _ in
             self?.share()
         })
@@ -59,6 +57,8 @@ final class ReminderWallpaperPreview: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
         showControls()
         reloadList()
@@ -127,42 +127,69 @@ final class ReminderWallpaperPreview: UIViewController {
         reloadList()
     }
 
+    @objc private func timeChanged() { updateRows() }
+
     private func reloadList() {
         loadTask?.cancel()
-        list = nil
-        rows = []
+        loadTask = nil
         status.isHidden = true
-        updatePreview()
+        guard ReminderStore.authorization == .fullAccess else {
+            list = nil
+            updateRows()
+            return
+        }
         loadTask = Task { [weak self, store, listID = settings.listID] in
             do {
-                let calendar = try store.list(id: listID)
-                let loaded = try await ReminderWallpaper.load(calendar, from: store)
+                let loaded = try await ReminderWallpaper.load(listID: listID, from: store)
                 guard !Task.isCancelled, let self else { return }
+                loadTask = nil
                 list = loaded
                 updateRows()
             } catch {
                 guard !Task.isCancelled, let self else { return }
+                loadTask = nil
+                list = nil
                 status.text = error.localizedDescription
                 status.isHidden = false
+                updateRows()
             }
         }
+        updatePreview()
     }
 
     private func updateRows() {
-        rows = list?.rows(using: settings, defaultOrder: store.reminderOrder) ?? []
+        let order = settings.order ?? store.reminderOrder
+        let now = Date.now
+        rows = list?.rows(using: settings, order: order, now: now) ?? []
+        urgencyTimer?.invalidate()
+        urgencyTimer = nil
+        if let list, let nextChange = order.nextSoonChange(for: list.reminders, after: now, calendar: .current) {
+            let timer = Timer(fire: nextChange, interval: 0, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateRows() }
+            }
+            RunLoop.main.add(timer, forMode: .default)
+            urgencyTimer = timer
+        }
         updatePreview()
+    }
+
+    private var wallpaperContent: ReminderWallpaper.Content? {
+        list.map { .reminders($0.heading, rows, total: $0.reminders.count) }
     }
 
     private func updatePreview() {
         let previewPixels = CGSize(width: 420, height: 420 * pixels.height / pixels.width)
         let canCrop = settings.background == .photo && photo != nil
-        imageView.image = ReminderWallpaper.render(listName: list?.title, rows: rows,
-                                                  total: list?.reminders.count ?? 0, pixels: previewPixels,
+        imageView.image = ReminderWallpaper.render(wallpaperContent, pixels: previewPixels,
                                                   settings: settings, photo: photo, lockScreen: true)
         imageView.isUserInteractionEnabled = canCrop
-        imageView.accessibilityValue = list?.title
+        imageView.accessibilityValue = list.map { list in
+            let titles = rows.prefix(settings.rowLimit).map(\.title)
+            return ([list.heading] + titles).joined(separator: ", ")
+        }
         imageView.accessibilityCustomActions = canCrop ? cropActions : nil
-        navigationItem.rightBarButtonItem?.isEnabled = list != nil && (settings.background != .photo || canCrop)
+        navigationItem.rightBarButtonItem?.isEnabled = list != nil && loadTask == nil
+            && (settings.background != .photo || canCrop)
     }
 
     private func change(updateRows: Bool = false, _ update: (inout Settings) -> Void) {
@@ -178,10 +205,9 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func share() {
-        guard let list else { return }
+        guard let content = wallpaperContent else { return }
         do {
-            let data = try ReminderWallpaper.png(listName: list.title, rows: rows, total: list.reminders.count,
-                                                pixels: pixels, settings: settings, photo: photo)
+            let data = try ReminderWallpaper.png(content, pixels: pixels, settings: settings, photo: photo)
             let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
             let file = folder.appending(path: "Luna Reminders.png")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -219,21 +245,38 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func addListControls(to form: ReminderForm) {
-        let calendars = store.lists
-        let listChoices = [(nil as String?, String(localized: "Default List"))]
-            + calendars.map { (Optional($0.calendarIdentifier), $0.title) }
-        let accounts = Dictionary(uniqueKeysWithValues: calendars.map { ($0.calendarIdentifier, $0.source.title) })
-        form.add(String(localized: "List"), menu("wallpaper-list", choices: listChoices, selected: settings.listID,
-                                                missingTitle: String(localized: "List Unavailable"), subtitle: { id in
-            id.flatMap { accounts[$0] }
-        }) { [weak self] id in
-            self?.change { $0.listID = id }
-            self?.reloadList()
-        })
+        switch ReminderStore.authorization {
+        case .fullAccess:
+            let calendars = store.lists
+            let listChoices = [(nil as String?, String(localized: "Default List"))]
+                + calendars.map { (Optional($0.calendarIdentifier), $0.title) }
+            let accounts = Dictionary(uniqueKeysWithValues: calendars.map { ($0.calendarIdentifier, $0.source.title) })
+            form.add(String(localized: "List"), menu("wallpaper-list", choices: listChoices, selected: settings.listID,
+                                                    missingTitle: String(localized: "List Unavailable"), subtitle: { id in
+                id.flatMap { accounts[$0] }
+            }) { [weak self] id in
+                guard let self else { return }
+                list = nil
+                rows = []
+                change { $0.listID = id }
+                reloadList()
+            })
+        case .notDetermined:
+            form.add(row: button(String(localized: "Allow Reminders Access"), image: "list.bullet") { [weak self] in
+                self?.requestAccess()
+            })
+        case .denied:
+            form.add(row: ReminderForm.label(String(localized: "Allow Reminders access to preview your lists.")))
+            form.add(row: button(String(localized: "Open Settings"), image: "gear") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            })
+        default:
+            form.add(row: ReminderForm.label(String(localized: "Reminders access is unavailable.")))
+        }
 
-        let sortChoices = [(nil as ReminderOrder?, String(localized: "Use App Sort Order"))]
-            + ReminderOrder.allCases.map { (Optional($0), $0.label) }
-        form.add(String(localized: "Sort By"), menu("wallpaper-order", choices: sortChoices, selected: settings.order) {
+        let sortChoices = ReminderOrder.allCases.map { ($0, $0.label) }
+        form.add(String(localized: "Sort By"),
+                 menu("wallpaper-order", choices: sortChoices, selected: settings.order ?? store.reminderOrder) {
             [weak self] order in
             self?.change(updateRows: true) { $0.order = order }
         })
@@ -273,6 +316,19 @@ final class ReminderWallpaperPreview: UIViewController {
         form.add(String(localized: "Show Details"), metadata)
     }
 
+    private func requestAccess() {
+        Task { [weak self, store] in
+            do {
+                try await store.requireAccess()
+            } catch where ReminderStore.authorization == .notDetermined {
+                self?.presentReminderError(error)
+            } catch {
+                // The access controls show how to recover after a denial.
+            }
+            self?.remindersChanged()
+        }
+    }
+
     private func addAppearanceControls(to form: ReminderForm) {
         form.add(String(localized: "Font"), menu("wallpaper-font", choices: Settings.Typeface.allCases.map { ($0, $0.label) },
                                                 selected: settings.typeface) { [weak self] value in
@@ -283,8 +339,8 @@ final class ReminderWallpaperPreview: UIViewController {
                       selected: settings.textSize) { [weak self] value in
             self?.change { $0.textSize = value }
         })
-        form.add(String(localized: "List Style"),
-                 menu("wallpaper-row-style", choices: Settings.RowStyle.allCases.map { ($0, $0.label) },
+        form.add(String(localized: "Bullet"),
+                 menu("wallpaper-bullet", choices: Settings.Bullet.allCases.map { ($0, $0.label) },
                       selected: settings.rowStyle) { [weak self] value in
             self?.change { $0.rowStyle = value }
         })

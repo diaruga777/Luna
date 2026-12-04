@@ -40,14 +40,33 @@ struct ReminderWallpaperSettings: Codable {
         }
     }
 
-    enum RowStyle: String, CaseIterable, Codable {
-        case checklist, plain
+    enum Bullet: String, CaseIterable, Codable {
+        case dot, dash, diamond, square, none
 
         var label: String {
             switch self {
-            case .checklist: return String(localized: "Checklist")
-            case .plain: return String(localized: "Plain")
+            case .dot: return String(localized: "Dot")
+            case .dash: return String(localized: "Dash")
+            case .diamond: return String(localized: "Diamond")
+            case .square: return String(localized: "Square")
+            case .none: return String(localized: "None")
             }
+        }
+
+        var symbol: String {
+            switch self {
+            case .dot: return "•"
+            case .dash: return "–"
+            case .diamond: return "◆"
+            case .square: return "▪"
+            case .none: return ""
+            }
+        }
+
+        init(from decoder: Decoder) throws {
+            let value = try decoder.singleValueContainer().decode(String.self)
+            // Existing wallpapers used a hollow checklist symbol or a plain row.
+            self = value == "plain" ? .none : Self(rawValue: value) ?? .dot
         }
     }
 
@@ -128,7 +147,7 @@ struct ReminderWallpaperSettings: Codable {
     var rowLimit = 8
     var typeface = Typeface.classic
     var textSize = TextSize.medium
-    var rowStyle = RowStyle.checklist
+    var rowStyle = Bullet.dot
     var showHeading = true
     var showDividers = true
     var textColor = Color(UIColor(white: 0.96, alpha: 1))

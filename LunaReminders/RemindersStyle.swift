@@ -12,29 +12,4 @@ enum RemindersStyle {
         if traits.userInterfaceStyle == .dark { return night }
         return UIColor(red: 0.95, green: 0.97, blue: 0.95, alpha: 1)
     }
-    static let surface = UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 0.085, green: 0.17, blue: 0.18, alpha: 1)
-        }
-        return UIColor(red: 0.99, green: 0.995, blue: 0.985, alpha: 1)
-    }
-
-    static func heading(_ size: CGFloat) -> UIFont {
-        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
-        return font.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? font
-    }
-
-    static func listAccent(_ color: CGColor) -> UIColor {
-        var hue: CGFloat = 0
-        var saturation: CGFloat = 0
-        var brightness: CGFloat = 0
-        guard UIColor(cgColor: color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil) else {
-            return mint
-        }
-        return UIColor(hue: hue, saturation: min(saturation, 0.5), brightness: max(brightness, 0.83), alpha: 1)
-    }
-
-    static func completionSymbol(_ completed: Bool) -> String {
-        completed ? "checkmark.circle.fill" : "circle"
-    }
 }

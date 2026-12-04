@@ -11,7 +11,8 @@ final class RemindersSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = RemindersStyle.accent
-        window.rootViewController = UINavigationController(rootViewController: RemindersViewController())
+        let editor = ReminderWallpaperPreview(store: .shared, screen: scene.screen)
+        window.rootViewController = UINavigationController(rootViewController: editor)
         window.makeKeyAndVisible()
         self.window = window
     }

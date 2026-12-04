@@ -52,14 +52,20 @@ enum ReminderWallpaper {
     }
 
     struct List {
-        let title: String
+        let heading: String
         let reminders: [EKReminder]
 
-        func rows(using settings: ReminderWallpaperSettings, defaultOrder: ReminderOrder) -> [Row] {
-            (settings.order ?? defaultOrder).sorted(reminders)
+        func rows(using settings: ReminderWallpaperSettings, order: ReminderOrder, now: Date = .now) -> [Row] {
+            order.sorted(reminders, now: now)
                 .prefix(ReminderWallpaperSettings.rowRange.upperBound)
                 .map { Row($0, showing: settings.metadata) }
         }
+    }
+
+    enum Content {
+        case reminders(String, [Row], total: Int)
+        case text(String)
+        case image(UIImage)
     }
 
     static var deviceScreen: UIScreen {
@@ -79,44 +85,65 @@ enum ReminderWallpaper {
         let settings = saved ?? ReminderWallpaperSettings()
         // Shortcuts created before the wallpaper editor can still use their list name
         // until the user saves wallpaper settings in Luna.
-        let calendar = try saved == nil ? store.list(named: listName) : store.list(id: settings.listID)
+        let list = try await load(listID: settings.listID, listName: saved == nil ? listName : nil, from: store)
+        let rows = list.rows(using: settings, order: settings.order ?? store.reminderOrder)
+        return try make(.reminders(list.heading, rows, total: list.reminders.count), settings: settings)
+    }
+
+    static func load(listID: String?, listName: String? = nil, from store: ReminderStore) async throws -> List {
+        let hasNamedList = listName.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+        let calendar = try hasNamedList ? store.list(named: listName) : store.list(id: listID)
+        let heading = listID != nil || hasNamedList ? calendar.title : String(localized: "Reminders")
+        return List(heading: heading, reminders: try await store.incompleteReminders(in: calendar))
+    }
+
+    static func make(_ content: Content, settings: ReminderWallpaperSettings = .load() ?? .init()) throws -> Data {
         let photo = settings.background == .photo ? ReminderWallpaperPhoto.load() : nil
+        return try png(content, pixels: portraitPixels(for: deviceScreen), settings: settings, photo: photo)
+    }
+
+    static func png(_ content: Content, pixels: CGSize, settings: ReminderWallpaperSettings,
+                    photo: UIImage? = nil) throws -> Data {
         guard settings.background != .photo || photo != nil else { throw ReminderProblem.photoFailed }
-        let list = try await load(calendar, from: store)
-        let rows = list.rows(using: settings, defaultOrder: store.reminderOrder)
-        return try png(listName: list.title, rows: rows, total: list.reminders.count,
-                       pixels: portraitPixels(for: deviceScreen), settings: settings, photo: photo)
-    }
-
-    static func load(_ calendar: EKCalendar, from store: ReminderStore) async throws -> List {
-        let reminders = try await store.reminders(in: calendar)
-        return List(title: calendar.title, reminders: reminders.filter { !$0.isCompleted })
-    }
-
-    static func png(listName: String, rows: [Row], total: Int, pixels: CGSize,
-                    settings: ReminderWallpaperSettings, photo: UIImage? = nil) throws -> Data {
-        let image = render(listName: listName, rows: rows, total: total, pixels: pixels,
-                           settings: settings, photo: photo)
+        let image = try drawWallpaper(content, pixels: pixels, settings: settings, photo: photo, lockScreen: false)
         guard let data = image?.pngData() else { throw ReminderProblem.wallpaperFailed }
         return data
     }
 
-    static func render(listName: String?, rows: [Row], total: Int, pixels: CGSize,
-                       settings: ReminderWallpaperSettings, photo: UIImage? = nil,
-                       lockScreen: Bool = false) -> UIImage? {
+    static func render(_ content: Content?, pixels: CGSize, settings: ReminderWallpaperSettings,
+                       photo: UIImage? = nil, lockScreen: Bool = false) -> UIImage? {
+        try? drawWallpaper(content, pixels: pixels, settings: settings, photo: photo, lockScreen: lockScreen)
+    }
+
+    private static func drawWallpaper(_ content: Content?, pixels: CGSize, settings: ReminderWallpaperSettings,
+                                      photo: UIImage?, lockScreen: Bool) throws -> UIImage? {
         guard pixels.width > 0, pixels.height > 0 else { return nil }
+        let scale = pixels.width / 400
+        let frame = CGRect(x: 0, y: 0, width: 400, height: pixels.height / scale)
+        let body = CGRect(x: 31, y: frame.height * 0.34, width: frame.width - 62, height: frame.height * 0.40)
+        let text: NSAttributedString?
+        if case .text(let note) = content { text = try fittedText(note, in: body, settings: settings) }
+        else { text = nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
         format.preferredRange = .standard
         return UIGraphicsImageRenderer(size: pixels, format: format).image { renderer in
             let context = renderer.cgContext
-            let scale = pixels.width / 400
-            let frame = CGRect(x: 0, y: 0, width: 400, height: pixels.height / scale)
             context.scaleBy(x: scale, y: scale)
             drawBackground(in: frame, context: context, settings: settings, photo: photo)
-            if let listName {
-                drawList(listName, rows: rows, total: total, in: frame, context: context, settings: settings)
+            switch content {
+            case .reminders(let heading, let rows, let total):
+                drawList(heading, rows: rows, total: total, in: body, context: context, settings: settings)
+            case .text:
+                text?.draw(with: body, options: textDrawingOptions, context: nil)
+            case .image(let image):
+                let scale = min(body.width / image.size.width, body.height / image.size.height)
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                image.draw(in: CGRect(x: body.midX - size.width / 2, y: body.minY,
+                                      width: size.width, height: size.height))
+            case nil:
+                break
             }
             if lockScreen { drawLockScreen(in: frame, context: context) }
         }
@@ -146,12 +173,42 @@ enum ReminderWallpaper {
         }
     }
 
-    private static func drawList(_ listName: String, rows: [Row], total: Int, in frame: CGRect,
+    private static let textDrawingOptions: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+
+    private static func fittedText(_ note: String, in body: CGRect,
+                                   settings: ReminderWallpaperSettings) throws -> NSAttributedString {
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !note.isEmpty else { throw ReminderProblem.emptyText }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byWordWrapping
+        let measurement = CGSize(width: body.width, height: .greatestFiniteMagnitude)
+
+        // Find the largest size that fits all lines, in quarter-point steps.
+        var lower = 4
+        var upper = settings.textSize.rawValue * 8
+        var best: NSAttributedString?
+        while lower <= upper {
+            let step = (lower + upper) / 2
+            let text = NSAttributedString(string: note, attributes: [
+                .font: settings.typeface.font(CGFloat(step) / 4, weight: .medium),
+                .foregroundColor: settings.textColor.uiColor, .paragraphStyle: style
+            ])
+            let bounds = text.boundingRect(with: measurement, options: textDrawingOptions, context: nil)
+            if bounds.height <= body.height && bounds.width <= body.width {
+                best = text
+                lower = step + 1
+            } else {
+                upper = step - 1
+            }
+        }
+        guard let best else { throw ReminderProblem.textTooLong }
+        return best
+    }
+
+    private static func drawList(_ listName: String, rows: [Row], total: Int, in body: CGRect,
                                  context: CGContext, settings: ReminderWallpaperSettings) {
-        let top = frame.height * 0.34
-        let bottom = frame.height * 0.74
-        let margin: CGFloat = 31
-        let width = frame.width - margin * 2
+        let margin = body.minX
+        let width = body.width
         let ink = settings.textColor.uiColor
         let accent = settings.accentColor.uiColor
         let divider = accent.withAlphaComponent(0.3)
@@ -160,18 +217,18 @@ enum ReminderWallpaper {
         let titleFont = typeface.font(size, weight: .medium)
         let detailFont = typeface.font(max(13, size * 0.72), weight: .regular)
         let detailsHeight = ceil(detailFont.lineHeight) + 1
-        var y = top
+        var y = body.minY
 
         if settings.showHeading {
-            let font = typeface.font(size + 14, weight: .semibold, heading: true)
+            let font = typeface.font(12, weight: .semibold, heading: true)
             let height = ceil(font.lineHeight)
             draw(listName, at: CGRect(x: margin, y: y, width: width, height: height), font: font, color: ink)
-            y += height + 7
+            y += height + 4
             if settings.showDividers {
                 context.setFillColor(divider.cgColor)
                 context.fill(CGRect(x: margin, y: y, width: width, height: 1))
             }
-            y += 8
+            y += 3
         }
 
         if total == 0 {
@@ -180,12 +237,10 @@ enum ReminderWallpaper {
             return
         }
 
-        let checkbox = settings.rowStyle == .checklist
-        let markerSize = min(22, size)
-        let indent = checkbox ? markerSize + 12 : 0
-        let symbol = checkbox ? UIImage(systemName: RemindersStyle.completionSymbol(false),
-                                         withConfiguration: UIImage.SymbolConfiguration(pointSize: markerSize))?
-            .withTintColor(accent, renderingMode: .alwaysOriginal) : nil
+        let bullet = settings.rowStyle
+        let markerFont = UIFont.systemFont(ofSize: 12, weight: .medium)
+        let markerHeight = ceil(markerFont.lineHeight)
+        let indent: CGFloat = bullet == .none ? 0 : 19
         let rowLimit = min(settings.rowLimit, rows.count)
         let titleHeight = ceil(titleFont.lineHeight)
         let overflowHeight: CGFloat = 24
@@ -194,14 +249,17 @@ enum ReminderWallpaper {
         for row in rows.prefix(rowLimit) {
             let titleAndPadding = titleHeight + 14
             let reserve = visibleCount + 1 < total ? overflowHeight : 0
-            let available = bottom - y - reserve - titleAndPadding
+            let available = body.maxY - y - reserve - titleAndPadding
             guard available >= 0 else { break }
             let detailCapacity = Int(available / detailsHeight)
             guard visibleCount == 0 || row.metadata.count <= detailCapacity else { break }
             let details = row.metadata.prefix(detailCapacity)
             let rowHeight = titleAndPadding + CGFloat(details.count) * detailsHeight
-            symbol?.draw(in: CGRect(x: margin, y: y + 7 + (titleHeight - markerSize) / 2,
-                                    width: markerSize, height: markerSize))
+            if bullet != .none {
+                let marker = CGRect(x: margin, y: y + 7 + (titleHeight - markerHeight) / 2,
+                                    width: 11, height: markerHeight)
+                draw(bullet.symbol, at: marker, font: markerFont, color: accent, alignment: .center)
+            }
             let x = margin + indent
             let textWidth = width - indent
             draw(row.title, at: CGRect(x: x, y: y + 7, width: textWidth, height: titleHeight),

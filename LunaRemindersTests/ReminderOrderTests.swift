@@ -12,16 +12,16 @@ final class ReminderOrderTests: XCTestCase {
         let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
 
         let overdue = EKReminder(eventStore: eventStore)
-        overdue.dueDateComponents = ReminderDue(date: today.addingTimeInterval(-24 * 3600), includesTime: false).components
+        overdue.dueDateComponents = dueComponents(today.addingTimeInterval(-24 * 3600), includesTime: false)
         let dueToday = EKReminder(eventStore: eventStore)
-        dueToday.dueDateComponents = ReminderDue(date: now.addingTimeInterval(3600), includesTime: true).components
+        dueToday.dueDateComponents = dueComponents(now.addingTimeInterval(3600), includesTime: true)
         let earlyAlert = EKReminder(eventStore: eventStore)
-        earlyAlert.dueDateComponents = ReminderDue(date: now.addingTimeInterval(3 * 24 * 3600), includesTime: true).components
+        earlyAlert.dueDateComponents = dueComponents(now.addingTimeInterval(3 * 24 * 3600), includesTime: true)
         earlyAlert.addAlarm(EKAlarm(relativeOffset: -3 * 24 * 3600))
         let alarmOnly = EKReminder(eventStore: eventStore)
         alarmOnly.addAlarm(EKAlarm(absoluteDate: now.addingTimeInterval(-3600)))
         let dateOnly = EKReminder(eventStore: eventStore)
-        dateOnly.dueDateComponents = ReminderDue(date: tomorrow, includesTime: false).components
+        dateOnly.dueDateComponents = dueComponents(tomorrow, includesTime: false)
         let exactly24Hours = EKReminder(eventStore: eventStore)
         exactly24Hours.addAlarm(EKAlarm(absoluteDate: now.addingTimeInterval(24 * 3600)))
         let beyond24Hours = EKReminder(eventStore: eventStore)
@@ -48,31 +48,27 @@ final class ReminderOrderTests: XCTestCase {
     }
 
     func testCreationDateBreaksTiesWithinUrgencyAndAcrossUnscheduledAndLaterItems() async throws {
-        #if targetEnvironment(simulator)
-        guard ReminderStore.authorization == .fullAccess else { throw ReminderProblem.permission }
+        let fixture = try SimulatorReminderFixture()
         let store = ReminderStore.shared
-        let list = try store.saveList(name: "Luna sort QA " + UUID().uuidString, color: RemindersStyle.deepTeal.cgColor)
+        let list = try fixture.makeList()
         let listID = list.calendarIdentifier
-        defer { try? store.deleteList(listID, knownReminderIDs: []) }
+        defer { fixture.remove(list) }
 
         let now = Date.now
-        let today = ReminderDue(date: now, includesTime: false)
-        let later = ReminderDue(date: now.addingTimeInterval(72 * 3600), includesTime: true)
-        try store.save(ReminderDraft(title: "A later reminder", listID: listID, due: later))
-        try store.save(ReminderDraft(title: "A due reminder", listID: listID, due: today))
+        let today = dueComponents(now, includesTime: false)
+        let later = dueComponents(now.addingTimeInterval(72 * 3600), includesTime: true)
+        try fixture.add("A later reminder", to: list, due: later)
+        try fixture.add("A due reminder", to: list, due: today)
         // Some EventKit stores persist creation dates at whole-second precision.
         try await Task.sleep(for: .milliseconds(1100))
-        try store.save(ReminderDraft(title: "Z unscheduled reminder", listID: listID))
-        try store.save(ReminderDraft(title: "Z due reminder", listID: listID, due: today))
+        try fixture.add("Z unscheduled reminder", to: list)
+        try fixture.add("Z due reminder", to: list, due: today)
 
-        let reminders = try await store.reminders(in: list)
+        let reminders = try await store.incompleteReminders(in: store.list(id: listID))
         XCTAssertEqual(ReminderOrder.automatic.sorted(reminders, now: now).compactMap(\.title),
                        ["Z due reminder", "A due reminder", "Z unscheduled reminder", "A later reminder"])
         XCTAssertEqual(ReminderOrder.title.sorted(reminders).compactMap(\.title),
                        ["A due reminder", "A later reminder", "Z due reminder", "Z unscheduled reminder"])
-        #else
-        throw XCTSkip("Run the integration test against an isolated simulator.")
-        #endif
     }
 
     func testNextRefreshIsWhenAnAlertEntersThe24HourWindow() throws {
@@ -109,4 +105,11 @@ final class ReminderOrderTests: XCTestCase {
         components.timeZone = foreign.timeZone
         XCTAssertEqual(ReminderDue(components)?.date, foreign.date(from: components))
     }
+
+    private func dueComponents(_ date: Date, includesTime: Bool) -> DateComponents {
+        let units: Set<Calendar.Component> = includesTime
+            ? [.year, .month, .day, .hour, .minute, .second] : [.year, .month, .day]
+        return Calendar(identifier: .gregorian).dateComponents(units, from: date)
+    }
+
 }

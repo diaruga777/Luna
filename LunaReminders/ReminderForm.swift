@@ -7,7 +7,6 @@ final class ReminderForm: UIView {
         super.init(frame: .zero)
         backgroundColor = RemindersStyle.paper
         let scroll = UIScrollView()
-        scroll.keyboardDismissMode = .interactive
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
         stack.axis = .vertical
@@ -18,7 +17,7 @@ final class ReminderForm: UIView {
         let frame = scroll.frameLayoutGuide
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
@@ -35,7 +34,6 @@ final class ReminderForm: UIView {
     func add(_ title: String, _ rows: UIView...) {
         let label = Self.label(title)
         label.accessibilityTraits.insert(.header)
-        if let field = rows.first as? UITextField { field.accessibilityLabel = title }
         add(row: label)
         rows.forEach { add(row: $0) }
         if let last = rows.last { stack.setCustomSpacing(20, after: last) }
@@ -50,18 +48,6 @@ final class ReminderForm: UIView {
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
         return label
-    }
-
-    static func field(placeholder: String, id: String) -> UITextField {
-        let field = UITextField()
-        field.font = .preferredFont(forTextStyle: .body)
-        field.adjustsFontForContentSizeCategory = true
-        field.placeholder = placeholder
-        field.borderStyle = .roundedRect
-        field.clearButtonMode = .whileEditing
-        field.accessibilityIdentifier = id
-        field.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        return field
     }
 
     static func menuButton(id: String) -> UIButton {

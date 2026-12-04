@@ -1,0 +1,132 @@
+import UIKit
+import XCTest
+@testable import LunaReminders
+
+@MainActor
+final class ReminderWallpaperRenderingTests: XCTestCase {
+    func testBulletSettingsMigrateWithoutResettingOtherChoices() throws {
+        var settings = ReminderWallpaperSettings()
+        settings.typeface = .rounded
+        settings.rowLimit = 5
+        let json = try JSONEncoder().encode(settings)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        for (old, new): (String, ReminderWallpaperSettings.Bullet) in [("checklist", .dot), ("plain", .none)] {
+            legacy["rowStyle"] = old
+            let migrated = try JSONDecoder().decode(ReminderWallpaperSettings.self,
+                                                      from: JSONSerialization.data(withJSONObject: legacy))
+            XCTAssertEqual(migrated.rowStyle, new)
+            XCTAssertEqual(migrated.typeface, .rounded)
+            XCTAssertEqual(migrated.rowLimit, 5)
+        }
+        for bullet in ReminderWallpaperSettings.Bullet.allCases {
+            settings.rowStyle = bullet
+            let reloaded = try JSONDecoder().decode(ReminderWallpaperSettings.self, from: JSONEncoder().encode(settings))
+            XCTAssertEqual(reloaded.rowStyle, bullet)
+        }
+    }
+
+    func testReminderHeadingUsesLessSpaceThanOneRowAndBulletStylesRenderDifferently() throws {
+        var settings = solidSettings
+        settings.showDividers = false
+        let size = CGSize(width: 400, height: 850)
+        let rows = [ReminderWallpaper.Row(title: "One item")]
+        let content = ReminderWallpaper.Content.reminders("Weekend Plans", rows, total: 1)
+        let image = try XCTUnwrap(ReminderWallpaper.render(content, pixels: size, settings: settings)?.cgImage)
+        let heading = try bounds(of: image) { $0.red > 200 && $0.blue > 200 && $0.y < 312 }
+        XCTAssertGreaterThan(heading.width, 45)
+        XCTAssertLessThan(heading.height, 14)
+
+        var rendered = Set<Data>()
+        for bullet in ReminderWallpaperSettings.Bullet.allCases {
+            settings.rowStyle = bullet
+            rendered.insert(try ReminderWallpaper.png(content, pixels: size, settings: settings))
+        }
+        XCTAssertEqual(rendered.count, ReminderWallpaperSettings.Bullet.allCases.count)
+    }
+
+    func testTextFitsAcrossDeviceShapesAndDrawsTheFinalLine() throws {
+        let note = Array(repeating: "Remember to bring the whole bag and notebook", count: 28)
+            .joined(separator: "\n") + "\n🟥"
+        for size in [CGSize(width: 400, height: 870), CGSize(width: 600, height: 800)] {
+            let output = try XCTUnwrap(ReminderWallpaper.render(.text(note), pixels: size, settings: solidSettings)?.cgImage)
+            let ink = try bounds(of: output) { max($0.red, $0.green, $0.blue) > 18 }
+            let lastLine = try bounds(of: output) { $0.red > 150 && $0.green < 90 }
+            XCTAssertGreaterThanOrEqual(ink.minX, 30 * size.width / 400)
+            XCTAssertGreaterThanOrEqual(ink.minY, (size.height * 0.34).rounded(.down))
+            XCTAssertLessThanOrEqual(ink.maxY, (size.height * 0.74).rounded(.up))
+            XCTAssertGreaterThan(lastLine.minY, size.height * 0.60)
+        }
+    }
+
+    func testNoteImageTrimsPaperAndTransparentMarginsWithoutLosingEdgeInk() throws {
+        let size = CGSize(width: 400, height: 850)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        for paper in [UIColor.white, .clear] {
+            let note = UIGraphicsImageRenderer(size: CGSize(width: 360, height: 460), format: format).pngData { context in
+                paper.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 360, height: 460))
+                UIColor.red.setFill()
+                context.fill(CGRect(x: 35, y: 23, width: 24, height: 14))
+                UIColor.blue.setFill()
+                context.fill(CGRect(x: 175, y: 154, width: 25, height: 30))
+            }
+            let cropped = try WallpaperNoteImage.load(fileURL: nil) { note }
+            XCTAssertLessThan(cropped.size.width, 200)
+            XCTAssertLessThan(cropped.size.height, 200)
+            let output = try XCTUnwrap(ReminderWallpaper.render(.image(cropped), pixels: size,
+                                                                settings: solidSettings)?.cgImage)
+            let ink = try bounds(of: output) { max($0.red, $0.green, $0.blue) > 18 }
+            let red = try bounds(of: output) { $0.red > 200 && $0.green < 50 && $0.blue < 50 }
+            let blue = try bounds(of: output) { $0.blue > 200 && $0.green < 50 && $0.red < 50 }
+            XCTAssertLessThan(red.maxY, blue.minY)
+            XCTAssertGreaterThan(blue.minX - red.maxX, 160)
+            XCTAssertGreaterThanOrEqual(ink.minY, (size.height * 0.34).rounded(.down))
+            XCTAssertLessThanOrEqual(ink.maxY, (size.height * 0.74).rounded(.up))
+        }
+    }
+
+    func testWallpaperCropScalesWithOutputAndClampsPanning() {
+        let image = CGSize(width: 1000, height: 600)
+        let preview = CGRect(x: 0, y: 0, width: 180, height: 390)
+        let output = CGRect(x: 0, y: 0, width: 1080, height: 2340)
+        var crop = ReminderWallpaperSettings.Crop()
+        crop.zoom = 2
+        crop.pan(by: CGPoint(x: 4000, y: -4000), image: image, in: preview)
+        XCTAssertEqual(crop.x, 0)
+        XCTAssertEqual(crop.y, 1)
+        let rect = crop.imageRect(for: image, in: preview)
+        XCTAssertTrue(rect.contains(preview))
+        XCTAssertEqual(crop.imageRect(for: image, in: output), rect.applying(CGAffineTransform(scaleX: 6, y: 6)))
+    }
+
+    private var solidSettings: ReminderWallpaperSettings {
+        var settings = ReminderWallpaperSettings()
+        settings.background = .solid
+        settings.firstColor = .init(.black)
+        return settings
+    }
+
+    private typealias Pixel = (red: UInt8, green: UInt8, blue: UInt8, y: Int)
+
+    private func bounds(of image: CGImage, matching: (Pixel) -> Bool) throws -> CGRect {
+        let stride = image.width * 4
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                                              bitsPerComponent: 8, bytesPerRow: stride,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: bitmapInfo))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        var bounds = CGRect.null
+        for y in 0..<image.height {
+            for x in 0..<image.width {
+                let index = y * stride + x * 4
+                if matching((data[index], data[index + 1], data[index + 2], y)) {
+                    bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+                }
+            }
+        }
+        XCTAssertFalse(bounds.isNull)
+        return bounds
+    }
+}

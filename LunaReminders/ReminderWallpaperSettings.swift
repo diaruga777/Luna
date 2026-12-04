@@ -147,13 +147,13 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     enum Metadata: String, CaseIterable, Codable {
         case dueDate, alerts, location, priority, notes
 
-        var label: String {
+        var toggleTitle: String {
             switch self {
-            case .dueDate: return String(localized: "Due Date")
-            case .alerts: return String(localized: "Alert Times")
-            case .location: return String(localized: "Location Alerts")
-            case .priority: return String(localized: "Priority")
-            case .notes: return String(localized: "Notes")
+            case .dueDate: return String(localized: "Show Due Date")
+            case .alerts: return String(localized: "Show Alert Times")
+            case .location: return String(localized: "Show Location Alerts")
+            case .priority: return String(localized: "Show Priority")
+            case .notes: return String(localized: "Show Notes")
             }
         }
     }

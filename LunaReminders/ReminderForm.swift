@@ -3,6 +3,7 @@ import UIKit
 final class ReminderForm: UIView {
     private let stack = UIStackView()
     private let scroll = UIScrollView()
+    weak var initialScrollTarget: UIView?
 
     init() {
         super.init(frame: .zero)
@@ -44,11 +45,16 @@ final class ReminderForm: UIView {
 
     func add(row: UIView) { stack.addArrangedSubview(row) }
 
-    func scrollTo(_ row: UIView) {
-        layoutIfNeeded()
+    func applyInitialScrollPosition() {
+        guard let row = initialScrollTarget else { return }
+        scroll.layoutIfNeeded()
+        stack.layoutIfNeeded()
         let y = row.convert(row.bounds, to: scroll).minY - 10
         let maximum = max(0, scroll.contentSize.height - scroll.bounds.height)
-        scroll.setContentOffset(CGPoint(x: 0, y: min(maximum, max(0, y))), animated: false)
+        let offset = CGPoint(x: 0, y: min(maximum, max(0, y)))
+        if scroll.contentOffset != offset {
+            scroll.setContentOffset(offset, animated: false)
+        }
     }
 
     func updateLayout(animated: Bool, _ updates: @escaping () -> Void) {

@@ -54,14 +54,13 @@ elsewhere to open the list in Luna Reminders. Read-only lists open the same way.
 ## Wallpaper settings
 
 The **Wallpaper** card opens a live preview with sample Lock Screen elements.
-Tap the outlined content area to switch between **Reminders**, **Note**, **Scribble**, and
-**Calendar**. Tap the preview above a sheet or its checkmark to close it.
-Edits save as you go. Share exports the wallpaper without the sample clock,
-widgets, notification, and controls.
+Tap **Edit** or anywhere in the outlined content area to switch between
+**Reminders**, **Note**, **Scribble**, and **Calendar**. Tap the preview above a
+sheet or its checkmark to close it. Edits save as you go.
 
 - **Reminders** lets you choose the list, sorting, maximum rows, bullets,
-  dividers, and whether to use the list name as the heading. **Show Details**
-  adds reminder information below the title or on its right. Right-side
+  dividers, and whether to use the list name as the heading. Toggles such as
+  **Show Due Date** add details below the title or on its right. Right-side
   details share the title’s line and truncate as needed. **Default List**
   follows the default list set in Luna or Apple Reminders. **Default** sort
   puts overdue and today’s reminders first, then items due or alerting in
@@ -85,9 +84,9 @@ your Google account under **Settings → Apps → Calendar → Calendar Accounts
 turn on **Calendars**. iCloud, local calendars, CalDAV accounts, and subscribed
 iCalendar feeds work through the same Calendar account settings.
 
-Use **Aa** for font and size or the palette button to jump to text and accent
+Use **Aa** for font and size or the gradient circle to jump to text and accent
 colors and their opacity. The color suggestions adapt to the current
-background. The **Background** thumbnail opens solid, gradient, and photo
+background. The **Background** button opens solid, gradient, and photo
 settings. Move two fingers on the preview to rotate or resize the gradient.
 Drag or pinch to frame a photo.
 

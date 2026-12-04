@@ -311,6 +311,8 @@ final class ReminderFlowTests: XCTestCase {
         editAppearance.tap()
         XCTAssertTrue(app.buttons["wallpaper-font-0"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.sliders["Text Size"].isHittable)
+        let textPalette = app.buttons["Text Color, Custom Color"]
+        let defaultPaletteY = textPalette.frame.minY
         let fonts = XCTAttachment(screenshot: app.screenshot())
         fonts.name = "Wallpaper font and size"
         fonts.lifetime = .keepAlways
@@ -318,9 +320,9 @@ final class ReminderFlowTests: XCTestCase {
         preview.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         XCTAssertTrue(editColors.waitForExistence(timeout: 5))
         editColors.tap()
-        let textPalette = app.buttons["Text Color, Custom Color"]
         XCTAssertTrue(textPalette.waitForExistence(timeout: 5))
         XCTAssertTrue(textPalette.isHittable)
+        XCTAssertLessThan(textPalette.frame.minY, defaultPaletteY - 40)
         let appearance = XCTAttachment(screenshot: app.screenshot())
         appearance.name = "Wallpaper colors"
         appearance.lifetime = .keepAlways

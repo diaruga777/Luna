@@ -17,18 +17,24 @@ import XCTest
 
 @MainActor
 final class PluginDraftReviewTests: XCTestCase {
+    private var window: UIWindow?
+
+    override func tearDown() {
+        window?.isHidden = true
+        window = nil
+        super.tearDown()
+    }
+
 
     // MARK: - What the screen shows
 
-    func testTheLabelNamesTheHostsHooksAndEveryCapability() async {
+    func testTheLabelNamesTheHostsAndEveryCapability() async {
         let screen = makeScreen(source: Self.passingDraft)
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         let text = labels(in: screen).joined(separator: "\n")
         XCTAssertTrue(text.contains("recipes.example.com"), text)
-        XCTAssertTrue(text.contains("classify"), text)
-        XCTAssertTrue(text.contains("ingest"), text)
         XCTAssertTrue(text.contains(PluginCapabilityCopy.sentence(for: .fetch)), text)
         XCTAssertTrue(text.contains(PluginCapabilityCopy.sentence(for: .html)), text)
         XCTAssertTrue(text.contains(PluginCapabilityCopy.containmentDisclosure), text)
@@ -36,7 +42,7 @@ final class PluginDraftReviewTests: XCTestCase {
 
     func testACapabilityTheTestCannotServeIsMarkedNotTested() async {
         let screen = makeScreen(source: Self.storageDraft)
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         let storage = PluginCapabilityCopy.sentence(for: .storage)
@@ -48,7 +54,7 @@ final class PluginDraftReviewTests: XCTestCase {
 
     func testAPassingDraftSaysWhatItProduced() async {
         let screen = makeScreen(source: Self.passingDraft)
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         XCTAssertTrue(
@@ -58,11 +64,11 @@ final class PluginDraftReviewTests: XCTestCase {
 
     func testAFailingDraftShowsTheErrorAndOffersSaveAnyway() async {
         let screen = makeScreen(source: Self.failingDraft)
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         XCTAssertTrue(
-            labels(in: screen).contains { $0.contains("ingest returned null") },
+            labels(in: screen).contains { $0.contains("couldn’t save anything") },
             labels(in: screen).joined(separator: "\n"))
         XCTAssertEqual(
             buttonTitles(in: screen).first, L10n.string("Plugins_review14SaveAnyway"))
@@ -75,7 +81,7 @@ final class PluginDraftReviewTests: XCTestCase {
         let delegate = RecordingReviewDelegate()
         let screen = makeScreen(source: Self.passingDraft, importer: importer)
         screen.delegate = delegate
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         tap(L10n.string("Plugins_review13Save"), in: screen)
@@ -99,7 +105,7 @@ final class PluginDraftReviewTests: XCTestCase {
                 recordID: record.id),
             importer: RecordingImporter(), handoffStore: store,
             launcher: RecordingLauncher())
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         tap(L10n.string("Plugins_review13Save"), in: screen)
@@ -113,7 +119,7 @@ final class PluginDraftReviewTests: XCTestCase {
         let delegate = RecordingReviewDelegate()
         let screen = makeScreen(source: Self.passingDraft, importer: importer)
         screen.delegate = delegate
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         tap(L10n.string("Plugins_review15Discard"), in: screen)
@@ -128,7 +134,7 @@ final class PluginDraftReviewTests: XCTestCase {
     func testGenerateAgainAsksForACorrectionCarryingTheFindings() async {
         let launcher = RecordingLauncher()
         let screen = makeScreen(source: Self.failingDraft, launcher: launcher)
-        _ = UITestSupport.host(screen)
+        window = UITestSupport.host(screen)
         await settle(screen)
 
         screen.row(LLMHandoffRowView(), didChoose: .claude)
@@ -137,7 +143,7 @@ final class PluginDraftReviewTests: XCTestCase {
         XCTAssertEqual(opened?.host, "claude.ai")
         let prompt = opened.flatMap(LLMHandoffPromptReader.prompt(in:)) ?? ""
         XCTAssertTrue(prompt.contains("recipes.example.com"), prompt)
-        XCTAssertTrue(prompt.contains("ingest returned null"), prompt)
+        XCTAssertTrue(prompt.contains("couldn’t save anything"), prompt)
         XCTAssertTrue(prompt.contains("PROBLEMS FOUND"), prompt)
     }
 
@@ -234,7 +240,7 @@ private final class RecordingImporter: PluginImporting {
     func preview(sourceText: String) throws -> PluginImportPreview {
         let manifest = try PluginManifestParser.parse(source: sourceText).get()
         return PluginImportPreview(
-            summary: manifest.summary(hooks: [], isBundled: false),
+            summary: manifest.summary(hooks: [.classify, .ingest], isBundled: false),
             description: manifest.description, capabilities: manifest.capabilities,
             runsInBackground: manifest.runsInBackground,
             addedCapabilities: manifest.capabilities, requiresConsent: true,

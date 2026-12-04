@@ -199,10 +199,9 @@ final class SafariPluginHandlerSourceTests: XCTestCase {
 
     /// Both variants declare the exact same public seam, so swapping one for
     /// the other (per target) is source-compatible.
-    func testBothVariantsDeclareTheSameHandlerProperty() {
+    func testTheShippingVariantDeclaresTheHandlerAndTheRetiredVariantIsRemoved() {
         XCTAssertTrue(lunaVariantSource.contains("static let handler: SafariPluginMessaging?"))
-        XCTAssertTrue(noneVariantSource.contains("static let handler: SafariPluginMessaging?"))
-        XCTAssertTrue(noneVariantSource.contains("= nil"))
+        XCTAssertTrue(noneVariantSource.isEmpty, "Retired non-plugin Safari targets must stay removed")
     }
 
     func testRecoveryHandoffIsOnlyOpenedAfterAnExplicitPluginSaveAttempt() throws {

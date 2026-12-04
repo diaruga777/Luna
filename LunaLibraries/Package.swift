@@ -11,7 +11,7 @@ let package = Package(
     // a `swift build` on the Mac still compiles the Foundation-only tiers.
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
-        .library(name: "LunaKeyboardKit", type: .dynamic, targets: ["LunaKeyboardCore", "LunaKeyboardUI", "LunaStorage", "LunaAppConfig"]),
+        .library(name: "LunaKeyboardKit", type: .dynamic, targets: ["LunaKeyboardCore", "LunaKeyboardUI", "LunaStorage", "LunaAppConfig", "LunaPremium"]),
         .library(name: "LunaPodcastCore", targets: ["LunaPodcastCore"]),
         .library(name: "LunaMusicFiles", targets: ["LunaMusicFiles"]),
         .library(name: "LunaMusicKit", type: .dynamic, targets: ["LunaMusicCore", "LunaMusicUI", "LunaPodcastCore"]),

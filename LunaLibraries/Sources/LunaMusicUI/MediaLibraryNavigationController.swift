@@ -44,13 +44,20 @@ import LunaMusicCore
             // Wait until UIKit finishes restoring the search owner's navigation
             // item before replacing the root, including for incoming deep links.
             let query = search.searchBar.text
-            search.dismiss(animated: false) {
-                search.isActive = false
+            let didEndSearch = {
                 // UIKit clears the field when ending search presentation. A
                 // surface switch should retain the query for the return trip.
                 search.searchBar.text = query
                 search.searchResultsUpdater?.updateSearchResults(for: search)
                 finish()
+            }
+            if let librarySearch = search as? LibrarySearchController {
+                librarySearch.endSearch(completion: didEndSearch)
+            } else {
+                search.dismiss(animated: false) {
+                    search.isActive = false
+                    didEndSearch()
+                }
             }
         } else {
             finish()
@@ -117,6 +124,7 @@ import LunaMusicCore
 /// Both libraries use the same native, always-visible navigation search.
 @MainActor final class LibrarySearchController: UISearchController, UISearchControllerDelegate {
     private var pendingSearchFocus = false
+    private var dismissalCompletion: (() -> Void)?
     init(placeholder: String, identifier: String, label: String) {
         super.init(searchResultsController: nil)
         delegate = self
@@ -144,6 +152,14 @@ import LunaMusicCore
     }
     func didDismissSearchController(_ searchController: UISearchController) {
         pendingSearchFocus = false
+        let completion = dismissalCompletion
+        dismissalCompletion = nil
+        completion?()
+    }
+    func endSearch(completion: @escaping () -> Void) {
+        guard isActive else { completion(); return }
+        dismissalCompletion = completion
+        isActive = false
     }
     func install(on owner: UIViewController) {
         owner.navigationItem.searchController = self

@@ -18,7 +18,8 @@ final class SafariXEligibilityTests: XCTestCase {
         js.evaluate("""
             window.__resolveCalls = 0;
             window.__pluginCalls = 0;
-            window.browser = { runtime: { sendMessage: function () {
+            window.browser = { runtime: { sendMessage: function (message) {
+                if (message.type !== "plugins.catalog") { return Promise.resolve(null); }
                 window.__pluginCalls++;
                 return new Promise(function (resolve) { window.__finishCatalog = resolve; });
             } } };

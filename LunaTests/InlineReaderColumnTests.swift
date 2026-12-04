@@ -56,6 +56,8 @@ final class InlineReaderColumnTests: XCTestCase {
     /// resized, it is moved — and together remain centered in the container.
     func testTheColumnIsTheSameCardOneColumnToTheRight() throws {
         let controller = makeController(size: Self.wideSize)
+        let window = UITestSupport.host(controller, size: Self.wideSize)
+        defer { window.isHidden = true }
         let restingBefore = try XCTUnwrap(
             controller.carousel.restingCenteredCardFrame(in: controller.view))
 
@@ -180,12 +182,6 @@ final class InlineReaderColumnTests: XCTestCase {
         size: CGSize, itemCount: Int = 1
     ) -> ArticleCardsViewController {
         seed(itemCount: itemCount)
-        // Deliberately window-less, exactly as `ArticleCardsChromeTests` builds
-        // its deck. Handing the controller to a live window lets UIKit own the
-        // appearance state machine, and it then ignores the explicit transition
-        // below — so the carousel never reaches `viewDidAppear`, never centers a
-        // card, and every guard that (correctly) requires a centered card
-        // silently declines.
         let controller = ArticleCardsViewController()
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(origin: .zero, size: size)

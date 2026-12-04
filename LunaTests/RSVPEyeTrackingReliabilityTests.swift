@@ -60,7 +60,7 @@ final class RSVPEyeTrackingReliabilityTests: XCTestCase {
     }
 
     private func makeReader() -> RSVPViewController {
-        let reader = RSVPViewController(item: item, content: content)
+        let reader = RSVPViewController(item: item, content: content, audioEnabled: false)
         reader.gazeTrackerOverride = tracker
         reader.gazeClockOverride = { [unowned self] in self.clock }
         window = UITestSupport.host(reader)

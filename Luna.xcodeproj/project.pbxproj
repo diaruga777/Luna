@@ -117,7 +117,6 @@
 		E36CA239EEBD6F4468BDC028 /* MusicLaunchRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C95D8FD22E1F923BCB06E3 /* MusicLaunchRoute.swift */; };
 		E3FCE933D8BCAF5607D469A2 /* MusicAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74B0259E128466C14EF8AA28 /* MusicAppIntents.swift */; };
 		E5966901D2BFC8317B975EBE /* LunaVaultSetup in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1000000000000000000016 /* LunaVaultSetup */; };
-		E85D9C8D6133A75C85969EF6 /* LunaPremium in Frameworks */ = {isa = PBXBuildFile; productRef = 64DEC51685CCCF373965FECC /* LunaPremium */; };
 		EBB21C610F3BBEC4F3F44CF5 /* LunaWriterVoice in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000015 /* LunaWriterVoice */; };
 		F10C825E0000000000000001 /* VaultIncomingQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000003 /* VaultIncomingQueue.swift */; };
 		F10C825E0000000000000002 /* VaultIncomingQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000003 /* VaultIncomingQueue.swift */; };
@@ -665,7 +664,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				86C8A7F05BC4B523AD06CF2B /* LunaKeyboardKit in Frameworks */,
-				E85D9C8D6133A75C85969EF6 /* LunaPremium in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1460,7 +1458,6 @@
 			name = LunaKeyboard;
 			packageProductDependencies = (
 				F30021B489EEC5A84775B78F /* LunaKeyboardKit */,
-				64DEC51685CCCF373965FECC /* LunaPremium */,
 			);
 			productName = LunaKeyboard;
 			productReference = 779796B9295EA073B753939F /* LunaKeyboard.app */;
@@ -3737,11 +3734,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
 			productName = LunaModels;
-		};
-		64DEC51685CCCF373965FECC /* LunaPremium */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = C100000000000000000000001 /* XCLocalSwiftPackageReference "LunaLibraries" */;
-			productName = LunaPremium;
 		};
 		69D2901A8F0F2C3E0FF070F9 /* LunaKit */ = {
 			isa = XCSwiftPackageProductDependency;

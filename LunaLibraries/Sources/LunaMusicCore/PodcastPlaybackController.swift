@@ -425,7 +425,9 @@ import LunaPodcastCore
             if playbackRevision == revision {
                 if error is CancellationError {
                     if pauseImmediately {
-                        try await pauseAfterPriming()
+                        // Pausing happens before the rewind. A failed/cancelled
+                        // AVPlayer seek must not replace the caller's cancellation.
+                        try? await pauseAfterPriming()
                     } else { pause() }
                 } else { fail(error) }
             }

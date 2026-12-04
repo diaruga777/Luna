@@ -90,7 +90,7 @@ final class MusicForegroundTests: XCTestCase {
         let spinner = app.activityIndicators["podcasts.actionLoading"]
         XCTAssertTrue(spinner.waitForExistence(timeout: 1))
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "Podcast feed loading"; screenshot.lifetime = .keepAlways; add(screenshot)
-        XCTAssertTrue(app.staticTexts["Fixture Episode Two"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Fixture Episode Two"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.navigationBars.buttons["Following"].waitForExistence(timeout: 5))
         XCTAssertFalse(spinner.exists)
         app.navigationBars.buttons["Following"].tap()
@@ -110,7 +110,7 @@ final class MusicForegroundTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 3)); field.tap()
         field.typeText(feed.absoluteString + "?archive=" + UUID().uuidString)
         app.alerts.buttons["Follow"].tap()
-        XCTAssertTrue(app.staticTexts["Archive Episode 1999"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Archive Episode 1999"].waitForExistence(timeout: 20))
         let description = app.buttons["podcasts.description.expand"]
         XCTAssertTrue(description.waitForExistence(timeout: 5))
         XCTAssertEqual(description.label, "More")
@@ -120,10 +120,10 @@ final class MusicForegroundTests: XCTestCase {
         XCTAssertEqual(description.label, "More")
         let table = app.tables.firstMatch
         table.swipeUp(); table.swipeUp(); table.swipeUp()
-        XCTAssertFalse(app.staticTexts["Archive Episode 1999"].isHittable)
+        XCTAssertFalse(app.buttons["Archive Episode 1999"].isHittable)
         // Return to a known row without asking XCTest to enumerate 2,000 cells.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
-        let episode = table.cells.containing(.staticText, identifier: "Archive Episode 1999").firstMatch
+        let episode = table.cells.containing(.button, identifier: "Archive Episode 1999").firstMatch
         XCTAssertTrue(episode.waitForExistence(timeout: 5))
         let showScreenshot = XCTAttachment(screenshot: app.screenshot())
         showScreenshot.name = "Large podcast archive after scrolling"; showScreenshot.lifetime = .keepAlways; add(showScreenshot)
@@ -145,11 +145,11 @@ final class MusicForegroundTests: XCTestCase {
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3)); field.tap(); field.typeText(feedURL)
         app.alerts.buttons["Follow"].tap()
-        XCTAssertTrue(app.staticTexts["Fixture Episode Two"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Fixture Episode Two"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.navigationBars.buttons["Following"].exists)
         let downloaded = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Downloaded' AND label CONTAINS '0:30'")).firstMatch
         XCTAssertTrue(downloaded.waitForExistence(timeout: 20))
-        let episode = app.cells.containing(.staticText, identifier: "Fixture Episode One").firstMatch
+        let episode = app.cells.containing(.button, identifier: "Fixture Episode One").firstMatch
         episode.buttons["Episode Actions"].tap(); app.buttons["Save Episode"].tap()
         episode.buttons["Episode Actions"].tap(); XCTAssertTrue(app.buttons["Unsave Episode"].waitForExistence(timeout: 3)); app.buttons["Unsave Episode"].tap()
         episode.buttons["Episode Actions"].tap()
@@ -199,12 +199,12 @@ final class MusicForegroundTests: XCTestCase {
         // UIKit can leave XCTest's hit point unset after a menu dismisses.
         app.buttons["Playing Next"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Close Now Playing"].tap()
-        let next = app.cells.containing(.staticText, identifier: "Fixture Episode Two").firstMatch
+        let next = app.cells.containing(.button, identifier: "Fixture Episode Two").firstMatch
         next.buttons["Episode Actions"].tap()
         app.buttons["Add to Queue"].tap()
         app.buttons["Open Now Playing"].tap()
         app.buttons["Playing Next"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let queued = app.cells.containing(.staticText, identifier: "Fixture Episode Two").firstMatch
+        let queued = app.cells.containing(.button, identifier: "Fixture Episode Two").firstMatch
         XCTAssertTrue(queued.waitForExistence(timeout: 5))
         queued.press(forDuration: 1)
         XCTAssertTrue(app.buttons["Remove from Queue"].waitForExistence(timeout: 3))
@@ -228,10 +228,10 @@ final class MusicForegroundTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         field.tap(); field.typeText(feedURL + "?cold-start=" + UUID().uuidString)
         app.alerts.buttons["Follow"].tap()
-        XCTAssertTrue(app.staticTexts["Fixture Episode Two"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Fixture Episode Two"].waitForExistence(timeout: 15))
         let downloaded = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Downloaded' AND label CONTAINS '0:30'")).firstMatch
         XCTAssertTrue(downloaded.waitForExistence(timeout: 20))
-        app.cells.containing(.staticText, identifier: "Fixture Episode Two").firstMatch.buttons["Episode Actions"].tap()
+        app.cells.containing(.button, identifier: "Fixture Episode Two").firstMatch.buttons["Episode Actions"].tap()
         app.collectionViews.buttons["Play"].tap()
         app.buttons["Open Now Playing"].tap()
         let elapsed = app.staticTexts["podcasts.playback.elapsed"]

@@ -91,63 +91,20 @@ final class PluginAPIHelpersTests: XCTestCase {
 
     // MARK: - luna.html.article
 
-    func testArticleExtractsTheBodyAndTheMetadataAroundIt() async {
-        let page = Self.articlePage
+    func testArticleExtractionIsRetiredForEveryInput() async {
         let found = await answer(
             declaring: #"["html"]"#,
             body: """
-            const found = await luna.html.article(
-                \(Self.jsString(page)), "https://example.com/dir/story.html");
-            return found === null ? { isNull: true } : found;
+            const messages = [];
+            for (const page of ["", "<html><body></body></html>", \(Self.jsString(Self.articlePage))]) {
+                try { await luna.html.article(page, "https://example.com/story"); }
+                catch (error) { messages.push(String(error)); }
+            }
+            return { count: messages.length,
+                     ok: messages.every(message => message.includes("plugin-owned article extraction")) };
             """)
-        guard let found else { return }
-        XCTAssertNil(found.isNull)
-        XCTAssertEqual(found.title, "The Headline")
-        XCTAssertEqual(found.author, "A. Writer")
-        XCTAssertEqual(found.publishedAt, "2024-03-04T09:30:00Z")
-        XCTAssertEqual(found.leadImageURL, "https://example.com/lead.png")
-        XCTAssertEqual(found.excerpt, "A short standfirst.")
-        XCTAssertEqual(found.html?.contains("<p>"), true)
-        XCTAssertEqual(found.html?.contains("the reporting"), true)
-        XCTAssertEqual(found.text?.contains("the reporting"), true)
-        XCTAssertEqual(
-            found.html?.contains("Related story"), false,
-            "the related-links rail reached the article body")
-    }
-
-    /// An inline link survives as an anchor, because a plugin's `html` is what
-    /// the reader renders.
-    func testArticleKeepsAnInlineLinkAsAnAnchor() async {
-        let page = Self.articlePage
-        let found = await answer(
-            declaring: #"["html"]"#,
-            body: """
-            const found = await luna.html.article(
-                \(Self.jsString(page)), "https://example.com/dir/story.html");
-            return { ok: true, value: found.html.indexOf('<a href="') >= 0 ? "yes" : "no" };
-            """)
-        XCTAssertEqual(found?.value, "yes")
-    }
-
-    func testArticleAnswersNullWhenThePageHasNoBody() async {
-        let found = await answer(
-            declaring: #"["html"]"#,
-            body: """
-            const found = await luna.html.article("<html><body></body></html>",
-                                                  "https://example.com/");
-            return { isNull: found === null };
-            """)
-        XCTAssertEqual(found?.isNull, true)
-    }
-
-    func testArticleRejectsEmptyInput() async {
-        let found = await answer(
-            declaring: #"["html"]"#,
-            body: """
-            try { await luna.html.article(""); } catch (e) { return { code: e.code }; }
-            return { code: "no error" };
-            """)
-        XCTAssertEqual(found?.code, "bad-argument")
+        XCTAssertEqual(found?.count, 3)
+        XCTAssertEqual(found?.ok, true)
     }
 
     // MARK: - luna.text under the html grant

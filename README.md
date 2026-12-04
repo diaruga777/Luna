@@ -14,7 +14,7 @@ in the standalone [Orbit](https://github.com/diaruga777/Orbit) product.
 | Luna Music | `LunaMusic` | A MusicKit and MediaPlayer library player with search, playlists, Siri, widgets, and a queue Live Activity. |
 | Luna Vault | `LunaVault` | An encrypted, search-first file library for on-device, iCloud, or a user-owned Mac storage. |
 | Luna Writer | `LunaWriter` | A native writing and document library app. |
-| Luna Reminders | `LunaReminders` | Reminder lists with time and location alerts, plus Shortcuts actions for creating reminders and generating Lock Screen wallpapers. |
+| Luna Reminders | `LunaReminders` | Lock Screen wallpapers from Apple Reminders, text notes, or handwritten images, with Shortcuts actions for each. |
 
 Luna and Keyboard share `saves.sqlite`. Vault and Writer have separate file
 stores, and Music has its own library.

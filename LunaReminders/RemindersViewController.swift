@@ -68,13 +68,35 @@ final class RemindersViewController: UIViewController {
     private let emblem = UIImageView()
     private let refreshControl = UIRefreshControl()
     private var all: [EKReminder] = []
+    private enum GroupID: Hashable {
+        case workspace, section(String), aisle(ReminderGroceryAisle), unsectioned
+    }
+
     private struct RowGroup {
+        var id: GroupID = .workspace
         var name: String?
         var reminders: [EKReminder]
     }
 
+    private struct PendingCompletion {
+        let scope: ReminderScope
+        let completed: Bool
+        let row: Int
+    }
+
+    private var pendingCompletions: [String: PendingCompletion] = [:]
+    private var rowsByID: [String: EKReminder] = [:]
+    private var groupNames: [GroupID: String] = [:]
+    private var dataSource: RowsDataSource!
+    private let composerTitle = ReminderForm.field(placeholder: String(localized: "Reminder title"), id: "inline-reminder-title", inset: true)
+    private let composer = UIStackView()
+    private let composerSave = UIButton(configuration: .filled())
+    private var composerItem: EKReminder?
+    private var tableComposerBottom: NSLayoutConstraint!
+    private var tableBottom: NSLayoutConstraint!
+
+
     private var visible: [EKReminder] = []
-    private var groups: [RowGroup] = []
     private var scope = ReminderScope.all
     private var loadTask: Task<Void, Never>?
     private var urgencyTimer: Timer?
@@ -87,6 +109,7 @@ final class RemindersViewController: UIViewController {
         title = String(localized: "Luna Reminders")
         view.backgroundColor = RemindersStyle.paper
         configureTable()
+        configureComposer()
         configureNavigation()
         NotificationCenter.default.addObserver(self, selector: #selector(storeChanged),
                                                name: .EKEventStoreChanged, object: nil)
@@ -109,7 +132,7 @@ final class RemindersViewController: UIViewController {
         definesPresentationContext = true
 
         let add = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in
-            self?.editReminder(nil)
+            self?.beginComposing(nil)
         })
         add.accessibilityLabel = String(localized: "New Reminder")
         add.accessibilityIdentifier = "new-reminder"
@@ -129,14 +152,14 @@ final class RemindersViewController: UIViewController {
         header.alignment = .center
         header.spacing = 16
         header.isLayoutMarginsRelativeArrangement = true
-        header.layoutMargins = UIEdgeInsets(top: 22, left: 24, bottom: 22, right: 24)
+        header.layoutMargins = UIEdgeInsets(top: 12, left: 24, bottom: 12, right: 24)
         header.backgroundColor = RemindersStyle.deepTeal
         header.translatesAutoresizingMaskIntoConstraints = false
 
         let labels = UIStackView(arrangedSubviews: [heading, counter])
         labels.axis = .vertical
         labels.spacing = 7
-        heading.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: RemindersStyle.heading(38))
+        heading.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: RemindersStyle.heading(34))
         heading.adjustsFontForContentSizeCategory = true
         heading.textColor = .white
         heading.accessibilityTraits.insert(.header)
@@ -158,14 +181,18 @@ final class RemindersViewController: UIViewController {
         table.separatorInset = UIEdgeInsets(top: 0, left: 67, bottom: 0, right: 20)
         table.keyboardDismissMode = .onDrag
         table.allowsMultipleSelectionDuringEditing = true
-        table.dataSource = self
         table.delegate = self
         table.register(ReminderCell.self, forCellReuseIdentifier: "Reminder")
+        dataSource = RowsDataSource(tableView: table) { [weak self] table, path, id in
+            self?.reminderCell(in: table, at: path, id: id)
+        }
+        dataSource.header = { [weak self] id in self?.groupNames[id] }
         table.refreshControl = refreshControl
         refreshControl.addAction(UIAction { [weak self] _ in self?.reload() }, for: .valueChanged)
 
         view.addSubview(header)
         view.addSubview(table)
+        tableBottom = table.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             header.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -173,8 +200,159 @@ final class RemindersViewController: UIViewController {
             table.topAnchor.constraint(equalTo: header.bottomAnchor),
             table.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             table.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            table.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            tableBottom
         ])
+    }
+
+    private func configureComposer() {
+        composer.spacing = 8
+        composer.alignment = .center
+        composer.isLayoutMarginsRelativeArrangement = true
+        composer.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        composer.backgroundColor = RemindersStyle.surface
+        composer.layer.cornerRadius = 16
+        composer.layer.cornerCurve = .continuous
+        composer.translatesAutoresizingMaskIntoConstraints = false
+
+        let cancel = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
+            self?.endComposing()
+        })
+        cancel.configuration?.image = UIImage(systemName: "xmark")
+        cancel.accessibilityLabel = String(localized: "Cancel")
+        let details = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
+            self?.expandComposer()
+        })
+        details.configuration?.image = UIImage(systemName: "slider.horizontal.3")
+        details.accessibilityLabel = String(localized: "Reminder Details")
+        details.accessibilityIdentifier = "inline-reminder-details"
+        composerSave.configuration?.image = UIImage(systemName: "checkmark")
+        composerSave.accessibilityLabel = String(localized: "Save")
+        composerSave.accessibilityIdentifier = "inline-reminder-save"
+        composerSave.addAction(UIAction { [weak self] _ in self?.saveComposer() }, for: .touchUpInside)
+        [cancel, details, composerSave].forEach { button in
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        }
+        [cancel, composerTitle, details, composerSave].forEach { composer.addArrangedSubview($0) }
+        composerTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        composerTitle.returnKeyType = .done
+        composerTitle.addAction(UIAction { [weak self] _ in self?.updateComposerSave() }, for: .editingChanged)
+        composerTitle.addAction(UIAction { [weak self] _ in self?.saveComposer() }, for: .editingDidEndOnExit)
+
+        view.addSubview(composer)
+        tableComposerBottom = table.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -8)
+        NSLayoutConstraint.activate([
+            composer.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            composer.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8)
+        ])
+        composer.isHidden = true
+    }
+
+    private func beginComposing(_ reminder: EKReminder?) {
+        guard !tableComposerBottom.isActive, reminder?.calendar.allowsContentModifications != false else { return }
+        if search.isActive || (reminder == nil && !allowsQuickCreation)
+            || reminder.map({ detailsStore.details(for: $0.calendarItemIdentifier).alarmID != nil }) == true {
+            editReminder(reminder)
+            return
+        }
+        composerItem = reminder
+        composerTitle.text = reminder?.title ?? ""
+        updateComposerSave()
+        if composer.isHidden { composer.alpha = 0 }
+        composer.isHidden = false
+        composer.isUserInteractionEnabled = true
+        composer.accessibilityElementsHidden = false
+        view.layoutIfNeeded()
+        tableBottom.isActive = false
+        tableComposerBottom.isActive = true
+        updateEmptyState(query: "")
+        composerTitle.becomeFirstResponder()
+        animateComposer(visible: true)
+        if let reminder, let path = dataSource.indexPath(for: reminder.calendarItemIdentifier) {
+            table.scrollToRow(at: path, at: .none, animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+    }
+
+    private var allowsQuickCreation: Bool {
+        switch scope {
+        case .today, .all, .list: return true
+        default: return false
+        }
+    }
+
+    private func endComposing() {
+        guard tableComposerBottom.isActive else { return }
+        composer.isUserInteractionEnabled = false
+        composer.accessibilityElementsHidden = true
+        view.layoutIfNeeded()
+        composerTitle.resignFirstResponder()
+        composerItem = nil
+        tableComposerBottom.isActive = false
+        tableBottom.isActive = true
+        animateComposer(visible: false)
+        updateEmptyState(query: search.searchBar.text ?? "")
+    }
+
+    private func animateComposer(visible: Bool) {
+        let changes = {
+            self.composer.alpha = visible ? 1 : 0
+            self.view.layoutIfNeeded()
+        }
+        let completion: (Bool) -> Void = { [weak self] _ in
+            guard let self, !visible, !tableComposerBottom.isActive else { return }
+            composer.isHidden = true
+        }
+        if UIAccessibility.isReduceMotionEnabled {
+            UIView.performWithoutAnimation(changes)
+            completion(true)
+        } else {
+            UIView.animate(withDuration: 0.26, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                           animations: changes, completion: completion)
+        }
+    }
+
+    private func updateComposerSave() {
+        composerSave.isEnabled = !(composerTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func expandComposer() {
+        let reminder = composerItem
+        let text = composerTitle.text
+        endComposing()
+        editReminder(reminder, initialText: text)
+    }
+
+    private func saveComposer() {
+        let title = (composerTitle.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard tableComposerBottom.isActive, !title.isEmpty else { return }
+        do {
+            let updated: EKReminder
+            if let id = composerItem?.calendarItemIdentifier {
+                let current = try store.reminder(id: id)
+                if detailsStore.details(for: id).alarmID != nil {
+                    endComposing()
+                    editReminder(current, initialText: title)
+                    return
+                }
+                let draft = ReminderDraft(title: title, notes: current.notes ?? "", link: current.url,
+                                          listID: current.calendar.calendarIdentifier, priority: current.priority)
+                updated = try store.save(draft, editing: id, updateDue: false, updateLocation: false)
+                all.removeAll { $0.calendarItemIdentifier == id }
+            } else {
+                let listID = scope.listID ?? store.defaultList?.calendarIdentifier
+                    ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
+                let due = scope == .today ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
+                updated = try store.save(ReminderDraft(title: title, listID: listID, due: due))
+            }
+            all.removeAll { $0.calendarItemIdentifier == updated.calendarItemIdentifier }
+            all.append(updated)
+            endComposing()
+            render()
+            reload()
+        } catch {
+            presentReminderError(error)
+        }
     }
 
     private func reload() {
@@ -200,7 +378,7 @@ final class RemindersViewController: UIViewController {
             if let listID = scope.listID, (try? store.list(id: listID)) == nil { scope = .all }
             render()
         }
-        render()
+        if all.isEmpty, pendingCompletions.isEmpty { render() }
     }
 
     private func render() {
@@ -211,8 +389,9 @@ final class RemindersViewController: UIViewController {
         let order = store.reminderOrder
         let matching = all.filter { reminder in
             let details = detailsStore.details(for: reminder.calendarItemIdentifier)
-            guard scope.includes(reminder, details: details, endOfToday: endOfToday,
-                                 showsCompletedInList: showsCompletedInList) else { return false }
+            let wasVisible = pendingCompletions[reminder.calendarItemIdentifier]?.scope == scope
+            guard wasVisible || scope.includes(reminder, details: details, endOfToday: endOfToday,
+                                               showsCompletedInList: showsCompletedInList) else { return false }
             return query.isEmpty || (reminder.title?.localizedStandardContains(query) ?? false)
                 || (reminder.notes?.localizedStandardContains(query) ?? false)
                 || details.tags.contains(where: { $0.localizedStandardContains(query) })
@@ -239,13 +418,41 @@ final class RemindersViewController: UIViewController {
         } else {
             emblem.tintColor = RemindersStyle.mint
         }
-        groups = rowGroups()
-        table.reloadData()
+        let groups = rowGroups().map { group in
+            var group = group
+            let held = group.reminders.compactMap { reminder -> (EKReminder, Int)? in
+                guard let pending = pendingCompletions[reminder.calendarItemIdentifier],
+                      pending.scope == scope else { return nil }
+                return (reminder, pending.row)
+            }.sorted { $0.1 < $1.1 }
+            if !held.isEmpty {
+                let heldIDs = Set(held.map { $0.0.calendarItemIdentifier })
+                group.reminders.removeAll { heldIDs.contains($0.calendarItemIdentifier) }
+                for (reminder, row) in held {
+                    group.reminders.insert(reminder, at: min(row, group.reminders.count))
+                }
+            }
+            return group
+        }
+        rowsByID = Dictionary(groups.flatMap { $0.reminders }.map { ($0.calendarItemIdentifier, $0) },
+                              uniquingKeysWith: { first, _ in first })
+        groupNames = Dictionary(uniqueKeysWithValues: groups.compactMap { group in
+            group.name.map { (group.id, $0) }
+        })
+        var snapshot = NSDiffableDataSourceSnapshot<GroupID, String>()
+        for group in groups {
+            snapshot.appendSections([group.id])
+            snapshot.appendItems(group.reminders.map(\.calendarItemIdentifier), toSection: group.id)
+        }
+        let existing = Set(dataSource.snapshot().itemIdentifiers)
+        snapshot.reconfigureItems(snapshot.itemIdentifiers.filter(existing.contains))
+        let animated = view.window != nil && !table.isEditing && !UIAccessibility.isReduceMotionEnabled
+        dataSource.apply(snapshot, animatingDifferences: animated)
         if table.isEditing {
-            selection.formIntersection(visible.map(\.calendarItemIdentifier))
-            for (section, group) in groups.enumerated() {
-                for (row, item) in group.reminders.enumerated() where selection.contains(item.calendarItemIdentifier) {
-                    table.selectRow(at: IndexPath(row: row, section: section), animated: false, scrollPosition: .none)
+            selection.formIntersection(snapshot.itemIdentifiers)
+            for id in selection {
+                if let indexPath = dataSource.indexPath(for: id) {
+                    table.selectRow(at: indexPath, animated: false, scrollPosition: .none)
                 }
             }
         }
@@ -265,25 +472,37 @@ final class RemindersViewController: UIViewController {
             let details = detailsStore.details(for: reminder.calendarItemIdentifier)
             return details.sectionID.flatMap { knownIDs.contains($0) ? $0 : nil }
         }
-        var result = sections.map { RowGroup(name: $0.name, reminders: assignments[$0.id] ?? []) }
+        var result = sections.map { RowGroup(id: .section($0.id), name: $0.name, reminders: assignments[$0.id] ?? []) }
         if let unsectioned = assignments[nil], !unsectioned.isEmpty {
             if kind == .groceries {
                 let aisles = Dictionary(grouping: unsectioned) { ReminderGroceryAisle.category(for: $0.title ?? "") }
                 result += ReminderGroceryAisle.allCases.compactMap { aisle in
-                    aisles[aisle].map { RowGroup(name: aisle.title, reminders: $0) }
+                    aisles[aisle].map { RowGroup(id: .aisle(aisle), name: aisle.title, reminders: $0) }
                 }
             } else {
-                result.insert(RowGroup(name: String(localized: "No Section"), reminders: unsectioned), at: 0)
+                result.insert(RowGroup(id: .unsectioned, name: String(localized: "No Section"), reminders: unsectioned), at: 0)
             }
         }
         return result
     }
 
-    private func item(at indexPath: IndexPath) -> EKReminder { groups[indexPath.section].reminders[indexPath.row] }
+    private func item(at indexPath: IndexPath) -> EKReminder? {
+        dataSource.itemIdentifier(for: indexPath).flatMap { rowsByID[$0] }
+    }
+
+    private final class RowsDataSource: UITableViewDiffableDataSource<GroupID, String> {
+        var header: ((GroupID) -> String?)?
+
+        override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+            let sections = snapshot().sectionIdentifiers
+            guard sections.indices.contains(section) else { return nil }
+            return header?(sections[section])
+        }
+    }
 
     private func updateEmptyState(query: String) {
         let authorization = ReminderStore.authorization
-        guard visible.isEmpty else {
+        guard visible.isEmpty, !tableComposerBottom.isActive else {
             contentUnavailableConfiguration = nil
             return
         }
@@ -517,6 +736,7 @@ final class RemindersViewController: UIViewController {
     }
 
     private func setSelecting(_ selecting: Bool) {
+        endComposing()
         selection.removeAll()
         if selecting {
             navigationItem.leftItemsSupplementBackButton = false
@@ -587,6 +807,7 @@ final class RemindersViewController: UIViewController {
     }
 
     private func select(_ scope: ReminderScope) {
+        endComposing()
         if table.isEditing { setSelecting(false) }
         self.scope = scope
         search.isActive = false
@@ -594,14 +815,14 @@ final class RemindersViewController: UIViewController {
         render()
     }
 
-    private func editReminder(_ reminder: EKReminder?) {
+    private func editReminder(_ reminder: EKReminder?, initialText: String? = nil) {
         if let reminder, !reminder.calendar.allowsContentModifications { return }
         let initiallySelected = scope.listID ?? store.defaultList?.calendarIdentifier
             ?? store.lists.first(where: \.allowsContentModifications)?.calendarIdentifier
         let suggestedDue = reminder == nil && scope == .today
             ? ReminderDue(date: Calendar.current.startOfDay(for: .now), includesTime: false) : nil
         let editor = ReminderEditorViewController(reminder: reminder, listID: initiallySelected,
-                                                  suggestedDue: suggestedDue) { [weak self] in self?.reload() }
+                                                  suggestedDue: suggestedDue, initialText: initialText) { [weak self] in self?.reload() }
         present(UINavigationController(rootViewController: editor), animated: true)
     }
 
@@ -635,28 +856,46 @@ final class RemindersViewController: UIViewController {
     }
 
     private func toggleCompletion(_ id: String) {
+        guard pendingCompletions[id] == nil, let reminder = rowsByID[id],
+              let path = dataSource.indexPath(for: id) else { return }
+        let completed = !reminder.isCompleted
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        pendingCompletions[id] = PendingCompletion(scope: scope, completed: completed, row: path.row)
         do {
-            try store.toggleCompletion(id)
-            reload()
+            try store.setCompletion(id, completed: completed)
+            if let updated = try? store.reminder(id: id),
+               let index = all.firstIndex(where: { $0.calendarItemIdentifier == id }) {
+                all[index] = updated
+            }
+            if let cell = table.cellForRow(at: path) as? ReminderCell {
+                cell.setCompleted(completed, animated: animate)
+            }
+            if animate {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(750))
+                    self?.finishCompletion(id)
+                }
+            } else {
+                finishCompletion(id)
+            }
         } catch {
+            pendingCompletions[id] = nil
             presentReminderError(error)
         }
     }
+
+    private func finishCompletion(_ id: String) {
+        guard pendingCompletions.removeValue(forKey: id) != nil else { return }
+        render()
+        reload()
+    }
 }
 
-extension RemindersViewController: UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating {
+extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating {
     func updateSearchResults(for searchController: UISearchController) { render() }
 
-    func numberOfSections(in tableView: UITableView) -> Int { groups.count }
-
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        groups[section].reminders.count
-    }
-
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { groups[section].name }
-
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let reminder = item(at: indexPath)
+    private func reminderCell(in tableView: UITableView, at indexPath: IndexPath, id: String) -> UITableViewCell? {
+        guard let reminder = rowsByID[id] else { return nil }
         guard let cell = tableView.dequeueReusableCell(withIdentifier: "Reminder", for: indexPath) as? ReminderCell else {
             return UITableViewCell()
         }
@@ -665,7 +904,6 @@ extension RemindersViewController: UITableViewDataSource, UITableViewDelegate, U
         if let place = reminder.alarms?.compactMap({ $0.structuredLocation?.title }).first { details.append(place) }
         if scope.listID == nil, let list = reminder.calendar { details.append(list.title) }
         if let notes = reminder.notes, !notes.isEmpty { details.append(notes) }
-        let id = reminder.calendarItemIdentifier
         let annotations = detailsStore.details(for: id)
         if reminder.hasRecurrenceRules { details.append(ReminderRepeat(rules: reminder.recurrenceRules).title) }
         if annotations.alarmID != nil { details.append(String(localized: "Urgent Alarm")) }
@@ -675,7 +913,7 @@ extension RemindersViewController: UITableViewDataSource, UITableViewDelegate, U
             let total = annotations.steps.count
             details.append(String(localized: "\(done)/\(total) subtasks"))
         }
-        cell.configure(title: reminder.title ?? "", details: details, completed: reminder.isCompleted,
+        cell.configure(title: reminder.title ?? "", details: details, completed: pendingCompletions[id]?.completed ?? reminder.isCompleted,
                        canComplete: reminder.calendar.allowsContentModifications && !tableView.isEditing,
                        flagged: annotations.isFlagged) {
             [weak self] in self?.toggleCompletion(id)
@@ -684,30 +922,30 @@ extension RemindersViewController: UITableViewDataSource, UITableViewDelegate, U
     }
 
     func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
-        if tableView.isEditing, !item(at: indexPath).calendar.allowsContentModifications { return nil }
+        if tableView.isEditing, item(at: indexPath)?.calendar.allowsContentModifications != true { return nil }
         return indexPath
     }
 
     func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
-        guard tableView.isEditing else { return }
-        selection.remove(item(at: indexPath).calendarItemIdentifier)
+        guard tableView.isEditing, let id = dataSource.itemIdentifier(for: indexPath) else { return }
+        selection.remove(id)
         updateSelectionMenu()
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        guard let reminder = item(at: indexPath) else { return }
         if tableView.isEditing {
-            selection.insert(item(at: indexPath).calendarItemIdentifier)
+            selection.insert(reminder.calendarItemIdentifier)
             updateSelectionMenu()
             return
         }
         tableView.deselectRow(at: indexPath, animated: true)
-        editReminder(item(at: indexPath))
+        beginComposing(reminder)
     }
 
     func tableView(_ tableView: UITableView,
                    leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard !tableView.isEditing else { return nil }
-        let reminder = item(at: indexPath)
+        guard !tableView.isEditing, let reminder = item(at: indexPath) else { return nil }
         let id = reminder.calendarItemIdentifier
         let flagged = detailsStore.details(for: id).isFlagged
         let flag = UIContextualAction(style: .normal, title: flagged ? String(localized: "Unflag") : String(localized: "Flag")) {
@@ -731,8 +969,7 @@ extension RemindersViewController: UITableViewDataSource, UITableViewDelegate, U
 
     func tableView(_ tableView: UITableView,
                    trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard !tableView.isEditing else { return nil }
-        let reminder = item(at: indexPath)
+        guard !tableView.isEditing, let reminder = item(at: indexPath) else { return nil }
         guard reminder.calendar.allowsContentModifications else { return nil }
         let id = reminder.calendarItemIdentifier
         let delete = UIContextualAction(style: .destructive, title: String(localized: "Delete")) { [weak self] _, _, reply in

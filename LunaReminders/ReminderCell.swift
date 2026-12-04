@@ -49,14 +49,28 @@ final class ReminderCell: UITableViewCell {
                    flagged: Bool, complete: @escaping () -> Void) {
         self.complete = complete
         heading.text = title
-        heading.textColor = completed ? .secondaryLabel : .label
         subtitle.text = details.joined(separator: " · ")
         subtitle.isHidden = details.isEmpty
         flag.isHidden = !flagged
-        let name = completed ? String(localized: "Mark Incomplete") : String(localized: "Mark Complete")
-        marker.accessibilityLabel = String(localized: "\(name), \(title)")
         marker.isEnabled = canComplete
+        setCompleted(completed, animated: false)
+    }
+
+    func setCompleted(_ completed: Bool, animated: Bool) {
+        let name = completed ? String(localized: "Mark Incomplete") : String(localized: "Mark Complete")
+        let title = heading.text ?? ""
+        marker.accessibilityLabel = String(localized: "\(name), \(title)")
         let config = UIImage.SymbolConfiguration(pointSize: 21, weight: .regular)
-        marker.setImage(UIImage(systemName: RemindersStyle.completionSymbol(completed), withConfiguration: config), for: .normal)
+        let image = UIImage(systemName: RemindersStyle.completionSymbol(completed), withConfiguration: config)
+        let updates = {
+            self.marker.setImage(image, for: .normal)
+            self.heading.textColor = completed ? .secondaryLabel : .label
+        }
+        if animated {
+            UIView.transition(with: contentView, duration: 0.18,
+                              options: [.transitionCrossDissolve, .allowUserInteraction], animations: updates)
+        } else {
+            updates()
+        }
     }
 }

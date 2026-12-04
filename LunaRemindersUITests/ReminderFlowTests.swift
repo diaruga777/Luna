@@ -8,7 +8,7 @@ final class ReminderFlowTests: XCTestCase {
         let task = "Pick up film"
         app.launch()
 
-        let all = app.cells["reminder-view-tray"]
+        let all = app.buttons["reminder-view-tray"]
         XCTAssertTrue(all.waitForExistence(timeout: 10))
         all.tap()
         let lists = app.buttons["reminder-lists"]
@@ -30,10 +30,19 @@ final class ReminderFlowTests: XCTestCase {
         sectionAlert.textFields.firstMatch.typeText("Errands")
         sectionAlert.buttons["Save"].tap()
         app.buttons["new-reminder"].tap()
+        app.buttons["inline-reminder-details"].tap()
         let text = app.textFields["reminder-text"]
         XCTAssertTrue(text.waitForExistence(timeout: 5))
         text.tap()
         text.typeText(task)
+        let date = app.switches["reminder-date"]
+        let time = app.switches["reminder-time"]
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !time.isHittable { app.swipeUp() }
+        time.tap()
+        XCTAssertEqual(date.value as? String, "1")
+        date.tap()
+        XCTAssertEqual(time.value as? String, "0")
         let section = app.buttons["reminder-section"]
         for _ in 0..<4 where !section.isHittable { app.swipeUp() }
         section.tap()
@@ -48,16 +57,24 @@ final class ReminderFlowTests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         row.tap()
-        XCTAssertTrue(text.waitForExistence(timeout: 5))
-        text.tap()
-        text.typeText(" and prints")
-        app.buttons["save-reminder"].tap()
+        let quickTitle = app.textFields["inline-reminder-title"]
+        XCTAssertTrue(quickTitle.waitForExistence(timeout: 5))
+        quickTitle.typeText(" and prints")
+        app.buttons["inline-reminder-save"].tap()
         XCTAssertTrue(app.staticTexts[task + " and prints"].waitForExistence(timeout: 5))
         app.buttons["new-reminder"].tap()
-        XCTAssertTrue(text.waitForExistence(timeout: 5))
-        text.tap()
-        text.typeText("Buy picnic supplies")
-        app.buttons["save-reminder"].tap()
+        XCTAssertTrue(quickTitle.waitForExistence(timeout: 5))
+        quickTitle.typeText("Buy picnic supplies")
+        app.buttons["inline-reminder-save"].tap()
+
+        app.buttons["new-reminder"].tap()
+        XCTAssertTrue(quickTitle.waitForExistence(timeout: 5))
+        quickTitle.typeText("Water plants")
+        app.buttons["inline-reminder-save"].tap()
+        let complete = app.buttons["Mark Complete, Water plants"]
+        XCTAssertTrue(complete.waitForExistence(timeout: 5))
+        complete.tap()
+        XCTAssertTrue(app.staticTexts["Water plants"].waitForNonExistence(timeout: 5))
 
         app.buttons["reminder-options"].tap()
         app.buttons["Select Reminders"].tap()

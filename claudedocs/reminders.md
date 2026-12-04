@@ -5,15 +5,17 @@
 
 The **Reminders** tab is Luna’s workspace for the lists in your Reminders
 accounts. The overview shows Today, Scheduled, All Reminders, Flagged, Urgent,
-and Completed, then your lists and groups. Create and edit reminders or lists,
-complete and reopen tasks, and search across the workspace. Select multiple
-tasks to complete, reopen, move, or delete them together. Set dates, early
-alerts, repeats, location alerts,
-priority, notes, and links in a reminder’s editor. Set up sections from the
+and Completed as shortcuts, followed by your lists and groups. In a list,
+tap a reminder or use the add button to edit a title in place. Open Reminder
+Details for scheduling, sections, and other fields. Completed rows briefly
+show their checked state before leaving views that hide completed items.
+Select multiple tasks to complete, reopen, move, or delete them together.
+Set dates, early alerts, repeats, location alerts, priority, notes, and links
+in a reminder’s editor. Set up sections from the
 list’s options menu and choose a section in the reminder editor. Luna stores
 groups, sections, flags, tags, subtasks, and photos locally. Create Smart Lists
-from filters, choose an icon or emoji for a list, and use Groceries for automatic
-grouping of common English grocery items. The list options menu can share active
+from filters, preview a list’s color and icon or emoji during setup, and use
+Groceries for automatic grouping of common English grocery items. The list options menu can share active
 reminders as text or save a reusable checklist template. Templates save titles,
 notes, links, priorities, and sections. They start fresh without dates or alarms.
 

@@ -44,6 +44,42 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
         XCTAssertEqual(rendered.count, ReminderWallpaperSettings.Bullet.allCases.count)
     }
 
+    func testTrailingDetailsShareTheTitleRowAndPreserveLegacyPlacement() throws {
+        var settings = solidSettings
+        settings.showHeading = false
+        settings.showDividers = false
+        settings.rowStyle = .none
+        settings.accentColor = .init(.green)
+        let size = CGSize(width: 400, height: 850)
+        let rows = [
+            ReminderWallpaper.Row(title: "Walk", metadata: ["Tomorrow", "High Priority"]),
+            ReminderWallpaper.Row(title: "Read")
+        ]
+        let content = ReminderWallpaper.Content.reminders("List", rows, total: rows.count)
+        let stacked = try XCTUnwrap(ReminderWallpaper.render(content, pixels: size, settings: settings)?.cgImage)
+        let white: (Pixel) -> Bool = { $0.red > 220 && $0.green > 220 && $0.blue > 220 }
+        let green: (Pixel) -> Bool = { $0.red < 20 && $0.green > 180 && $0.blue < 20 }
+        let stackedTitles = try bounds(of: stacked, matching: white)
+        let stackedDetails = try bounds(of: stacked, matching: green)
+        XCTAssertLessThan(stackedDetails.minX, 50)
+
+        settings.metadataPlacement = .trailing
+        let inline = try XCTUnwrap(ReminderWallpaper.render(content, pixels: size, settings: settings)?.cgImage)
+        let inlineTitles = try bounds(of: inline, matching: white)
+        let inlineDetails = try bounds(of: inline, matching: green)
+        XCTAssertGreaterThan(inlineDetails.minX, size.width / 2)
+        XCTAssertLessThan(inlineDetails.height, stackedDetails.height)
+        XCTAssertLessThan(inlineTitles.height, stackedTitles.height)
+
+        let data = try JSONEncoder().encode(settings)
+        XCTAssertEqual(try JSONDecoder().decode(ReminderWallpaperSettings.self, from: data).metadataPlacement, .trailing)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy.removeValue(forKey: "metadataPlacement")
+        let previous = try JSONDecoder().decode(ReminderWallpaperSettings.self,
+                                                from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(previous.metadataPlacement)
+    }
+
     func testTextFitsAcrossDeviceShapesAndDrawsTheFinalLine() throws {
         let note = Array(repeating: "Remember to bring the whole bag and notebook", count: 28)
             .joined(separator: "\n") + "\n🟥"

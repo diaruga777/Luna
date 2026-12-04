@@ -251,10 +251,11 @@ enum ReminderWallpaper {
             let reserve = visibleCount + 1 < total ? overflowHeight : 0
             let available = body.maxY - y - reserve - titleAndPadding
             guard available >= 0 else { break }
+            let inline = settings.metadataPlacement == .trailing
             let detailCapacity = Int(available / detailsHeight)
-            guard visibleCount == 0 || row.metadata.count <= detailCapacity else { break }
-            let details = row.metadata.prefix(detailCapacity)
-            let rowHeight = titleAndPadding + CGFloat(details.count) * detailsHeight
+            guard inline || visibleCount == 0 || row.metadata.count <= detailCapacity else { break }
+            let stackedDetails = inline ? [] : Array(row.metadata.prefix(detailCapacity))
+            let rowHeight = titleAndPadding + CGFloat(stackedDetails.count) * detailsHeight
             if bullet != .none {
                 let marker = CGRect(x: margin, y: y + 7 + (titleHeight - markerHeight) / 2,
                                     width: 11, height: markerHeight)
@@ -262,9 +263,26 @@ enum ReminderWallpaper {
             }
             let x = margin + indent
             let textWidth = width - indent
-            draw(row.title, at: CGRect(x: x, y: y + 7, width: textWidth, height: titleHeight),
+            let inlineDetail = inline ? row.metadata.joined(separator: " · ") : ""
+            let detailGap: CGFloat = 10
+            let detailWidth: CGFloat
+            if inlineDetail.isEmpty {
+                detailWidth = 0
+            } else {
+                let titleWidth = ceil((row.title as NSString).size(withAttributes: [.font: titleFont]).width)
+                let available = max(textWidth * 0.48, textWidth - titleWidth - detailGap)
+                let preferred = ceil((inlineDetail as NSString).size(withAttributes: [.font: detailFont]).width)
+                detailWidth = min(available, preferred)
+            }
+            let titleWidth = detailWidth > 0 ? textWidth - detailWidth - detailGap : textWidth
+            draw(row.title, at: CGRect(x: x, y: y + 7, width: titleWidth, height: titleHeight),
                  font: titleFont, color: ink)
-            for (index, detail) in details.enumerated() {
+            if detailWidth > 0 {
+                let detailY = y + 7 + (titleHeight - detailsHeight) / 2
+                draw(inlineDetail, at: CGRect(x: body.maxX - detailWidth, y: detailY, width: detailWidth, height: detailsHeight),
+                     font: detailFont, color: accent, alignment: .right)
+            }
+            for (index, detail) in stackedDetails.enumerated() {
                 let detailY = y + 7 + titleHeight + CGFloat(index) * detailsHeight
                 draw(detail, at: CGRect(x: x, y: detailY, width: textWidth, height: detailsHeight),
                      font: detailFont, color: accent)

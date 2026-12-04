@@ -96,6 +96,17 @@ struct ReminderWallpaperSettings: Codable, Equatable {
         }
     }
 
+    enum MetadataPlacement: String, CaseIterable, Codable {
+        case below, trailing
+
+        var label: String {
+            switch self {
+            case .below: return String(localized: "Below")
+            case .trailing: return String(localized: "On the Right")
+            }
+        }
+    }
+
     struct Color: Codable, Equatable {
         private let red: CGFloat
         private let green: CGFloat
@@ -158,6 +169,7 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     var photoShade: CGFloat = 0.35
     var crop = Crop()
     var metadata: Set<Metadata> = []
+    var metadataPlacement: MetadataPlacement?
 
     static func load(from defaults: UserDefaults = .standard) -> Self? {
         guard let data = defaults.data(forKey: key) else { return nil }

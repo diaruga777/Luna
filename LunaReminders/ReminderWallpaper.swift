@@ -82,6 +82,7 @@ enum ReminderWallpaper {
         case text(String)
         case image(UIImage)
         case scribble(WallpaperScribble)
+        case calendar(CalendarWallpaper)
     }
 
     static var deviceScreen: UIScreen {
@@ -127,7 +128,14 @@ enum ReminderWallpaper {
         case .scribble:
             guard let scribble = WallpaperScribble.load() else { throw ReminderProblem.invalidNoteImage }
             return try make(.scribble(scribble), settings: settings)
+        case .calendar:
+            return try generateCalendar(settings: settings)
         }
+    }
+
+    static func generateCalendar(settings: ReminderWallpaperSettings = .load() ?? .init()) throws -> Data {
+        let calendar = try CalendarWallpaperStore.shared.load(settings: settings.calendar ?? .init())
+        return try make(.calendar(calendar), settings: settings)
     }
 
     static func contentFrame(in frame: CGRect) -> CGRect {
@@ -223,6 +231,8 @@ enum ReminderWallpaper {
                 drawContentFrame(rect, style: style, settings: settings, context: context) {
                     image.draw(in: rect)
                 }
+            case .calendar(let calendar):
+                CalendarWallpaperDrawing.draw(calendar, in: body, settings: settings, context: context)
             case nil:
                 break
             }

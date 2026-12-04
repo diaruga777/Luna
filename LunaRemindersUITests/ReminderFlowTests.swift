@@ -382,6 +382,42 @@ final class ReminderFlowTests: XCTestCase {
         add(attachment)
     }
 
+    func testCalendarWallpaperLayoutPersistsInPreview() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let wallpaper = app.buttons["home-wallpaper"]
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        wallpaper.tap()
+
+        let preview = app.images["Reminder wallpaper preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        app.buttons["wallpaper-edit-content"].tap()
+        let modes = app.segmentedControls["wallpaper-content-mode"]
+        XCTAssertTrue(modes.buttons["Calendar"].waitForExistence(timeout: 5))
+        modes.buttons["Calendar"].tap()
+        let layout = app.segmentedControls["wallpaper-calendar-layout"]
+        XCTAssertTrue(layout.buttons["Day"].waitForExistence(timeout: 5))
+        XCTAssertEqual(layout.buttons.count, 2)
+        layout.buttons["Day"].tap()
+        XCTAssertTrue(layout.buttons["Day"].isSelected)
+        layout.buttons["Week"].tap()
+        XCTAssertTrue(layout.buttons["Week"].isSelected)
+        app.navigationBars["Content"].buttons["Done"].tap()
+        XCTAssertTrue((preview.value as? String)?.contains("This Week") == true)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        wallpaper.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        app.buttons["wallpaper-edit-content"].tap()
+        XCTAssertTrue(layout.waitForExistence(timeout: 5))
+        XCTAssertTrue(modes.buttons["Calendar"].isSelected)
+        XCTAssertTrue(layout.buttons["Week"].isSelected)
+        modes.buttons["Reminders"].tap()
+    }
+
     func testShortcutsPublishesWallpaperActionsAndRunsText() throws {
         continueAfterFailure = false
         let reminders = XCUIApplication()

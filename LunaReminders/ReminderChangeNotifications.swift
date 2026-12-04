@@ -1,3 +1,4 @@
+import CryptoKit
 import EventKit
 import Foundation
 import OSLog
@@ -8,7 +9,7 @@ enum ReminderChangeNotifications {
     enum Operation: String {
         case created, edited, completed, reopened, moved, deleted
         case listCreated, listEdited, listDeleted, defaultListChanged, sectionChanged, groupChanged, smartListChanged
-        case wallpaperChanged, sortOrderChanged, externalChange
+        case wallpaperChanged, sortOrderChanged, externalChange, calendarChanged
     }
 
     nonisolated static let title = "Luna.reminders.changed"
@@ -20,6 +21,18 @@ enum ReminderChangeNotifications {
     private static var enablement = UUID()
     private static var wallpaperUpdate: Task<Void, Never>?
     private static var externalCheck: Task<Void, Never>?
+    private static var calendarCheck: Task<Void, Never>?
+    private static let calendarSnapshotKey = "reminders.calendarWallpaperSnapshot"
+
+    private struct CalendarSnapshot: Codable {
+        let configuration: Data
+        let presentation: Data
+
+        func changed(from previous: CalendarSnapshot?) -> Bool {
+            guard let previous, configuration == previous.configuration else { return false }
+            return presentation != previous.presentation
+        }
+    }
     private static var wallpaperSnapshot: WallpaperSnapshot?
     private static var needsBaseline = true
 
@@ -79,6 +92,8 @@ enum ReminderChangeNotifications {
         } else {
             wallpaperUpdate?.cancel()
             externalCheck?.cancel()
+            calendarCheck?.cancel()
+            UserDefaults.standard.removeObject(forKey: calendarSnapshotKey)
             wallpaperSnapshot = nil
             needsBaseline = true
             let disabledSession = enablement
@@ -130,6 +145,8 @@ enum ReminderChangeNotifications {
         needsBaseline = true
         checkForExternalChanges()
         wallpaperUpdate?.cancel()
+        let settings = ReminderWallpaperSettings.load() ?? .init()
+        guard settings.mode != .calendar || CalendarWallpaperStore.authorization == .fullAccess else { return }
         wallpaperUpdate = Task {
             // Continuous color and slider updates should trigger one render when editing pauses.
             try? await Task.sleep(for: .milliseconds(400))
@@ -139,7 +156,9 @@ enum ReminderChangeNotifications {
     }
 
     static func checkForExternalChanges() {
-        guard isEnabled, ReminderStore.authorization == .fullAccess else { return }
+        guard isEnabled else { return }
+        checkForCalendarChanges()
+        guard ReminderStore.authorization == .fullAccess else { return }
         externalCheck?.cancel()
         externalCheck = Task {
             // EventKit also reports Luna's own commits. Use the next fetch as their baseline.
@@ -153,6 +172,40 @@ enum ReminderChangeNotifications {
                 needsBaseline = false
             } catch {
                 log.error("Couldn’t check for reminder changes: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    static func checkForCalendarChanges() {
+        guard isEnabled else { return }
+        calendarCheck?.cancel()
+        calendarCheck = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            let defaults = UserDefaults.standard
+            let settings = ReminderWallpaperSettings.load() ?? .init()
+            guard settings.mode == .calendar, CalendarWallpaperStore.authorization == .fullAccess else {
+                defaults.removeObject(forKey: calendarSnapshotKey)
+                return
+            }
+            do {
+                let options = settings.calendar ?? .init()
+                let calendar = try CalendarWallpaperStore.shared.load(settings: options)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .sortedKeys
+                var style = options
+                style.calendarIDs = nil
+                // Store fingerprints so this baseline can survive app relaunches without storing event titles.
+                let configData = try encoder.encode(style) + encoder.encode(options.calendarIDs?.sorted())
+                let snapshot = CalendarSnapshot(configuration: Data(SHA256.hash(data: configData)),
+                                                presentation: Data(SHA256.hash(data: try encoder.encode(calendar))))
+                let previous = defaults.data(forKey: calendarSnapshotKey).flatMap {
+                    try? JSONDecoder().decode(CalendarSnapshot.self, from: $0)
+                }
+                defaults.set(try encoder.encode(snapshot), forKey: calendarSnapshotKey)
+                if snapshot.changed(from: previous) { post(.calendarChanged) }
+            } catch {
+                log.error("Couldn’t check for calendar wallpaper changes.")
             }
         }
     }

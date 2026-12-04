@@ -54,8 +54,8 @@ elsewhere to open the list in Luna Reminders. Read-only lists open the same way.
 ## Wallpaper settings
 
 The **Wallpaper** card opens a live preview with sample Lock Screen elements.
-Tap the outlined content area to switch between **Reminders**, **Note**, and
-**Scribble**. Tap the preview above a sheet or its checkmark to close it.
+Tap the outlined content area to switch between **Reminders**, **Note**, **Scribble**, and
+**Calendar**. Tap the preview above a sheet or its checkmark to close it.
 Edits save as you go. Share exports the wallpaper without the sample clock,
 widgets, notification, and controls.
 
@@ -72,6 +72,17 @@ widgets, notification, and controls.
   background becomes transparent so the wallpaper shows through. **Use Text
   Color** recolors the strokes on flat or transparent backgrounds. Artwork
   keeps its original layout and uses its original colors by default.
+- **Calendar** shows today's events as color-coded time bars above a chronological
+  agenda, or a week with one row per day. Choose which calendars to include, set
+  the first day of the week, hide all-day events, or replace titles with “Busy.”
+  Events use their calendar's color by default, or the wallpaper accent if
+  **Calendar Colors** is off. The preview uses sample events before you allow
+  Calendar access.
+
+Luna reads calendars already synced to the device. For Google Calendar, add
+your Google account under **Settings → Apps → Calendar → Calendar Accounts** and
+turn on **Calendars**. iCloud, local calendars, CalDAV accounts, and subscribed
+iCalendar feeds work through the same Calendar account settings.
 
 Use **Aa** for font and size or the palette button to jump to text and accent
 colors and their opacity. The color suggestions adapt to the current
@@ -87,11 +98,14 @@ Lock Screen.
 
 - **Generate Configured Wallpaper** follows the selected content and settings
   in Luna Reminders. Use it in an automation that should follow changes
-  between Reminders, Note, and Scribble.
+  between Reminders, Note, Scribble, and Calendar.
 - **Generate Reminder Wallpaper** reads incomplete reminders and uses Luna's
   wallpaper settings. It shows the number of additional reminders if the list
   exceeds the space or row limit. Shortcuts created before the wallpaper
   editor can use **List Name** until wallpaper settings are saved in Luna.
+- **Generate Calendar Wallpaper** reads the selected calendars and uses the
+  saved Day or Week layout even when the editor is set to another content type.
+  Allow Calendar access in Luna Reminders before running this action.
 - **Generate Text Wallpaper** takes text and fits it to the same area as
   reminders, using the saved Note style and wallpaper appearance.
 - **Generate Image Wallpaper** takes one image. It trims transparent borders
@@ -152,6 +166,13 @@ discovered reminders are tracked silently. Later changes to those reminders
 can trigger a notification if they affect the wallpaper. iOS does not wake
 Luna for EventKit changes while Luna is suspended or closed.
 
+In Calendar mode, Change Notifications also checks the selected calendars
+when EventKit reports changes, when Luna becomes active, and when the date
+changes while Luna runs. Changes that affect the wallpaper, including new
+events and deletions, use the same notification title. Luna keeps a fingerprint
+of the last layout so it can catch up on changes the next time it opens.
+Calendar events do not wake Luna while it is suspended or closed.
+
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.
 Run **Generate Configured Wallpaper** and pass the PNG to Apple’s wallpaper
@@ -172,10 +193,11 @@ out-of-order sync changes without repeating notifications.
 
 Install the Debug app on an isolated iOS 26 or newer simulator. The hosted
 EventKit tests create and remove temporary lists using a separate EventKit
-store. Grant Reminders permission on that simulator before running the scheme.
+store. Grant Reminders and Calendar permission on that simulator before running the scheme.
 
 ```sh
 xcrun simctl privacy "$SIM" grant reminders com.hsanabria.luna.reminders
+xcrun simctl privacy "$SIM" grant calendar com.hsanabria.luna.reminders
 xcodebuild test -scheme LunaReminders -destination "platform=iOS Simulator,id=$SIM" \
   -parallel-testing-enabled NO -derivedDataPath "$DD"
 ```

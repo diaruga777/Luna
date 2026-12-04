@@ -84,6 +84,17 @@ struct GenerateConfiguredWallpaperIntent: AppIntent {
     }
 }
 
+struct GenerateCalendarWallpaperIntent: AppIntent {
+    static let title: LocalizedStringResource = "Generate Calendar Wallpaper"
+    static let description = IntentDescription("Make a Lock Screen wallpaper from your calendars using the saved Calendar layout and appearance.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+        let png = try ReminderWallpaper.generateCalendar()
+        return .result(value: IntentFile(data: png, filename: "Luna Calendar.png", type: .png))
+    }
+}
+
 struct CreateScribbleCanvasIntent: AppIntent {
     static let title: LocalizedStringResource = "Create Scribble Canvas"
     static let description = IntentDescription("Make a square PNG sized for your device’s wallpaper. Draw on it, then choose it in Scribble.")

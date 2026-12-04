@@ -23,6 +23,8 @@
     <false/>
     <key>NSAlarmKitUsageDescription</key>
     <string>Ring an alarm for reminders you mark urgent.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Show your calendar events on wallpapers you create in Luna Reminders.</string>
     <key>NSCameraUsageDescription</key>
     <string>Scan text from photos and documents to add it to reminders.</string>
     <key>NSLocationWhenInUseUsageDescription</key>

@@ -26,6 +26,16 @@ final class ReminderWallpaperPreview: UIViewController {
     private var scribble: WallpaperScribble?
     private var list: ReminderWallpaper.List?
     private var rows: [ReminderWallpaper.Row] = []
+    private var calendar: CalendarWallpaper?
+    private var calendarAuthorization: EKAuthorizationStatus?
+    private var calendarChoices: [CalendarChoice] = []
+
+    private struct CalendarChoice: Equatable {
+        let id: String
+        let title: String
+        let account: String
+        let color: Settings.Color
+    }
     private var loadTask: Task<Void, Never>?
     private var urgencyTimer: Timer?
 
@@ -91,17 +101,19 @@ final class ReminderWallpaperPreview: UIViewController {
         })
         navigationItem.rightBarButtonItem?.accessibilityLabel = String(localized: "Share Wallpaper")
 
-        NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
+        NotificationCenter.default.addObserver(self, selector: #selector(eventStoreChanged),
                                                name: .EKEventStoreChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
+        NotificationCenter.default.addObserver(self, selector: #selector(eventStoreChanged),
                                                name: ReminderChangeNotifications.didCommit, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(remindersChanged),
+        NotificationCenter.default.addObserver(self, selector: #selector(eventStoreChanged),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
+                                               name: .NSCalendarDayChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(finishPendingEdits),
                                                name: UIApplication.didEnterBackgroundNotification, object: nil)
-        reloadList()
+        reloadContent()
     }
 
     private func configureLayout() {
@@ -247,13 +259,52 @@ final class ReminderWallpaperPreview: UIViewController {
         return button
     }
 
-    @objc private func remindersChanged() {
-        guard settings.mode == .reminders else { return }
-        if panel == .content { showControls() }
-        reloadList()
+    @objc private nonisolated func eventStoreChanged() {
+        Task { @MainActor [weak self] in self?.reloadChangedContent() }
     }
 
-    @objc private func timeChanged() { updateRows() }
+    private func reloadChangedContent() {
+        switch settings.mode {
+        case .reminders:
+            if panel == .content { showControls() }
+            reloadList()
+        case .calendar:
+            reloadCalendar(refreshControls: true)
+        case .note, .scribble:
+            break
+        }
+    }
+
+    @objc private func timeChanged() {
+        if settings.mode == .calendar { reloadCalendar() }
+        else { updateRows() }
+    }
+
+    private func reloadContent() {
+        reloadList()
+        if settings.mode == .calendar { reloadCalendar() }
+    }
+
+    private func reloadCalendar(refreshControls: Bool = false) {
+        let authorization = CalendarWallpaperStore.authorization
+        let store = CalendarWallpaperStore.shared
+        let options = settings.calendar ?? .init()
+        let choices = store.calendars.map { item in
+            let color = item.cgColor.map(UIColor.init(cgColor:)) ?? RemindersStyle.mint
+            return CalendarChoice(id: item.calendarIdentifier, title: item.title, account: item.source.title,
+                                  color: .init(color))
+        }
+        let refresh = calendarAuthorization != authorization || calendarChoices != choices
+        calendarAuthorization = authorization
+        calendarChoices = choices
+        if authorization == .fullAccess {
+            calendar = try? store.load(settings: options)
+        } else {
+            calendar = CalendarWallpaper.sample(settings: options)
+        }
+        if refreshControls && refresh && panel == .content { showControls() }
+        updatePreview()
+    }
 
     private func reloadList() {
         loadTask?.cancel()
@@ -306,6 +357,7 @@ final class ReminderWallpaperPreview: UIViewController {
             guard let note = settings.noteText, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return .text(note)
         case .scribble: return scribble.map { .scribble($0) }
+        case .calendar: return calendar.map { .calendar($0) }
         }
     }
 
@@ -327,6 +379,11 @@ final class ReminderWallpaperPreview: UIViewController {
             }
         case .note: imageView.accessibilityValue = settings.noteText
         case .scribble: imageView.accessibilityValue = scribble == nil ? nil : Settings.ContentMode.scribble.label
+        case .calendar:
+            imageView.accessibilityValue = calendar.map { calendar in
+                let summary = calendar.accessibilitySummary
+                return calendarAuthorization == .fullAccess ? summary : String(localized: "Sample calendar. \(summary)")
+            }
         }
         var actions = canCrop ? cropActions : []
         if panel != nil {
@@ -338,6 +395,7 @@ final class ReminderWallpaperPreview: UIViewController {
         imageView.accessibilityCustomActions = actions
         navigationItem.rightBarButtonItem?.isEnabled = image != nil && content != nil && loadTask == nil
             && (settings.background != .photo || canCrop)
+            && (settings.mode != .calendar || CalendarWallpaperStore.authorization == .fullAccess)
     }
 
     private func sampledBackground(width: CGFloat) -> UIImage? {
@@ -388,6 +446,10 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func share() {
+        if settings.mode == .calendar {
+            guard CalendarWallpaperStore.authorization == .fullAccess else { return }
+            reloadCalendar()
+        }
         guard let content = wallpaperContent else { return }
         do {
             let data = try ReminderWallpaper.png(content, pixels: pixels, settings: settings, photo: photo)
@@ -476,7 +538,7 @@ final class ReminderWallpaperPreview: UIViewController {
             guard let self else { return }
             panelController?.view.endEditing(true)
             change { $0.contentMode = mode }
-            reloadList()
+            reloadContent()
             showControls()
         }
         modes.accessibilityLabel = Panel.content.title
@@ -485,6 +547,111 @@ final class ReminderWallpaperPreview: UIViewController {
         case .reminders: addListControls(to: form)
         case .note: addNoteControls(to: form)
         case .scribble: addScribbleControls(to: form)
+        case .calendar: addCalendarControls(to: form)
+        }
+    }
+
+    private func addCalendarControls(to form: ReminderForm) {
+        let options = settings.calendar ?? .init()
+        let layoutTitle = String(localized: "Layout")
+        let layouts = segments("wallpaper-calendar-layout", choices: CalendarWallpaperSettings.Layout.allCases,
+                               selected: options.layout, label: { $0.label }) { [weak self] layout in
+            self?.changeCalendar { $0.layout = layout }
+            self?.showControls()
+        }
+        layouts.accessibilityLabel = layoutTitle
+        form.add(layoutTitle, layouts)
+
+        switch CalendarWallpaperStore.authorization {
+        case .fullAccess:
+            if calendarChoices.isEmpty {
+                form.add(row: ReminderForm.label(String(localized: "No calendars are set up on this device.")))
+            } else {
+                let calendars = ReminderForm.menuButton(id: "wallpaper-calendars")
+                calendars.heightAnchor.constraint(equalToConstant: 44).isActive = true
+                updateCalendarMenu(calendars)
+                form.add(String(localized: "Calendars"), calendars)
+            }
+        case .notDetermined, .writeOnly:
+            form.add(row: button(String(localized: "Allow Calendar Access"), image: "calendar") { [weak self] in
+                self?.requestCalendarAccess()
+            })
+        default:
+            form.add(row: ReminderForm.label(String(localized: "Allow Calendar access in Settings to replace the sample events.")))
+            form.add(row: button(String(localized: "Open Settings"), image: "gear") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            })
+        }
+
+        if options.layout == .week {
+            let choices = CalendarWallpaperSettings.WeekStart.allCases.map { ($0, $0.label) }
+            form.add(String(localized: "Week Starts On"), menu("wallpaper-calendar-week-start",
+                      choices: choices, selected: options.weekStart) { [weak self] start in
+                self?.changeCalendar { $0.weekStart = start }
+            })
+        }
+
+        let items: [(String, String, WritableKeyPath<CalendarWallpaperSettings, Bool>)] = [
+            (String(localized: "All-Day Events"), "all-day", \.showAllDay),
+            (String(localized: "Event Titles"), "titles", \.showTitles),
+            (String(localized: "Calendar Colors"), "colors", \.useCalendarColors)
+        ]
+        form.add(row: dividedRows(items.map { title, id, key in
+            toggle(title, id: "wallpaper-calendar-\(id)", isOn: options[keyPath: key]) { [weak self] value in
+                self?.changeCalendar { $0[keyPath: key] = value }
+            }
+        }))
+    }
+
+    private func updateCalendarMenu(_ button: UIButton) {
+        let selected = settings.calendar?.calendarIDs
+        let allIDs = Set(calendarChoices.map(\.id))
+        if let selected {
+            let count = selected.intersection(allIDs).count
+            button.configuration?.title = count == 0 ? String(localized: "No Calendars")
+                : String(localized: "\(count) Selected")
+        } else {
+            button.configuration?.title = String(localized: "All Calendars")
+        }
+        let showAll = UIAction(title: String(localized: "All Calendars"), state: selected == nil ? .on : .off) {
+            [weak self, weak button] _ in
+            self?.changeCalendar { $0.calendarIDs = nil }
+            if let button { self?.updateCalendarMenu(button) }
+        }
+        let actions = calendarChoices.map { calendar in
+            let icon = UIImage(systemName: "circle.fill")?.withTintColor(calendar.color.uiColor, renderingMode: .alwaysOriginal)
+            let included = selected?.contains(calendar.id) ?? true
+            return UIAction(title: calendar.title, subtitle: calendar.account, image: icon, state: included ? .on : .off) {
+                [weak self, weak button] _ in
+                self?.changeCalendar {
+                    var ids = $0.calendarIDs ?? allIDs
+                    if included { ids.remove(calendar.id) }
+                    else { ids.insert(calendar.id) }
+                    $0.calendarIDs = ids
+                }
+                if let button { self?.updateCalendarMenu(button) }
+            }
+        }
+        button.menu = UIMenu(children: [showAll, UIMenu(options: .displayInline, children: actions)])
+    }
+
+    private func changeCalendar(_ update: (inout CalendarWallpaperSettings) -> Void) {
+        var options = settings.calendar ?? .init()
+        update(&options)
+        change { $0.calendar = options }
+        reloadCalendar()
+    }
+
+    private func requestCalendarAccess() {
+        Task {
+            do {
+                try await CalendarWallpaperStore.shared.requestAccess()
+                reloadCalendar(refreshControls: true)
+                if ReminderChangeNotifications.isEnabled { ReminderChangeNotifications.wallpaperDidChange() }
+            } catch {
+                reloadCalendar(refreshControls: true)
+                if CalendarWallpaperStore.authorization == .notDetermined { showError(error) }
+            }
         }
     }
 
@@ -661,7 +828,7 @@ final class ReminderWallpaperPreview: UIViewController {
             } catch {
                 // The access controls show how to recover after a denial.
             }
-            self?.remindersChanged()
+            self?.reloadChangedContent()
         }
     }
 

@@ -14,18 +14,26 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(checkCalendarChanges),
+                                               name: UIApplication.significantTimeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(checkCalendarChanges),
+                                               name: .NSCalendarDayChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshWidgets),
                                                name: ReminderChangeNotifications.didCommit, object: nil)
         return true
     }
 
-    @objc private func checkReminderChanges() {
-        refreshWidgets()
-        Task {
+    @objc private nonisolated func checkReminderChanges() {
+        Task { @MainActor in
+            refreshWidgets()
             ReminderChangeNotifications.checkForExternalChanges()
             ReminderAlarms.cancelInactiveReminders(in: .shared)
             await ReminderCompletionNotifications.shared.refresh()
         }
+    }
+
+    @objc private nonisolated func checkCalendarChanges() {
+        Task { @MainActor in ReminderChangeNotifications.checkForCalendarChanges() }
     }
 
     @objc private func refreshWidgets() {

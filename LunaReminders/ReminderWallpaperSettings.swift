@@ -52,13 +52,14 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     }
 
     enum ContentMode: String, CaseIterable, Codable {
-        case reminders, note, scribble
+        case reminders, note, scribble, calendar
 
         var label: String {
             switch self {
             case .reminders: return String(localized: "Reminders")
             case .note: return String(localized: "Note")
             case .scribble: return String(localized: "Scribble")
+            case .calendar: return String(localized: "Calendar")
             }
         }
     }
@@ -258,6 +259,7 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     var noteFrame: ContentFrame?
     var scribbleFrame: ContentFrame?
     var tintScribble: Bool?
+    var calendar: CalendarWallpaperSettings?
 
     var mode: ContentMode { contentMode ?? .reminders }
     var textInk: UIColor { textColor.uiColor.withAlphaComponent(textOpacity ?? 1) }

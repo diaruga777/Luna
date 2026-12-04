@@ -148,13 +148,16 @@ final class ReminderChangeNotificationTests: XCTestCase {
         try await ReminderChangeNotifications.setEnabled(wasEnabled)
     }
 
-    func testWallpaperSettingsAndExternalChangesPostNotifications() async throws {
+    func testExternalCreationIsQuietAndLaterEditPostsNotification() async throws {
         let fixture = try SimulatorReminderFixture()
         let list = try fixture.makeList()
+        let existing = try fixture.add("Existing reminder", to: list)
         let savedSettings = ReminderWallpaperSettings.load()
         let wasEnabled = ReminderChangeNotifications.isEnabled
         var settings = ReminderWallpaperSettings()
         settings.listID = list.calendarIdentifier
+        settings.order = .title
+        settings.rowLimit = 1
         try ReminderWallpaperSettings.save(settings)
         defer {
             try? ReminderWallpaperSettings.save(savedSettings)
@@ -182,8 +185,16 @@ final class ReminderChangeNotificationTests: XCTestCase {
                 if await operations().contains("wallpaperChanged") { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            // A separate EventKit store simulates an edit from outside Luna.
-            try fixture.add("Added outside Luna", to: list)
+            let added = try fixture.add("Added outside Luna", to: list)
+            try await Task.sleep(for: .seconds(1))
+            let reminders = try await ReminderStore.shared.incompleteReminders(in: list)
+            XCTAssertEqual(Set(reminders.map(\.calendarItemIdentifier)),
+                           [added.calendarItemIdentifier, existing.calendarItemIdentifier])
+            let afterCreation = await operations()
+            XCTAssertEqual(afterCreation, ["wallpaperChanged"])
+
+            added.title = "Edited outside Luna"
+            try fixture.save(added)
             for _ in 0..<40 {
                 if await operations().contains("externalChange") { break }
                 try await Task.sleep(for: .milliseconds(100))

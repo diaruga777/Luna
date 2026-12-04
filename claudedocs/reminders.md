@@ -124,8 +124,10 @@ one notification. Notifications carry no title or notes from the reminder
 itself. Creations and updates made through Shortcuts skip the change trigger.
 Reminders completed through Shortcuts also skip the completion trigger.
 
-While Luna is running, it can also detect changes from Apple Reminders or
-sync that affect the wallpaper’s selected or default list. iOS does not wake
+Luna checks for changes from Apple Reminders or sync that affect the
+wallpaper’s selected or default list when it opens and while it runs. Newly
+discovered reminders are tracked silently. Later changes to those reminders
+can trigger a notification if they affect the wallpaper. iOS does not wake
 Luna for EventKit changes while Luna is suspended or closed.
 
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna

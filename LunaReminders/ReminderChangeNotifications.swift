@@ -23,26 +23,46 @@ enum ReminderChangeNotifications {
     private static var wallpaperSnapshot: WallpaperSnapshot?
     private static var needsBaseline = true
 
-    private struct WallpaperSnapshot: Equatable {
-        let listID: String?
-        let heading: String?
-        let rows: [ReminderWallpaper.Row]
-        let total: Int
+    private struct WallpaperSnapshot {
+        struct Presentation: Equatable {
+            let listID: String?
+            let heading: String?
+            let rows: [ReminderWallpaper.Row]
+            let total: Int
+        }
+
+        let presentation: Presentation
+        let knownReminderIDs: Set<String>
 
         @MainActor
-        static func load() async throws -> Self {
+        static func load(comparingTo previous: Self?) async throws -> (snapshot: Self, changed: Bool) {
             let store = ReminderStore.shared
             let settings = ReminderWallpaperSettings.load() ?? .init()
-            guard let calendar = try? store.list(id: settings.listID) else {
-                return Self(listID: nil, heading: nil, rows: [], total: 0)
+            let calendar = try? store.list(id: settings.listID)
+            // Include completed reminders and other lists so reopening or moving a known reminder still triggers.
+            let reminders = try await store.reminders()
+            let knownReminderIDs = Set(reminders.map(\.calendarItemIdentifier))
+            let listReminders = reminders.filter {
+                !$0.isCompleted && $0.calendar.calendarIdentifier == calendar?.calendarIdentifier
             }
-            let reminders = try await store.incompleteReminders(in: calendar)
             let order = settings.order ?? store.reminderOrder
-            let list = ReminderWallpaper.List(heading: calendar.title, reminders: reminders)
-            let rows = list.rows(using: settings, order: order).prefix(max(0, settings.rowLimit))
-            return Self(listID: calendar.calendarIdentifier,
-                        heading: settings.showHeading && settings.listID != nil ? list.heading : nil,
-                        rows: Array(rows), total: reminders.count)
+            let now = Date.now
+
+            func presentation(for reminders: [EKReminder]) -> Presentation {
+                let list = ReminderWallpaper.List(heading: calendar?.title ?? "", reminders: reminders)
+                let rows = list.rows(using: settings, order: order, now: now).prefix(max(0, settings.rowLimit))
+                return Presentation(listID: calendar?.calendarIdentifier,
+                                    heading: settings.showHeading && settings.listID != nil ? calendar?.title : nil,
+                                    rows: Array(rows), total: reminders.count)
+            }
+
+            let current = presentation(for: listReminders)
+            let snapshot = Self(presentation: current, knownReminderIDs: knownReminderIDs)
+            guard let previous, previous.presentation != current else { return (snapshot, false) }
+            // Ignore newly discovered reminders before applying the wallpaper's row limit.
+            let knownReminders = listReminders.filter { previous.knownReminderIDs.contains($0.calendarItemIdentifier) }
+            let comparable = knownReminders.count == listReminders.count ? current : presentation(for: knownReminders)
+            return (snapshot, previous.presentation != comparable)
         }
     }
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "LunaReminders", category: "Automations")
@@ -126,9 +146,8 @@ enum ReminderChangeNotifications {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             do {
-                let snapshot = try await WallpaperSnapshot.load()
+                let (snapshot, changed) = try await WallpaperSnapshot.load(comparingTo: wallpaperSnapshot)
                 guard !Task.isCancelled else { return }
-                let changed = wallpaperSnapshot.map { $0 != snapshot } ?? false
                 wallpaperSnapshot = snapshot
                 if changed && !needsBaseline { post(.externalChange) }
                 needsBaseline = false

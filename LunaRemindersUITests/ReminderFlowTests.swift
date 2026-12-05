@@ -392,34 +392,42 @@ final class ReminderFlowTests: XCTestCase {
         shortcuts.tap()
 
         let modes = app.segmentedControls["wallpaper-shortcut-mode"]
-        let cells = app.tables["wallpaper-shortcut-list"].cells
+        let installButtons = app.buttons.matching(identifier: "wallpaper-shortcut-install")
+        let demo = app.descendants(matching: .any)["wallpaper-shortcut-install-demo"]
         XCTAssertTrue(modes.waitForExistence(timeout: 5))
 
         modes.buttons["Reminders"].tap()
-        XCTAssertEqual(cells.count, 2)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "New Reminder").firstMatch
-            .staticTexts["Add a reminder and refresh your Lock Screen."].exists)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "Auto-Update Reminder Wallpaper").firstMatch
-            .staticTexts["Refresh your wallpaper when reminders change."].exists)
+        XCTAssertEqual(installButtons.count, 2)
+        XCTAssertEqual(Set(installButtons.allElementsBoundByIndex.map(\.label)),
+                       ["Install New Reminder", "Install Auto-Update Reminder Wallpaper"])
+        XCTAssertTrue(demo.exists)
+        let twoTilePosition = demo.frame.minY
+
+        for (mode, name) in [("Note", "New Note Wallpaper"), ("Scribble", "New Scribble"),
+                             ("Calendar", "Auto-Update Calendar Wallpaper")] {
+            modes.buttons[mode].tap()
+            XCTAssertEqual(installButtons.count, 1)
+            XCTAssertEqual(installButtons.firstMatch.label, "Install " + name)
+            XCTAssertTrue(installButtons.firstMatch.isEnabled)
+            XCTAssertEqual(demo.frame.minY, twoTilePosition, accuracy: 1)
+        }
+
+        let navigation = app.navigationBars["Wallpaper Shortcuts"]
+        XCTAssertFalse(navigation.buttons["Done"].exists)
 
         modes.buttons["Note"].tap()
-        XCTAssertEqual(cells.count, 1)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "New Note Wallpaper").firstMatch
-            .staticTexts["Write a note for your Lock Screen."].exists)
+        installButtons.firstMatch.tap()
+        let activity = app.otherElements["ShareSheet.RemoteContainerView"]
+        XCTAssertTrue(activity.waitForExistence(timeout: 5))
+        XCTAssertTrue(activity.cells.matching(NSPredicate(format: "label == %@", "Shortcuts")).firstMatch.exists)
+        navigation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(activity.waitForNonExistence(timeout: 5))
 
-        modes.buttons["Scribble"].tap()
-        XCTAssertEqual(cells.count, 1)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "New Scribble").firstMatch
-            .staticTexts["Put a new drawing on your Lock Screen."].exists)
-
-        modes.buttons["Calendar"].tap()
-        XCTAssertEqual(cells.count, 1)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "Auto-Update Calendar Wallpaper").firstMatch
-            .staticTexts["Refresh your wallpaper as your schedule changes."].exists)
-
-        XCTAssertTrue(app.descendants(matching: .any)["wallpaper-shortcut-install-demo"].exists)
-        app.navigationBars["Wallpaper Shortcuts"].buttons["Done"].tap()
-        XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
+        let grabber = app.buttons["Sheet Grabber"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        grabber.press(forDuration: 0.05, thenDragTo: bottom)
+        XCTAssertTrue(navigation.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(shortcuts.isHittable)
     }
 
     func testWallpaperEditorPersistsAppearance() throws {

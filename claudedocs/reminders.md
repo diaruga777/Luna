@@ -104,10 +104,9 @@ Drag or pinch to frame a photo.
 ## Shortcuts
 
 Tap the Shortcuts icon at the top of the Wallpaper preview and choose
-**Reminders**, **Note**, **Scribble**, or **Calendar**. Select **New Reminder**,
-**Auto-Update Reminder Wallpaper**, **New Note Wallpaper**, **New Scribble**, or
-**Auto-Update Calendar Wallpaper**. Tap **Shortcuts** in the share sheet,
-then tap **Add Shortcut**.
+**Reminders**, **Note**, **Scribble**, or **Calendar**. Tap **Install** on the
+shortcut’s tile. The walkthrough below the tiles shows how to swipe across the
+share sheet to **Shortcuts**, then tap **Add Shortcut**.
 
 Both Auto-Update shortcuts require notification permission before Luna shares
 the shortcut file. Once allowed, Luna turns on **Change Notifications**. To

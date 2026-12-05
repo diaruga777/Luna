@@ -1,10 +1,10 @@
 import UIKit
 
-final class WallpaperShortcutsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+final class WallpaperShortcutsViewController: UIViewController {
     private typealias Mode = ReminderWallpaperSettings.ContentMode
 
     private enum Shortcut: String {
-        // Keep these names in sync with the exported files. Shortcuts uses the filename on import.
+        // Shortcuts uses the exported filename on import.
         case newReminder = "New Reminder"
         case autoUpdateReminders = "Auto-Update Reminder Wallpaper"
         case newNote = "New Note Wallpaper"
@@ -19,29 +19,23 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
             self == .autoUpdateReminders || self == .autoUpdateCalendar
         }
 
-        var symbol: String {
+        var color: UIColor {
             switch self {
-            case .newReminder: return "checklist"
-            case .newNote: return "note.text"
-            case .newScribble: return "scribble"
-            case .autoUpdateReminders, .autoUpdateCalendar: return "bell.badge"
-            }
-        }
-
-        var detail: String {
-            switch self {
-            case .newReminder: return String(localized: "Add a reminder and refresh your Lock Screen.")
-            case .newNote: return String(localized: "Write a note for your Lock Screen.")
-            case .newScribble: return String(localized: "Put a new drawing on your Lock Screen.")
-            case .autoUpdateReminders: return String(localized: "Refresh your wallpaper when reminders change.")
-            case .autoUpdateCalendar: return String(localized: "Refresh your wallpaper as your schedule changes.")
+            case .newReminder: return UIColor(red: 0.05, green: 0.39, blue: 0.81, alpha: 1)
+            case .newNote: return UIColor(red: 0.65, green: 0.21, blue: 0.55, alpha: 1)
+            case .newScribble: return UIColor(red: 0.78, green: 0.21, blue: 0.28, alpha: 1)
+            case .autoUpdateReminders, .autoUpdateCalendar:
+                return UIColor(red: 0.02, green: 0.48, blue: 0.25, alpha: 1)
             }
         }
     }
 
     private let modes = Mode.allCases
     private let segments = UISegmentedControl(items: Mode.allCases.map(\.label))
-    private let table = UITableView(frame: .zero, style: .insetGrouped)
+    private let scrollView = UIScrollView()
+    private let tiles = UIStackView()
+    private let demo = WallpaperShortcutInstallDemo()
+    private var tileHeightConstraints: [NSLayoutConstraint] = []
     private var isInstalling = false
 
     private var shortcuts: [Shortcut] {
@@ -65,82 +59,98 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
         super.viewDidLoad()
         title = String(localized: "Wallpaper Shortcuts")
         view.backgroundColor = .systemGroupedBackground
-        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
 
         segments.accessibilityIdentifier = "wallpaper-shortcut-mode"
-        segments.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            table.reloadData()
-            table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
-        }, for: .valueChanged)
-        table.dataSource = self
-        table.delegate = self
-        table.sectionFooterHeight = UITableView.automaticDimension
-        table.estimatedSectionFooterHeight = 240
-        table.accessibilityIdentifier = "wallpaper-shortcut-list"
-        table.register(UITableViewCell.self, forCellReuseIdentifier: "Shortcut")
+        segments.addAction(UIAction { [weak self] _ in self?.updateShortcuts() }, for: .valueChanged)
 
-        segments.translatesAutoresizingMaskIntoConstraints = false
-        table.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(segments)
-        view.addSubview(table)
+        tiles.distribution = .fillEqually
+        tiles.spacing = 10
+        let content = UIStackView(arrangedSubviews: [segments, tiles, demo])
+        content.axis = .vertical
+        content.spacing = 16
+        content.setCustomSpacing(20, after: tiles)
+
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scrollView)
+        scrollView.addSubview(content)
+
+        let preferredWidth = content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor,
+                                                             constant: -32)
+        preferredWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            segments.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            segments.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
-            segments.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            table.topAnchor.constraint(equalTo: segments.bottomAnchor),
-            table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            table.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            content.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 12),
+            content.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -20),
+            content.centerXAnchor.constraint(equalTo: scrollView.frameLayoutGuide.centerXAnchor),
+            scrollView.contentLayoutGuide.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
+            content.widthAnchor.constraint(lessThanOrEqualTo: scrollView.frameLayoutGuide.widthAnchor, constant: -32),
+            content.widthAnchor.constraint(lessThanOrEqualToConstant: 430),
+            preferredWidth,
+            demo.heightAnchor.constraint(equalToConstant: 300)
         ])
-    }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        shortcuts.count
-    }
-
-    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-        guard let shortcut = shortcuts.first else { return nil }
-        return WallpaperShortcutInstallDemo(shortcutName: shortcut.rawValue)
-    }
-
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Shortcut", for: indexPath)
-        let shortcut = shortcuts[indexPath.row]
-        let available = shortcut.resource != nil
-        var content = UIListContentConfiguration.subtitleCell()
-        content.text = shortcut.rawValue
-        content.secondaryText = available ? shortcut.detail : String(localized: "Unavailable")
-        content.image = UIImage(systemName: shortcut.symbol)
-        content.imageProperties.tintColor = available ? .systemIndigo : .tertiaryLabel
-        content.textProperties.color = available ? .label : .secondaryLabel
-        content.textProperties.numberOfLines = 0
-        content.secondaryTextProperties.numberOfLines = 0
-        cell.contentConfiguration = content
-        cell.accessoryType = available ? .disclosureIndicator : .none
-        cell.selectionStyle = available ? .default : .none
-        if available {
-            cell.accessibilityTraits.remove(.notEnabled)
-        } else {
-            cell.accessibilityTraits.insert(.notEnabled)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
+            (self: WallpaperShortcutsViewController, _) in self.updateTileLayout()
         }
-        return cell
+        updateShortcuts()
     }
 
-    func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
-        isInstalling || shortcuts[indexPath.row].resource == nil ? nil : indexPath
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        demo.isPlaying = true
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        let shortcut = shortcuts[indexPath.row]
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        demo.isPlaying = false
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        dismiss(animated: true)
+        return true
+    }
+
+    private func updateShortcuts() {
+        tiles.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let shortcuts = shortcuts
+        for shortcut in shortcuts {
+            let tile = WallpaperShortcutTile(name: shortcut.rawValue, color: shortcut.color,
+                                             available: shortcut.resource != nil)
+            tile.addAction(UIAction { [weak self, weak tile] _ in
+                guard let tile else { return }
+                self?.install(shortcut, from: tile)
+            }, for: .primaryActionTriggered)
+            tiles.addArrangedSubview(tile)
+        }
+        // Keep both slots so switching modes never shifts the walkthrough.
+        if shortcuts.count == 1 { tiles.addArrangedSubview(UIView()) }
+        tileHeightConstraints = tiles.arrangedSubviews.map { $0.heightAnchor.constraint(equalToConstant: 0) }
+        updateTileLayout()
+        NSLayoutConstraint.activate(tileHeightConstraints)
+
+        let example = shortcuts[0]
+        demo.configure(shortcutName: example.rawValue, color: example.color)
+        scrollView.setContentOffset(.zero, animated: false)
+    }
+
+    private func updateTileLayout() {
+        let category = traitCollection.preferredContentSizeCategory
+        tiles.axis = category.isAccessibilityCategory ? .vertical : .horizontal
+        let font = WallpaperShortcutTile.titleFont(compatibleWith: traitCollection)
+        let height = 58 + ceil(font.lineHeight * 4)
+        tileHeightConstraints.forEach { $0.constant = height }
+    }
+
+    private func install(_ shortcut: Shortcut, from tile: UIView) {
         guard !isInstalling, let resource = shortcut.resource else { return }
-        let cell = tableView.cellForRow(at: indexPath)
         isInstalling = true
 
-        Task { [weak self, weak cell] in
+        Task { [weak self, weak tile] in
             guard let self else { return }
             defer { isInstalling = false }
             do {
@@ -153,7 +163,7 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
                     .appendingPathComponent(resource.lastPathComponent)
                 try Data(contentsOf: resource).write(to: temporaryCopy, options: .atomic)
                 let share = UIActivityViewController(activityItems: [temporaryCopy], applicationActivities: nil)
-                let source: UIView = (cell?.window != nil ? cell : nil) ?? tableView
+                let source: UIView = (tile?.window != nil ? tile : nil) ?? tiles
                 share.popoverPresentationController?.sourceView = source
                 share.popoverPresentationController?.sourceRect = source.bounds
                 present(share, animated: true)
@@ -182,5 +192,94 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
             UIApplication.shared.open(url)
         })
         present(alert, animated: true)
+    }
+}
+
+private final class WallpaperShortcutTile: UIButton {
+    private static let appIcon: UIImage? = {
+        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+        let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+        let filename = (primary?["CFBundleIconFiles"] as? [String])?.first
+        return filename.flatMap { UIImage(named: $0) }
+    }()
+
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+
+    static func titleFont(compatibleWith traits: UITraitCollection? = nil) -> UIFont {
+        UIFontMetrics(forTextStyle: .headline).scaledFont(
+            for: .systemFont(ofSize: 18, weight: .semibold), compatibleWith: traits)
+    }
+
+    init(name: String, color: UIColor, available: Bool) {
+        super.init(frame: .zero)
+        layer.cornerRadius = 24
+        layer.cornerCurve = .continuous
+        clipsToBounds = true
+        if let gradient = layer as? CAGradientLayer {
+            gradient.colors = [color.cgColor, color.withAlphaComponent(0.86).cgColor]
+            gradient.startPoint = CGPoint(x: 0.75, y: 1)
+            gradient.endPoint = .zero
+        }
+        isEnabled = available
+        accessibilityIdentifier = "wallpaper-shortcut-install"
+        accessibilityLabel = available ? String(localized: "Install \(name)") : name
+        accessibilityValue = available ? nil : String(localized: "Unavailable")
+
+        let appIcon = UIImageView(image: Self.appIcon ?? UIImage(systemName: "checklist"))
+        appIcon.tintColor = .white
+        appIcon.layer.cornerRadius = 8
+        appIcon.clipsToBounds = true
+
+        let install = UILabel()
+        install.font = .systemFont(ofSize: 13, weight: .semibold)
+        install.text = String(localized: "Install")
+        install.textColor = .white
+        let arrow = UIImageView(image: UIImage(systemName: available ? "arrow.down.to.line" : "exclamationmark",
+                                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)))
+        arrow.tintColor = .white
+        let badge = UIStackView(arrangedSubviews: available ? [arrow, install] : [arrow])
+        badge.alignment = .center
+        badge.spacing = 4
+        badge.isLayoutMarginsRelativeArrangement = true
+        badge.directionalLayoutMargins = .init(top: 0, leading: 9, bottom: 0, trailing: 9)
+        badge.backgroundColor = UIColor.white.withAlphaComponent(0.17)
+        badge.layer.cornerRadius = 16
+
+        let title = UILabel()
+        title.text = name
+        title.font = Self.titleFont()
+        title.adjustsFontForContentSizeCategory = true
+        title.textColor = .white
+        title.numberOfLines = 0
+        title.lineBreakMode = .byWordWrapping
+
+        for view in [appIcon, badge, title] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            appIcon.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+            appIcon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            appIcon.widthAnchor.constraint(equalToConstant: 32),
+            appIcon.heightAnchor.constraint(equalTo: appIcon.widthAnchor),
+            badge.centerYAnchor.constraint(equalTo: appIcon.centerYAnchor),
+            badge.leadingAnchor.constraint(greaterThanOrEqualTo: appIcon.trailingAnchor, constant: 4),
+            badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            badge.heightAnchor.constraint(equalToConstant: 32),
+            title.topAnchor.constraint(greaterThanOrEqualTo: appIcon.bottomAnchor, constant: 4),
+            title.leadingAnchor.constraint(equalTo: appIcon.leadingAnchor),
+            title.trailingAnchor.constraint(equalTo: badge.trailingAnchor),
+            title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
+        ])
+        if !available { alpha = 0.55 }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init(name:color:available:)") }
+
+    override var isHighlighted: Bool {
+        didSet { alpha = isHighlighted ? 0.72 : 1 }
     }
 }

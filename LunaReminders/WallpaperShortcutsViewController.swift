@@ -4,7 +4,7 @@ import UserNotifications
 final class WallpaperShortcutsViewController: UIViewController {
     private typealias Mode = ReminderWallpaperSettings.ContentMode
 
-    private enum Shortcut: String {
+    private enum Shortcut: String, CaseIterable {
         // Shortcuts uses the exported filename on import.
         case newReminder = "New Reminder"
         case autoUpdateReminders = "Auto-Update Reminder Wallpaper"
@@ -38,6 +38,7 @@ final class WallpaperShortcutsViewController: UIViewController {
     private let permissionBanner = UIStackView()
     private let allowButton = UIButton(configuration: .filled())
     private var tileWidth: NSLayoutConstraint?
+    private lazy var tilesHeight = tiles.heightAnchor.constraint(equalToConstant: WallpaperShortcutTile.minimumHeight)
     private var refreshTask: Task<Void, Never>?
     private var authorization: UNAuthorizationStatus?
     private var isInstalling = false
@@ -75,7 +76,8 @@ final class WallpaperShortcutsViewController: UIViewController {
         NSLayoutConstraint.activate([
             tiles.topAnchor.constraint(equalTo: tileContainer.topAnchor),
             tiles.bottomAnchor.constraint(equalTo: tileContainer.bottomAnchor),
-            tiles.centerXAnchor.constraint(equalTo: tileContainer.centerXAnchor)
+            tiles.centerXAnchor.constraint(equalTo: tileContainer.centerXAnchor),
+            tilesHeight
         ])
 
         let caption = messageLabel(String(localized: "Install shortcuts to set your wallpaper automatically"),
@@ -116,6 +118,11 @@ final class WallpaperShortcutsViewController: UIViewController {
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         updateShortcuts()
         refreshAuthorization()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateTileHeight()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -233,6 +240,19 @@ final class WallpaperShortcutsViewController: UIViewController {
                                                  constant: singleColumnTile ? -tiles.spacing / 2 : 0)
         width.isActive = true
         tileWidth = width
+        updateTileHeight()
+    }
+
+    private func updateTileHeight() {
+        guard let container = tiles.superview else { return }
+        let vertical = tiles.axis == .vertical
+        let width = vertical ? container.bounds.width : (container.bounds.width - tiles.spacing) / 2
+        guard width > 24 else { return }
+        let height = WallpaperShortcutTile.height(for: Shortcut.allCases.map(\.rawValue), width: width,
+                                                  traits: traitCollection)
+        let count = CGFloat(vertical ? tiles.arrangedSubviews.count : 1)
+        let stackHeight = count * height + (count - 1) * tiles.spacing
+        if tilesHeight.constant != stackHeight { tilesHeight.constant = stackHeight }
     }
 
     private func install(_ shortcut: Shortcut) {
@@ -274,6 +294,30 @@ final class WallpaperShortcutsViewController: UIViewController {
 }
 
 private final class WallpaperShortcutTile: UIButton {
+    static let minimumHeight: CGFloat = 104
+    private static let iconSize: CGFloat = 46
+    private static let verticalInsets: CGFloat = 10
+    private static let horizontalInsets: CGFloat = 12
+    private static let titleSpacing: CGFloat = 6
+
+    private static func titleFont(for traits: UITraitCollection) -> UIFont {
+        UIFontMetrics(forTextStyle: .subheadline)
+            .scaledFont(for: .systemFont(ofSize: 16, weight: .semibold), compatibleWith: traits)
+    }
+
+    static func height(for names: [String], width: CGFloat, traits: UITraitCollection) -> CGFloat {
+        let title = UILabel()
+        title.font = titleFont(for: traits)
+        title.numberOfLines = 0
+        title.lineBreakMode = .byWordWrapping
+        let titleWidth = width - 2 * horizontalInsets
+        let titleHeight = names.map { name in
+            title.text = name
+            return title.sizeThatFits(CGSize(width: titleWidth, height: .greatestFiniteMagnitude)).height
+        }.max() ?? 0
+        return max(minimumHeight, ceil(titleHeight) + iconSize + 2 * verticalInsets + titleSpacing)
+    }
+
     private static let appIcon: UIImage? = {
         let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
         let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
@@ -313,7 +357,7 @@ private final class WallpaperShortcutTile: UIButton {
 
         let title = UILabel()
         title.text = name
-        title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold))
+        title.font = Self.titleFont(for: traitCollection)
         title.adjustsFontForContentSizeCategory = true
         title.textColor = .white
         title.numberOfLines = 0
@@ -326,19 +370,18 @@ private final class WallpaperShortcutTile: UIButton {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            appIcon.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            appIcon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            appIcon.widthAnchor.constraint(equalToConstant: 46),
+            appIcon.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInsets),
+            appIcon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalInsets),
+            appIcon.widthAnchor.constraint(equalToConstant: Self.iconSize),
             appIcon.heightAnchor.constraint(equalTo: appIcon.widthAnchor),
             arrow.centerYAnchor.constraint(equalTo: appIcon.centerYAnchor),
-            arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalInsets),
             arrow.widthAnchor.constraint(equalToConstant: 36),
             arrow.heightAnchor.constraint(equalTo: arrow.widthAnchor),
-            title.topAnchor.constraint(equalTo: appIcon.bottomAnchor, constant: 6),
+            title.topAnchor.constraint(equalTo: appIcon.bottomAnchor, constant: Self.titleSpacing),
             title.leadingAnchor.constraint(equalTo: appIcon.leadingAnchor),
             title.trailingAnchor.constraint(equalTo: arrow.trailingAnchor),
-            title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 104)
+            title.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -Self.verticalInsets)
         ])
     }
 

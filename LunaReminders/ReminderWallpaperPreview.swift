@@ -772,8 +772,8 @@ final class ReminderWallpaperPreview: UIViewController {
         updateScribbleThumbnail()
 
         let spacer = UIView()
-        spacer.widthAnchor.constraint(equalTo: thumbnail.widthAnchor).isActive = true
         let actions = UIStackView(arrangedSubviews: [thumbnail, draw, photo, spacer])
+        spacer.widthAnchor.constraint(equalTo: thumbnail.widthAnchor).isActive = true
         actions.alignment = .center
         actions.spacing = 8
         form.add(row: centeredRow(actions))

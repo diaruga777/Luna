@@ -357,6 +357,14 @@ final class ReminderFlowTests: XCTestCase {
     func testWallpaperEditorPersistsAppearance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        func scrollContent(to element: XCUIElement) {
+            let lowerSheet = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+            let upperSheet = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            for _ in 0..<5 where !element.isHittable {
+                lowerSheet.press(forDuration: 0.05, thenDragTo: upperSheet)
+            }
+            XCTAssertTrue(element.isHittable)
+        }
         app.launch()
         let wallpaper = app.buttons["home-wallpaper"]
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
@@ -391,20 +399,20 @@ final class ReminderFlowTests: XCTestCase {
         app.buttons["Default List"].tap()
         XCTAssertEqual(list.value as? String, "Default List")
         XCTAssertTrue(app.buttons["wallpaper-order-0"].exists)
-        let dueDate = app.switches["wallpaper-dueDate"]
-        for _ in 0..<4 where !dueDate.isHittable { app.swipeUp() }
-        if dueDate.value as? String == "0" { dueDate.tap() }
-        let placement = app.segmentedControls["wallpaper-metadata-placement"]
-        XCTAssertTrue(placement.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !placement.isHittable { app.swipeUp() }
-        placement.buttons["On the Right"].tap()
-        XCTAssertTrue(placement.buttons["On the Right"].isSelected)
         let bullet = app.segmentedControls["wallpaper-bullet"]
         XCTAssertTrue(bullet.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !bullet.isHittable { app.swipeDown() }
+        scrollContent(to: bullet)
         let nextBullet = bullet.buttons["Diamond"].isSelected ? "Dot" : "Diamond"
         bullet.buttons[nextBullet].tap()
         XCTAssertTrue(bullet.buttons[nextBullet].isSelected)
+        let dueDate = app.switches["wallpaper-dueDate"]
+        scrollContent(to: dueDate)
+        if dueDate.value as? String == "0" { dueDate.tap() }
+        let placement = app.segmentedControls["wallpaper-metadata-placement"]
+        XCTAssertTrue(placement.waitForExistence(timeout: 5))
+        scrollContent(to: placement)
+        placement.buttons["On the Right"].tap()
+        XCTAssertTrue(placement.buttons["On the Right"].isSelected)
         app.navigationBars["Content"].buttons["Done"].tap()
 
         XCTAssertTrue(editAppearance.waitForExistence(timeout: 5))
@@ -449,10 +457,10 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 6))
         editContent.tap()
         XCTAssertTrue(bullet.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !bullet.isHittable { app.swipeUp() }
+        scrollContent(to: bullet)
         XCTAssertTrue(bullet.buttons[nextBullet].isSelected)
         XCTAssertTrue(dueDate.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !placement.isHittable { app.swipeUp() }
+        scrollContent(to: placement)
         XCTAssertTrue(placement.buttons["On the Right"].isSelected)
         app.navigationBars["Content"].buttons["Done"].tap()
         XCTAssertTrue(editContent.waitForExistence(timeout: 5))

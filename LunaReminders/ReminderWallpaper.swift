@@ -6,6 +6,14 @@ enum ReminderWallpaper {
     struct DisplayedReminder: Codable {
         let id: String
         let title: String
+        var generationID: String?
+        var completion: Completion?
+    }
+
+    struct Completion: Codable {
+        let token: String
+        let undo: ReminderEventKit.CompletionUndo
+        let expires: Date
     }
 
     private static let lastGeneratedRemindersKey = "reminders.lastGeneratedWallpaperReminders"
@@ -13,6 +21,17 @@ enum ReminderWallpaper {
     static var lastGeneratedReminders: [DisplayedReminder] {
         guard let data = UserDefaults.standard.data(forKey: lastGeneratedRemindersKey) else { return [] }
         return (try? JSONDecoder().decode([DisplayedReminder].self, from: data)) ?? []
+    }
+
+    static func recordCompletion(_ completion: Completion?, for id: String, generationID: String?) throws {
+        var rows = lastGeneratedReminders
+        guard let index = rows.firstIndex(where: { $0.id == id && $0.generationID == generationID }) else { return }
+        rows[index].completion = completion
+        try saveDisplayedReminders(rows)
+    }
+
+    private static func saveDisplayedReminders(_ reminders: [DisplayedReminder]) throws {
+        UserDefaults.standard.set(try JSONEncoder().encode(reminders), forKey: lastGeneratedRemindersKey)
     }
 
     struct Row: Equatable {
@@ -111,10 +130,11 @@ enum ReminderWallpaper {
         let photo = settings.background == .photo ? ReminderWallpaperPhoto.load() : nil
         let (data, visibleCount) = try renderPNG(.reminders(list.heading, rows, total: list.reminders.count),
                                                  pixels: portraitPixels(for: deviceScreen), settings: settings, photo: photo)
+        let generationID = UUID().uuidString
         let displayed = rows.prefix(visibleCount).compactMap { row in
-            row.reminderID.map { DisplayedReminder(id: $0, title: row.title) }
+            row.reminderID.map { DisplayedReminder(id: $0, title: row.title, generationID: generationID) }
         }
-        UserDefaults.standard.set(try JSONEncoder().encode(displayed), forKey: lastGeneratedRemindersKey)
+        try saveDisplayedReminders(displayed)
         return data
     }
 

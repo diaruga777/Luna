@@ -105,10 +105,10 @@ Drag or pinch to frame a photo.
 
 Tap the Shortcuts icon at the top of the Wallpaper preview and choose
 **Reminders**, **Note**, **Scribble**, or **Calendar**. Tap **Install** on the
-shortcut’s tile. The walkthrough below the tiles shows how to swipe across the
-share sheet to **Shortcuts**, then tap **Add Shortcut**.
+shortcut’s tile. Luna opens the selected shortcut directly in Shortcuts.
+Follow any setup prompts, then tap **Add Shortcut**.
 
-Both Auto-Update shortcuts require notification permission before Luna shares
+Both Auto-Update shortcuts require notification permission before Luna opens
 the shortcut file. Once allowed, Luna turns on **Change Notifications**. To
 trigger the shortcut automatically on iOS 27, create a **Notification**
 automation in Shortcuts, select Luna Reminders, and filter the title to

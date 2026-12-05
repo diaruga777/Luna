@@ -415,19 +415,44 @@ final class ReminderFlowTests: XCTestCase {
         let navigation = app.navigationBars["Wallpaper Shortcuts"]
         XCTAssertFalse(navigation.buttons["Done"].exists)
 
-        modes.buttons["Note"].tap()
-        installButtons.firstMatch.tap()
-        let activity = app.otherElements["ShareSheet.RemoteContainerView"]
-        XCTAssertTrue(activity.waitForExistence(timeout: 5))
-        XCTAssertTrue(activity.cells.matching(NSPredicate(format: "label == %@", "Shortcuts")).firstMatch.exists)
-        navigation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(activity.waitForNonExistence(timeout: 5))
-
         let grabber = app.buttons["Sheet Grabber"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         grabber.press(forDuration: 0.05, thenDragTo: bottom)
         XCTAssertTrue(navigation.waitForNonExistence(timeout: 5))
         XCTAssertTrue(shortcuts.isHittable)
+    }
+
+    func testWallpaperShortcutOpensDirectlyInShortcuts() {
+        continueAfterFailure = false
+        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+        shortcuts.terminate()
+
+        let app = XCUIApplication()
+        app.launch()
+        let wallpaper = app.buttons["home-wallpaper"]
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        wallpaper.tap()
+        let installer = app.buttons["wallpaper-shortcuts"]
+        XCTAssertTrue(installer.waitForExistence(timeout: 5))
+        installer.tap()
+
+        let modes = app.segmentedControls["wallpaper-shortcut-mode"]
+        XCTAssertTrue(modes.waitForExistence(timeout: 5))
+        modes.buttons["Note"].tap()
+        app.buttons.matching(identifier: "wallpaper-shortcut-install").firstMatch.tap()
+
+        guard shortcuts.wait(for: .runningForeground, timeout: 10) else {
+            let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            add(screen)
+            return XCTFail("Shortcuts did not open after tapping Install.")
+        }
+        // iOS can add a numeric suffix when its import inbox already has a copy.
+        let importedName = shortcuts.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "New Note Wallpaper(-[0-9]+)?")
+        ).firstMatch
+        XCTAssertTrue(importedName.waitForExistence(timeout: 10))
+        XCTAssertTrue(shortcuts.buttons["Set Up Shortcut"].waitForExistence(timeout: 10))
+        shortcuts.buttons["Cancel"].tap()
     }
 
     func testWallpaperEditorPersistsAppearance() throws {

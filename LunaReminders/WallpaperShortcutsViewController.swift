@@ -121,9 +121,8 @@ final class WallpaperShortcutsViewController: UIViewController {
         for shortcut in shortcuts {
             let tile = WallpaperShortcutTile(name: shortcut.rawValue, color: shortcut.color,
                                              available: shortcut.resource != nil)
-            tile.addAction(UIAction { [weak self, weak tile] _ in
-                guard let tile else { return }
-                self?.install(shortcut, from: tile)
+            tile.addAction(UIAction { [weak self] _ in
+                self?.install(shortcut)
             }, for: .primaryActionTriggered)
             tiles.addArrangedSubview(tile)
         }
@@ -146,11 +145,11 @@ final class WallpaperShortcutsViewController: UIViewController {
         tileHeightConstraints.forEach { $0.constant = height }
     }
 
-    private func install(_ shortcut: Shortcut, from tile: UIView) {
+    private func install(_ shortcut: Shortcut) {
         guard !isInstalling, let resource = shortcut.resource else { return }
         isInstalling = true
 
-        Task { [weak self, weak tile] in
+        Task { [weak self] in
             guard let self else { return }
             defer { isInstalling = false }
             do {
@@ -159,14 +158,16 @@ final class WallpaperShortcutsViewController: UIViewController {
                 }
                 guard canPresentInstaller else { return }
 
-                let temporaryCopy = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(resource.lastPathComponent)
-                try Data(contentsOf: resource).write(to: temporaryCopy, options: .atomic)
-                let share = UIActivityViewController(activityItems: [temporaryCopy], applicationActivities: nil)
-                let source: UIView = (tile?.window != nil ? tile : nil) ?? tiles
-                share.popoverPresentationController?.sourceView = source
-                share.popoverPresentationController?.sourceRect = source.bounds
-                present(share, animated: true)
+                let files = FileManager.default
+                let temporaryCopy = files.temporaryDirectory.appendingPathComponent(resource.lastPathComponent)
+                if files.fileExists(atPath: temporaryCopy.path) {
+                    try files.removeItem(at: temporaryCopy)
+                }
+                try files.copyItem(at: resource, to: temporaryCopy)
+                // iOS hands the signed file to Shortcuts for import confirmation.
+                guard await UIApplication.shared.open(temporaryCopy) else {
+                    throw ReminderProblem.shortcutOpenFailed
+                }
             } catch ReminderProblem.notificationsDenied {
                 guard canPresentInstaller else { return }
                 presentNotificationPermissionError()

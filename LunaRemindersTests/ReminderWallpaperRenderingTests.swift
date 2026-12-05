@@ -178,6 +178,34 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
         }
     }
 
+    func testScribbleRemovesWhitePaperFromAntialiasedBlackInk() throws {
+        let size = CGSize(width: 400, height: 850)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        let artwork = UIGraphicsImageRenderer(size: CGSize(width: 338, height: 338), format: format).image { renderer in
+            UIColor.white.setFill()
+            renderer.fill(CGRect(x: 0, y: 0, width: 338, height: 338))
+            UIColor.black.setStroke()
+            let stroke = UIBezierPath()
+            stroke.lineWidth = 5
+            stroke.move(to: CGPoint(x: 32.5, y: 60))
+            stroke.addLine(to: CGPoint(x: 298, y: 271.5))
+            stroke.stroke()
+        }
+        let scribble = WallpaperScribble(try XCTUnwrap(artwork.cgImage))
+        XCTAssertTrue(scribble.hasInkMask)
+        var settings = solidSettings
+        settings.firstColor = .init(.red)
+        let wallpaper = try XCTUnwrap(ReminderWallpaper.render(.scribble(scribble), pixels: size, settings: settings)?.cgImage)
+        XCTAssertFalse(try bounds(of: wallpaper) { $0.red < 15 }.isNull, "The stroke should retain its black core.")
+        XCTAssertFalse(try bounds(of: wallpaper) { $0.red > 32 && $0.red < 224 }.isNull,
+                       "The stroke should retain its antialiased edges.")
+        XCTAssertTrue(try bounds(of: wallpaper, requireMatch: false) { $0.green > 2 || $0.blue > 2 }.isNull,
+                      "White paper should contribute no color to the stroke edges.")
+    }
+
     func testOldWallpaperSettingsKeepTheirFontSizeAndContentDefaults() throws {
         let data = try JSONEncoder().encode(ReminderWallpaperSettings())
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -228,7 +256,7 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
 
     private typealias Pixel = (red: UInt8, green: UInt8, blue: UInt8, y: Int)
 
-    private func bounds(of image: CGImage, matching: (Pixel) -> Bool) throws -> CGRect {
+    private func bounds(of image: CGImage, requireMatch: Bool = true, matching: (Pixel) -> Bool) throws -> CGRect {
         let stride = image.width * 4
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
@@ -245,7 +273,7 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
                 }
             }
         }
-        XCTAssertFalse(bounds.isNull)
+        if requireMatch { XCTAssertFalse(bounds.isNull) }
         return bounds
     }
 }

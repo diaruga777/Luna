@@ -9,11 +9,11 @@ struct WallpaperScribble {
         let scale = min(1, 1536 / CGFloat(max(source.width, source.height)))
         let width = max(1, Int(CGFloat(source.width) * scale))
         let height = max(1, Int(CGFloat(source.height) * scale))
-        let stride = width * 4
+        let bytesPerRow = width * 4
         let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                      bytesPerRow: stride, space: colorSpace, bitmapInfo: info),
+                                      bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: info),
               let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else {
             image = UIImage(cgImage: source)
             hasInkMask = false
@@ -24,8 +24,8 @@ struct WallpaperScribble {
         // Use the prevailing edge color. Strokes crossing one edge or corner must not become paper.
         let edge = (0...12).flatMap { index -> [Int] in
             let x = index * (width - 1) / 12 * 4
-            let y = index * (height - 1) / 12 * stride
-            return [x, x + (height - 1) * stride, y, y + (width - 1) * 4]
+            let y = index * (height - 1) / 12 * bytesPerRow
+            return [x, x + (height - 1) * bytesPerRow, y, y + (width - 1) * 4]
         }
         if edge.filter({ bytes[$0 + 3] < 24 }).count >= edge.count * 3 / 4 {
             image = UIImage(cgImage: source)
@@ -50,24 +50,38 @@ struct WallpaperScribble {
         let background = (Int(bytes[paper]), Int(bytes[paper + 1]), Int(bytes[paper + 2]))
         let isUniform = opaque.filter { distance($0, paper) <= 2 }.count >= edge.count * 3 / 4
         let threshold = isUniform ? 2 : 8
-        let feather = isUniform ? 7 : 30
-        let channelValue: (Int, Int, Int) -> UInt8 = { source, paper, alpha in
-            UInt8(max(0, min(alpha, source - (paper * (255 - alpha) + 127) / 255)))
+        func paperContribution(_ paper: Int, alpha: Int) -> Int {
+            (paper * (255 - alpha) + 127) / 255
         }
-        for pixel in 0..<(width * height) {
-            let offset = pixel * 4
-            let red = Int(bytes[offset])
-            let green = Int(bytes[offset + 1])
-            let blue = Int(bytes[offset + 2])
-            let difference = max(abs(red - background.0), abs(green - background.1), abs(blue - background.2))
-            // Despeckle nearly flat paper and feather partially covered edge pixels.
-            let alpha = min(255, max(0, (difference - threshold) * 255 / feather))
-            if alpha < 255 {
-                bytes[offset] = channelValue(red, background.0, alpha)
-                bytes[offset + 1] = channelValue(green, background.1, alpha)
-                bytes[offset + 2] = channelValue(blue, background.2, alpha)
-                bytes[offset + 3] = UInt8(alpha)
+        func inkCoverage(_ delta: Int, paper: Int) -> Int {
+            // Near the ends of the channel range, a few levels of compression noise
+            // should not turn into a nearly opaque pixel.
+            let range = max(16, delta < 0 ? paper : 255 - paper)
+            return (abs(delta) * 255 + range - 1) / range
+        }
+        for offset in stride(from: 0, to: bytesPerRow * height, by: 4) {
+            let sourceAlpha = Int(bytes[offset + 3])
+            let red = Int(bytes[offset]) + paperContribution(background.0, alpha: sourceAlpha)
+            let green = Int(bytes[offset + 1]) + paperContribution(background.1, alpha: sourceAlpha)
+            let blue = Int(bytes[offset + 2]) + paperContribution(background.2, alpha: sourceAlpha)
+            let delta = (red - background.0, green - background.1, blue - background.2)
+            if max(abs(delta.0), abs(delta.1), abs(delta.2)) <= threshold {
+                bytes[offset] = 0
+                bytes[offset + 1] = 0
+                bytes[offset + 2] = 0
+                bytes[offset + 3] = 0
+                continue
             }
+
+            // Recover the minimum ink coverage that could produce the observed pixel
+            // over the paper, then subtract the paper in premultiplied RGB.
+            let alpha = min(sourceAlpha, max(inkCoverage(delta.0, paper: background.0),
+                                             inkCoverage(delta.1, paper: background.1),
+                                             inkCoverage(delta.2, paper: background.2)))
+            bytes[offset] = UInt8(max(0, min(alpha, red - paperContribution(background.0, alpha: alpha))))
+            bytes[offset + 1] = UInt8(max(0, min(alpha, green - paperContribution(background.1, alpha: alpha))))
+            bytes[offset + 2] = UInt8(max(0, min(alpha, blue - paperContribution(background.2, alpha: alpha))))
+            bytes[offset + 3] = UInt8(alpha)
         }
         if let masked = context.makeImage() {
             image = UIImage(cgImage: masked)

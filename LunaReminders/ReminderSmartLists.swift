@@ -72,7 +72,7 @@ final class ReminderSmartListEditor: UIViewController {
     private let form = ReminderForm()
     private let name = ReminderForm.field(placeholder: String(localized: "Smart list name"), id: "smart-list-name")
     private let tag = ReminderForm.field(placeholder: String(localized: "Any Tag"), id: "smart-list-tag")
-    private let schedule = ReminderForm.menuButton(id: "smart-list-schedule")
+    private let schedule = ReminderForm.MenuButton(String(localized: "Date"), id: "smart-list-schedule")
     private let flagged = UISwitch()
     private let urgent = UISwitch()
     private let priority = UISwitch()
@@ -107,7 +107,7 @@ final class ReminderSmartListEditor: UIViewController {
         urgent.isOn = list.urgent
         priority.isOn = list.highPriority
         form.add(String(localized: "Name"), name)
-        form.add(String(localized: "Date"), schedule)
+        form.add(row: ReminderForm.panel([schedule]))
         form.add(String(localized: "Tag"), tag)
         form.add(row: ReminderForm.toggle(String(localized: "Flagged"), control: flagged, id: "smart-list-flagged"))
         form.add(row: ReminderForm.toggle(String(localized: "Urgent"), control: urgent, id: "smart-list-urgent"))
@@ -123,7 +123,7 @@ final class ReminderSmartListEditor: UIViewController {
     }
 
     private func updateScheduleMenu() {
-        schedule.configuration?.title = list.schedule.label
+        schedule.value = list.schedule.label
         schedule.menu = UIMenu(children: ReminderSmartList.Schedule.allCases.map { value in
             UIAction(title: value.label, state: list.schedule == value ? .on : .off) { [weak self] _ in
                 self?.list.schedule = value

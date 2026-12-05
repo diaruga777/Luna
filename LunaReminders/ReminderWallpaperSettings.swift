@@ -259,17 +259,28 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     var noteFrame: ContentFrame?
     var scribbleFrame: ContentFrame?
     var tintScribble: Bool?
+    var scribbleColor: Color?
+    var scribbleOpacity: CGFloat?
     var calendar: CalendarWallpaperSettings?
 
     var mode: ContentMode { contentMode ?? .reminders }
     var textInk: UIColor { textColor.uiColor.withAlphaComponent(textOpacity ?? 1) }
+    var scribbleInk: UIColor? {
+        scribbleColor?.uiColor.withAlphaComponent(scribbleOpacity ?? 1) ?? (tintScribble == true ? textInk : nil)
+    }
     var accentInk: UIColor { accentColor.uiColor.withAlphaComponent(accentOpacity ?? 1) }
 
     func sortOrder(fallback: ReminderOrder) -> Order { order ?? Order(fallback) }
 
     static func load(from defaults: UserDefaults = .standard) -> Self? {
         guard let data = defaults.data(forKey: key) else { return nil }
-        return try? JSONDecoder().decode(Self.self, from: data)
+        guard var settings = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
+        if settings.scribbleColor == nil, settings.tintScribble == true {
+            settings.scribbleColor = settings.textColor
+            settings.scribbleOpacity = settings.textOpacity
+        }
+        settings.tintScribble = nil
+        return settings
     }
 
     static func save(_ settings: Self?, to defaults: UserDefaults = .standard) throws {

@@ -78,6 +78,27 @@ struct WallpaperScribble {
         }
     }
 
+    func draw(in rect: CGRect, ink: UIColor?, context: CGContext) {
+        guard let ink else {
+            image.draw(in: rect)
+            return
+        }
+        if hasInkMask {
+            image.withTintColor(ink, renderingMode: .alwaysOriginal).draw(in: rect)
+        } else {
+            // Preserve tonal detail when an imported image has no separable paper background.
+            context.saveGState()
+            context.beginTransparencyLayer(in: rect, auxiliaryInfo: nil)
+            image.draw(in: rect)
+            context.setBlendMode(.color)
+            context.setFillColor(ink.cgColor)
+            context.fill(rect)
+            image.draw(in: rect, blendMode: .destinationIn, alpha: 1)
+            context.endTransparencyLayer()
+            context.restoreGState()
+        }
+    }
+
     static func load() -> Self? { ReminderWallpaperPhoto.downsample(file).map(Self.init) }
 
     static func save(_ data: Data) throws {

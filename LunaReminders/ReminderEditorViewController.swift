@@ -7,6 +7,12 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
     private var detailsID: String?
     private var details: ReminderDetails
     private var newPhotos: [UUID: Data] = [:]
+    private lazy var detailSections = ReminderDetailSections(presenter: self, details: details) { [weak self] updated, photos in
+        self?.details.tags = updated.tags
+        self?.details.steps = updated.steps
+        self?.details.photos = updated.photos
+        self?.newPhotos = photos
+    }
     private let didSave: () -> Void
     var didClose: (() -> Void)?
 
@@ -14,18 +20,18 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
     private let text = ReminderForm.field(placeholder: String(localized: "Reminder title"), id: "reminder-text", inset: true)
     private let notes = UITextView()
     private let link = ReminderForm.field(placeholder: "https://", id: "reminder-link", inset: true)
-    private let listButton = ReminderForm.menuButton(id: "reminder-list")
-    private let sectionButton = ReminderForm.menuButton(id: "reminder-section")
+    private let listButton = ReminderForm.MenuButton(String(localized: "List"), id: "reminder-list")
+    private let sectionButton = ReminderForm.MenuButton(String(localized: "Section"), id: "reminder-section")
     private let dateSwitch = UISwitch()
     private let timeSwitch = UISwitch()
     private let datePicker = UIDatePicker()
-    private let repeatButton = ReminderForm.menuButton(id: "reminder-repeat")
-    private let earlyAlertButton = ReminderForm.menuButton(id: "reminder-early-alert")
+    private let repeatButton = ReminderForm.MenuButton(String(localized: "Repeat"), id: "reminder-repeat")
+    private let earlyAlertButton = ReminderForm.MenuButton(String(localized: "Early Alert"), id: "reminder-early-alert")
     private let placeSwitch = UISwitch()
-    private let placeButton = UIButton(configuration: .tinted())
-    private let proximityButton = ReminderForm.menuButton(id: "reminder-proximity")
-    private let radiusButton = ReminderForm.menuButton(id: "reminder-radius")
-    private let priorityButton = ReminderForm.menuButton(id: "reminder-priority")
+    private let placeButton = ReminderForm.MenuButton(String(localized: "Place"), id: "reminder-place", symbol: "chevron.right")
+    private let proximityButton = ReminderForm.MenuButton(String(localized: "When"), id: "reminder-proximity")
+    private let radiusButton = ReminderForm.MenuButton(String(localized: "Radius"), id: "reminder-radius")
+    private let priorityButton = ReminderForm.MenuButton(String(localized: "Priority"), id: "reminder-priority")
     private let flagSwitch = UISwitch()
     private let urgentSwitch = UISwitch()
     private var isSaving = false
@@ -179,13 +185,6 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
             }
             updateVisibility(animated: true)
         }, for: .valueChanged)
-        placeButton.configuration?.image = UIImage(systemName: "mappin.and.ellipse")
-        placeButton.configuration?.imagePadding = 10
-        placeButton.contentHorizontalAlignment = .leading
-        placeButton.accessibilityIdentifier = "reminder-place"
-        let placeHeight = placeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
-        placeHeight.priority = .defaultHigh
-        placeHeight.isActive = true
         placeButton.addAction(UIAction { [weak self] _ in self?.showPlacePicker() }, for: .touchUpInside)
         updatePlaceButton()
         let location = ReminderForm.toggle(String(localized: "Location Alert"), control: placeSwitch, id: "reminder-location")
@@ -195,7 +194,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
         } else {
             form.add(row: ReminderForm.panel([text, notesLabel, notes]))
             form.add(String(localized: "Schedule"), dateControls)
-            form.add(String(localized: "List"), ReminderForm.panel([listButton, sectionButton]))
+            form.add(row: ReminderForm.panel([listButton, sectionButton], spacing: 0))
             buildFullOptions(locationControls)
         }
 
@@ -204,21 +203,12 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
     }
 
     private func buildFullOptions(_ locationControls: [UIView]) {
-        var detailsConfig = UIButton.Configuration.tinted()
-        detailsConfig.title = String(localized: "Tags, Subtasks & Photos")
-        detailsConfig.image = UIImage(systemName: "chevron.right")
-        detailsConfig.imagePlacement = .trailing
-        detailsConfig.imagePadding = 10
-        let detailsButton = UIButton(configuration: detailsConfig, primaryAction: UIAction { [weak self] _ in
-            self?.showDetails()
-        })
-        detailsButton.contentHorizontalAlignment = .leading
-        detailsButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         link.accessibilityLabel = String(localized: "Link")
         form.add(String(localized: "Options"), ReminderForm.panel([
-            detailsButton, ReminderForm.toggle(String(localized: "Flag"), control: flagSwitch, id: "reminder-flag"),
+            ReminderForm.toggle(String(localized: "Flag"), control: flagSwitch, id: "reminder-flag"),
             priorityButton, link
         ] + locationControls))
+        detailSections.add(to: form)
     }
 
     private func buildQuickComposer(notesLabel: UILabel, schedule: UIView, locationControls: [UIView]) {
@@ -286,7 +276,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
     }
 
     private func updatePlaceButton() {
-        placeButton.configuration?.title = selectedPlace?.address ?? String(localized: "Choose Location")
+        placeButton.value = selectedPlace?.address ?? String(localized: "Choose Location")
     }
 
     private func showPlacePicker() {
@@ -346,9 +336,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
         sectionButton.isHidden = sections.isEmpty
         let current = sections.first { $0.id == details.sectionID }
         let none = String(localized: "No Section")
-        sectionButton.configuration?.title = current?.name ?? none
-        sectionButton.accessibilityLabel = String(localized: "Section")
-        sectionButton.accessibilityValue = current?.name ?? none
+        sectionButton.value = current?.name ?? none
         let clear = UIAction(title: none, state: current == nil ? .on : .off) { [weak self] _ in
             self?.details.sectionID = nil
             self?.updateSectionMenu()
@@ -365,7 +353,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
         updateEarlyAlertMenu()
         let calendars = store.lists.filter(\.allowsContentModifications)
         let selectedName = (try? store.list(id: listID))?.title ?? String(localized: "Default List")
-        listButton.configuration?.title = selectedName
+        listButton.value = selectedName
         listButton.menu = UIMenu(children: calendars.map { calendar in
             let identifier = calendar.calendarIdentifier
             let icon = ReminderListProfiles.profile(for: identifier).iconImage
@@ -379,7 +367,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
             }
         })
         updateSectionMenu()
-        priorityButton.configuration?.title = Self.priorityName(priority)
+        priorityButton.value = Self.priorityName(priority)
         priorityButton.menu = UIMenu(children: [0, 9, 5, 1].map { value in
             UIAction(title: Self.priorityName(value), state: Self.priorityName(value) == Self.priorityName(priority) ? .on : .off) {
                 [weak self] _ in
@@ -387,8 +375,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
                 self?.updateMenus()
             }
         })
-        let repeatTitle = repeatChoice.title
-        repeatButton.configuration?.title = String(localized: "Repeat: \(repeatTitle)")
+        repeatButton.value = repeatChoice.title
         let repeatActions = ReminderRepeat.presets.map { option in
             UIAction(title: option.title, state: option == repeatChoice ? .on : .off) { [weak self] _ in
                 self?.repeatChoice = option
@@ -400,14 +387,14 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
             self?.showRepeatEditor()
         }
         repeatButton.menu = UIMenu(children: repeatActions + [customRepeat])
-        proximityButton.configuration?.title = proximity.title
+        proximityButton.value = proximity.title
         proximityButton.menu = UIMenu(children: ReminderProximity.allCases.map { option in
             UIAction(title: option.title, state: option == proximity ? .on : .off) { [weak self] _ in
                 self?.proximity = option
                 self?.updateMenus()
             }
         })
-        radiusButton.configuration?.title = Self.radiusName(radius)
+        radiusButton.value = Self.radiusName(radius)
         let presets = [0, 100, 200, 500, 1000].map { value in
             UIAction(title: Self.radiusName(value), state: value == radius ? .on : .off) { [weak self] _ in
                 self?.radius = value
@@ -429,11 +416,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
 
     private func updateEarlyAlertMenu() {
         let choices: [ReminderEarlyAlert] = [.off] + [5, 15, 30, 60, 120, 1440, 2880, 10080].map(ReminderEarlyAlert.minutesBefore)
-        earlyAlertButton.configuration?.title = String(localized: "Early Alert")
-        let selection = Self.earlyAlertLabel(earlyAlert)
-        earlyAlertButton.configuration?.subtitle = selection
-        earlyAlertButton.accessibilityLabel = String(localized: "Early Alert")
-        earlyAlertButton.accessibilityValue = selection
+        earlyAlertButton.value = Self.earlyAlertLabel(earlyAlert)
         let actions = choices.map { choice in
             UIAction(title: Self.earlyAlertLabel(choice), state: earlyAlert == choice ? .on : .off) { [weak self] _ in
                 self?.earlyAlert = choice
@@ -500,14 +483,6 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
         case 6...9: return String(localized: "Low")
         default: return String(localized: "None")
         }
-    }
-
-    private func showDetails() {
-        let controller = ReminderDetailsViewController(details: details, newPhotos: newPhotos) { [weak self] details, photos in
-            self?.details = details
-            self?.newPhotos = photos
-        }
-        navigationController?.pushViewController(controller, animated: true)
     }
 
     private func save() {

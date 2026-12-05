@@ -197,6 +197,22 @@ final class ReminderFlowTests: XCTestCase {
         app.buttons["Custom"].tap()
         XCTAssertTrue(app.textFields["reminder-text"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.switches["reminder-date"].value as? String, "1")
+        let addSubtask = app.buttons["Add Subtask"]
+        let addPhoto = app.buttons["Add Photo"]
+        for _ in 0..<5 where !addSubtask.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["Add Tags"].exists)
+        XCTAssertTrue(addPhoto.exists)
+        addSubtask.tap()
+        let step = app.alerts.textFields.firstMatch
+        step.tap()
+        step.typeText("Pack batteries")
+        app.alerts.buttons["Add"].tap()
+        let subtask = app.buttons["Pack batteries"]
+        XCTAssertTrue(subtask.waitForExistence(timeout: 5))
+        subtask.tap()
+        XCTAssertTrue(subtask.isSelected)
+        app.buttons["Remove Pack batteries"].tap()
+        XCTAssertFalse(subtask.exists)
         app.navigationBars["New Reminder"].buttons["Cancel"].tap()
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
         title.typeText("\n")
@@ -297,7 +313,11 @@ final class ReminderFlowTests: XCTestCase {
         let modes = app.segmentedControls["wallpaper-content-mode"]
         XCTAssertTrue(modes.waitForExistence(timeout: 5))
         if !modes.buttons["Reminders"].isSelected { modes.buttons["Reminders"].tap() }
-        XCTAssertTrue(app.buttons["wallpaper-list"].waitForExistence(timeout: 5))
+        let list = app.buttons["wallpaper-list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        list.tap()
+        app.buttons["Default List"].tap()
+        XCTAssertEqual(list.value as? String, "Default List")
         XCTAssertTrue(app.buttons["wallpaper-order-0"].exists)
         let dueDate = app.switches["wallpaper-dueDate"]
         for _ in 0..<4 where !dueDate.isHittable { app.swipeUp() }
@@ -380,9 +400,38 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(modes.buttons["Note"].isSelected)
         XCTAssertEqual(note.value as? String, editedText)
         modes.buttons["Scribble"].tap()
-        XCTAssertTrue(app.buttons["Choose Image"].waitForExistence(timeout: 5)
-                      || app.buttons["Change Image"].exists)
-        XCTAssertTrue(app.switches["wallpaper-tint-scribble"].exists)
+        let draw = app.buttons["wallpaper-scribble-draw"]
+        XCTAssertTrue(draw.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["wallpaper-scribble-photo"].exists)
+        let none = app.buttons["Scribble Color, None"]
+        let mint = app.buttons["Scribble Color, Mint"]
+        mint.tap()
+        XCTAssertTrue(mint.isSelected)
+        none.tap()
+        XCTAssertTrue(none.isSelected)
+
+        let canvas = app.descendants(matching: .any)["wallpaper-scribble-canvas"].firstMatch
+        let save = app.buttons["wallpaper-scribble-save"]
+        draw.tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        func scribble(from start: CGVector, to end: CGVector) {
+            canvas.coordinate(withNormalizedOffset: start).press(forDuration: 0.05,
+                thenDragTo: canvas.coordinate(withNormalizedOffset: end))
+        }
+        scribble(from: CGVector(dx: 0.2, dy: 0.25), to: CGVector(dx: 0.75, dy: 0.55))
+        save.tap()
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(preview.value as? String, "Scribble")
+        let firstDrawing = preview.screenshot().pngRepresentation
+
+        draw.tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        app.buttons["Ink Color, Peach"].tap()
+        scribble(from: CGVector(dx: 0.7, dy: 0.2), to: CGVector(dx: 0.35, dy: 0.75))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(preview.value as? String, "Scribble")
+        XCTAssertNotEqual(preview.screenshot().pngRepresentation, firstDrawing)
         modes.buttons["Reminders"].tap()
         app.navigationBars["Content"].buttons["Done"].tap()
 
@@ -416,14 +465,16 @@ final class ReminderFlowTests: XCTestCase {
         let extendLabels = app.switches["wallpaper-calendar-extend-labels"]
         XCTAssertTrue(extendLabels.waitForExistence(timeout: 5))
         for _ in 0..<4 where !extendLabels.isHittable { app.swipeUp() }
-        XCTAssertEqual(extendLabels.value as? String, "1")
+        let isExtended = extendLabels.value as? String == "1"
+        let updatedExtendLabels = isExtended ? "0" : "1"
         extendLabels.tap()
-        XCTAssertEqual(extendLabels.value as? String, "0")
+        XCTAssertEqual(extendLabels.value as? String, updatedExtendLabels)
         let transparency = app.sliders["wallpaper-calendar-transparency"]
         XCTAssertTrue(transparency.waitForExistence(timeout: 5))
         for _ in 0..<4 where !transparency.isHittable { app.swipeUp() }
         let before = transparency.value as? String
-        transparency.adjust(toNormalizedSliderPosition: 0.65)
+        let percent = before.flatMap { Int($0.prefix(while: \.isNumber)) } ?? 0
+        transparency.adjust(toNormalizedSliderPosition: percent > 50 ? 0.2 : 0.8)
         let savedTransparency = transparency.value as? String
         XCTAssertNotEqual(savedTransparency, before)
         app.navigationBars["Content"].buttons["Done"].tap()
@@ -438,7 +489,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(modes.buttons["Calendar"].isSelected)
         XCTAssertTrue(layout.buttons["Week"].isSelected)
         XCTAssertEqual(transparency.value as? String, savedTransparency)
-        XCTAssertEqual(extendLabels.value as? String, "0")
+        XCTAssertEqual(extendLabels.value as? String, updatedExtendLabels)
         modes.buttons["Reminders"].tap()
     }
 

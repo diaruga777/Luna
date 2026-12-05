@@ -55,16 +55,14 @@ final class ReminderWallpaperPreview: UIViewController {
     private let gradientHandles = [UIView(), UIView()]
     private var gradientSwapsFingers = false
     private weak var backgroundButton: UIButton?
-    private weak var contentButton: UIButton?
+    private let contentRegion = UIControl()
     private var thumbnailSettings: Settings?
     private weak var panelController: UIViewController?
     private var panel: Panel?
     private weak var metadataPlacementGroup: UIStackView?
-    private var colorSetting: WritableKeyPath<Settings, Settings.Color>?
-    private weak var activeColorRow: WallpaperColorRow?
+    private var applyPickedColor: ((UIColor) -> Void)?
     private weak var textColorRow: WallpaperColorRow?
     private weak var accentColorRow: WallpaperColorRow?
-    private weak var colorOpacitySlider: WallpaperSlider?
     private lazy var cropActions = [
         cropAction(String(localized: "Move Photo Left"), x: -1, y: 0),
         cropAction(String(localized: "Move Photo Right"), x: 1, y: 0),
@@ -148,27 +146,30 @@ final class ReminderWallpaperPreview: UIViewController {
 
         editRegions.translatesAutoresizingMaskIntoConstraints = false
         stage.addSubview(editRegions)
-        var edit = UIButton.Configuration.plain()
+        let openContent: UIActionHandler = { [weak self] _ in self?.openPanel(.content) }
+        contentRegion.translatesAutoresizingMaskIntoConstraints = false
+        contentRegion.layer.cornerRadius = 14
+        contentRegion.layer.cornerCurve = .continuous
+        contentRegion.layer.borderWidth = 1.5
+        contentRegion.isAccessibilityElement = false
+        contentRegion.addAction(UIAction(handler: openContent), for: .touchUpInside)
+        editRegions.addSubview(contentRegion)
+
+        var edit = UIButton.Configuration.glass()
+        edit.cornerStyle = .capsule
         edit.title = String(localized: "Edit")
-        edit.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 5, trailing: 8)
-        let outline = UIButton(configuration: edit, primaryAction: UIAction { [weak self] _ in self?.openPanel(.content) })
-        outline.translatesAutoresizingMaskIntoConstraints = false
-        outline.layer.cornerRadius = 14
-        outline.layer.cornerCurve = .continuous
-        outline.layer.borderWidth = 1.5
-        outline.layer.borderColor = UIColor.white.withAlphaComponent(0.68).cgColor
-        outline.contentVerticalAlignment = .bottom
-        outline.accessibilityHint = String(localized: "Opens content settings")
-        outline.accessibilityIdentifier = "wallpaper-edit-content"
-        contentButton = outline
-        editRegions.addSubview(outline)
+        let editContent = UIButton(configuration: edit, primaryAction: UIAction(handler: openContent))
+        editContent.translatesAutoresizingMaskIntoConstraints = false
+        editContent.accessibilityHint = String(localized: "Opens content settings")
+        editContent.accessibilityIdentifier = "wallpaper-edit-content"
+        editRegions.addSubview(editContent)
 
         let appearance = editButton(.appearance, id: "wallpaper-edit-appearance")
         appearance.configuration?.attributedTitle = AttributedString("Aa", attributes: AttributeContainer([
             .font: UIFont.systemFont(ofSize: 17, weight: .semibold)
         ]))
         let colors = editButton(.appearance, id: "wallpaper-edit-colors", showColors: true)
-        colors.configuration?.image = colorGradientIcon()
+        colors.configuration?.image = WallpaperColorRow.spectrumIcon()
         colors.accessibilityLabel = String(localized: "Colors")
         let actions = UIStackView(arrangedSubviews: [appearance, colors])
         actions.spacing = 10
@@ -227,11 +228,14 @@ final class ReminderWallpaperPreview: UIViewController {
             bodyStart.leadingAnchor.constraint(equalTo: editRegions.leadingAnchor),
             bodyStart.widthAnchor.constraint(equalToConstant: 0),
             bodyStart.heightAnchor.constraint(equalTo: editRegions.heightAnchor, multiplier: 0.33),
-            outline.topAnchor.constraint(equalTo: bodyStart.bottomAnchor),
-            outline.heightAnchor.constraint(equalTo: editRegions.heightAnchor, multiplier: 0.42),
-            outline.leadingAnchor.constraint(equalTo: editRegions.leadingAnchor, constant: 12),
-            outline.trailingAnchor.constraint(equalTo: editRegions.trailingAnchor, constant: -12),
-            actions.bottomAnchor.constraint(equalTo: outline.topAnchor, constant: -7),
+            contentRegion.topAnchor.constraint(equalTo: bodyStart.bottomAnchor),
+            contentRegion.heightAnchor.constraint(equalTo: editRegions.heightAnchor, multiplier: 0.42),
+            contentRegion.leadingAnchor.constraint(equalTo: editRegions.leadingAnchor, constant: 12),
+            contentRegion.trailingAnchor.constraint(equalTo: editRegions.trailingAnchor, constant: -12),
+            editContent.centerXAnchor.constraint(equalTo: contentRegion.centerXAnchor),
+            editContent.bottomAnchor.constraint(equalTo: contentRegion.bottomAnchor, constant: -9),
+            editContent.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            actions.bottomAnchor.constraint(equalTo: contentRegion.topAnchor, constant: -7),
             actions.centerXAnchor.constraint(equalTo: editRegions.centerXAnchor),
             background.centerXAnchor.constraint(equalTo: editRegions.centerXAnchor),
             background.bottomAnchor.constraint(equalTo: editRegions.bottomAnchor, constant: -16),
@@ -412,8 +416,7 @@ final class ReminderWallpaperPreview: UIViewController {
             backgroundButton?.configuration?.image = backgroundIcon(over: background)
         }
         let ink = WallpaperPalette.suggestions(over: background).first?.0 ?? .white
-        contentButton?.layer.borderColor = ink.withAlphaComponent(0.78).cgColor
-        contentButton?.configuration?.baseForegroundColor = ink
+        contentRegion.layer.borderColor = ink.withAlphaComponent(0.52).cgColor
     }
 
     private func change(updateRows: Bool = false, fileChanged: Bool = false, finish: Bool = true,
@@ -481,24 +484,33 @@ final class ReminderWallpaperPreview: UIViewController {
         finishPendingEdits()
         panel = nil
         panelController = nil
-        editRegions.isHidden = false
+        editRegions.isUserInteractionEnabled = true
+        editRegions.accessibilityElementsHidden = false
         dismissTap.isEnabled = false
         layoutPreview(compact: false)
         updatePreview()
     }
 
     private func compactPreviewForPanel() {
-        editRegions.isHidden = true
+        editRegions.isUserInteractionEnabled = false
+        editRegions.accessibilityElementsHidden = true
         dismissTap.isEnabled = true
-        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.3) {
-            self.layoutPreview(compact: true)
-        }
+        let changes = { [weak self] in self?.layoutPreview(compact: true) }
+        if !UIAccessibility.isReduceMotionEnabled,
+           let coordinator = panelController?.transitionCoordinator,
+           coordinator.animate(alongsideTransition: { _ in changes() }) { return }
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0.18 : 0.3) { changes() }
     }
 
     private func layoutPreview(compact: Bool) {
-        fullPreview.isActive = !compact
-        compactPreview.isActive = compact
-        view.layoutIfNeeded()
+        editRegions.alpha = compact ? 0 : 1
+        let resize = {
+            self.fullPreview.isActive = !compact
+            self.compactPreview.isActive = compact
+            self.view.layoutIfNeeded()
+        }
+        if UIAccessibility.isReduceMotionEnabled { UIView.performWithoutAnimation(resize) }
+        else { resize() }
     }
 
     private func expandPreviewDuringDismissal(_ coordinator: UIViewControllerTransitionCoordinator?) {
@@ -507,7 +519,7 @@ final class ReminderWallpaperPreview: UIViewController {
         }, completion: { [weak self] context in
             if context.isCancelled { self?.layoutPreview(compact: true) }
         }) else {
-            layoutPreview(compact: false)
+            UIView.animate(withDuration: 0.25) { self.layoutPreview(compact: false) }
             return
         }
     }
@@ -585,10 +597,9 @@ final class ReminderWallpaperPreview: UIViewController {
             if calendarChoices.isEmpty {
                 form.add(row: ReminderForm.label(String(localized: "No calendars are set up on this device.")))
             } else {
-                let calendars = ReminderForm.menuButton(id: "wallpaper-calendars")
-                calendars.heightAnchor.constraint(equalToConstant: 44).isActive = true
+                let calendars = ReminderForm.MenuButton(String(localized: "Calendars"), id: "wallpaper-calendars")
                 updateCalendarMenu(calendars)
-                form.add(String(localized: "Calendars"), calendars)
+                form.add(row: ReminderForm.panel([calendars], spacing: 0))
             }
         case .notDetermined, .writeOnly:
             form.add(row: button(String(localized: "Allow Calendar Access"), image: "calendar") { [weak self] in
@@ -603,10 +614,11 @@ final class ReminderWallpaperPreview: UIViewController {
 
         if options.layout == .week {
             let choices = CalendarWallpaperSettings.WeekStart.allCases.map { ($0, $0.label) }
-            form.add(String(localized: "Week Starts On"), menu("wallpaper-calendar-week-start",
-                      choices: choices, selected: options.weekStart) { [weak self] start in
+            let weekStart = menu(String(localized: "Week Starts On"), id: "wallpaper-calendar-week-start",
+                                 choices: choices, selected: options.weekStart) { [weak self] start in
                 self?.changeCalendar { $0.weekStart = start }
-            })
+            }
+            form.add(row: ReminderForm.panel([weekStart], spacing: 0))
         }
 
         let items: [(String, String, WritableKeyPath<CalendarWallpaperSettings, Bool>)] = [
@@ -636,15 +648,15 @@ final class ReminderWallpaperPreview: UIViewController {
         form.add(transparency, control)
     }
 
-    private func updateCalendarMenu(_ button: UIButton) {
+    private func updateCalendarMenu(_ button: ReminderForm.MenuButton) {
         let selected = settings.calendar?.calendarIDs
         let allIDs = Set(calendarChoices.map(\.id))
         if let selected {
             let count = selected.intersection(allIDs).count
-            button.configuration?.title = count == 0 ? String(localized: "No Calendars")
+            button.value = count == 0 ? String(localized: "No Calendars")
                 : String(localized: "\(count) Selected")
         } else {
-            button.configuration?.title = String(localized: "All Calendars")
+            button.value = String(localized: "All Calendars")
         }
         let showAll = UIAction(title: String(localized: "All Calendars"), state: selected == nil ? .on : .off) {
             [weak self, weak button] _ in
@@ -713,15 +725,79 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func addScribbleControls(to form: ReminderForm) {
-        let title = scribble == nil ? String(localized: "Choose Image") : String(localized: "Change Image")
-        form.add(row: compactRow(button(title, image: "scribble", thumbnail: scribble?.image) { [weak self] in
-            self?.pickImage(.scribble)
-        }))
-        form.add(row: toggle(String(localized: "Use Text Color"), id: "wallpaper-tint-scribble",
-                             isOn: settings.tintScribble ?? false) { [weak self] value in
-            self?.change { $0.tintScribble = value }
+        var drawConfiguration = UIButton.Configuration.glass()
+        drawConfiguration.title = String(localized: "Make New")
+        drawConfiguration.image = UIImage(systemName: "scribble.variable")
+        drawConfiguration.imagePadding = 8
+        drawConfiguration.cornerStyle = .capsule
+        let draw = UIButton(configuration: drawConfiguration, primaryAction: UIAction { [weak self] _ in
+            self?.makeScribble()
         })
+        draw.accessibilityIdentifier = "wallpaper-scribble-draw"
+        draw.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+
+        var photoConfiguration = UIButton.Configuration.glass()
+        photoConfiguration.image = UIImage(systemName: "photo")
+        photoConfiguration.cornerStyle = .capsule
+        photoConfiguration.contentInsets = .zero
+        let photo = UIButton(configuration: photoConfiguration, primaryAction: UIAction { [weak self] _ in
+            self?.pickImage(.scribble)
+        })
+        photo.accessibilityLabel = String(localized: "Pick Image")
+        photo.accessibilityIdentifier = "wallpaper-scribble-photo"
+        photo.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        photo.heightAnchor.constraint(equalTo: photo.widthAnchor).isActive = true
+        form.add(row: compactRow(draw, photo))
+
+        let title = String(localized: "Scribble Color")
+        let colorRow = WallpaperColorRow(title: title, colors: WallpaperPalette.suggestions(over: sampledBackground(width: 36)),
+                                         selected: settings.scribbleInk, onNone: { [weak self] in
+            self?.setScribbleColor(nil)
+        }, onSelect: { [weak self] color in
+            self?.setScribbleColor(color)
+        })
+        colorRow.setCustomAction { [weak self, weak colorRow] in
+            guard let self else { return }
+            presentColorPicker(selected: settings.scribbleInk ?? .white) { [weak self, weak colorRow] color in
+                self?.setScribbleColor(color, finish: false)
+                colorRow?.select(color)
+            }
+        }
+        form.add(title, colorRow)
         addFrameControls(to: form, setting: \.scribbleFrame)
+    }
+
+    private func setScribbleColor(_ color: UIColor?, finish: Bool = true) {
+        change(finish: finish) {
+            $0.scribbleColor = color.map(Settings.Color.init)
+            $0.scribbleOpacity = nil
+            $0.tintScribble = nil
+        }
+    }
+
+    private func makeScribble() {
+        pendingImage = nil
+        let background = sampledBackground(width: 640)
+        let square = background?.cgImage.flatMap { image -> UIImage? in
+            let frame = ReminderWallpaper.contentFrame(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let side = min(frame.width, frame.height)
+            let rect = CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
+            return image.cropping(to: rect).map { UIImage(cgImage: $0) }
+        }
+        let editor = WallpaperScribbleEditor(background: square, colors: WallpaperPalette.suggestions(over: background)) {
+            [weak self] drawing in
+            guard let self, let data = drawing.pngData(), let source = drawing.cgImage else { return }
+            do {
+                try saveScribble(WallpaperScribble(source), data: data)
+            } catch { showError(error) }
+        }
+        panelController?.present(editor, animated: true)
+    }
+
+    private func saveScribble(_ artwork: WallpaperScribble, data: Data) throws {
+        try WallpaperScribble.save(data)
+        scribble = artwork
+        change(fileChanged: true) { _ in }
     }
 
     private func addFrameControls(to form: ReminderForm, setting: WritableKeyPath<Settings, Settings.ContentFrame?>) {
@@ -750,7 +826,7 @@ final class ReminderWallpaperPreview: UIViewController {
             let listChoices = [(nil as String?, String(localized: "Default List"))]
                 + calendars.map { (Optional($0.calendarIdentifier), $0.title) }
             let accounts = Dictionary(uniqueKeysWithValues: calendars.map { ($0.calendarIdentifier, $0.source.title) })
-            let listMenu = menu("wallpaper-list", choices: listChoices, selected: settings.listID,
+            let listMenu = menu(String(localized: "List"), id: "wallpaper-list", choices: listChoices, selected: settings.listID,
                                 missingTitle: String(localized: "List Unavailable"), subtitle: { id in
                 id.flatMap { accounts[$0] }
             }, image: { id in
@@ -762,7 +838,7 @@ final class ReminderWallpaperPreview: UIViewController {
                 change { $0.listID = id }
                 reloadList()
             }
-            form.add(String(localized: "List"), centeredRow(listMenu))
+            form.add(row: ReminderForm.panel([listMenu], spacing: 0))
         case .notDetermined:
             form.add(row: button(String(localized: "Allow Reminders Access"), image: "list.bullet") { [weak self] in
                 self?.requestAccess()
@@ -816,14 +892,14 @@ final class ReminderWallpaperPreview: UIViewController {
                  selected: settings.rowStyle, label: { $0.label }) { [weak self] value in
             self?.change { $0.rowStyle = value }
         })
-        form.add(row: dividedRows([
+        let listToggles = [
             toggle(String(localized: "Show List Name"), id: "wallpaper-heading", isOn: settings.showHeading) {
                 [weak self] value in self?.change { $0.showHeading = value }
             },
             toggle(String(localized: "Show Dividers"), id: "wallpaper-dividers", isOn: settings.showDividers) {
                 [weak self] value in self?.change { $0.showDividers = value }
             }
-        ]))
+        ]
 
         let toggles = Settings.Metadata.allCases.map { field in
             toggle(field.toggleTitle, id: "wallpaper-\(field.rawValue)", isOn: settings.metadata.contains(field)) {
@@ -835,7 +911,7 @@ final class ReminderWallpaperPreview: UIViewController {
                 self?.updateMetadataPlacement()
             }
         }
-        form.add(row: dividedRows(toggles))
+        form.add(row: dividedRows(listToggles + toggles))
         let placement = segments("wallpaper-metadata-placement", choices: Settings.MetadataPlacement.allCases,
                                  selected: settings.metadataPlacement ?? .below, label: { $0.label }) { [weak self] value in
             self?.change { $0.metadataPlacement = value }
@@ -1039,20 +1115,16 @@ final class ReminderWallpaperPreview: UIViewController {
         return stack
     }
 
-    private func menu<Value: Equatable>(_ id: String, choices: [(Value, String)], selected: Value,
-                                        missingTitle: String = "", tracksSelection: Bool = true,
-                                        subtitle: ((Value) -> String?)? = nil,
+    private func menu<Value: Equatable>(_ title: String, id: String, choices: [(Value, String)], selected: Value,
+                                        missingTitle: String = "", subtitle: ((Value) -> String?)? = nil,
                                         image: ((Value) -> UIImage?)? = nil,
-                                        select: @escaping (Value) -> Void) -> UIButton {
-        let button = ReminderForm.menuButton(id: id)
-        button.configuration?.title = choices.first(where: { $0.0 == selected })?.1 ?? missingTitle
-        button.configuration?.titleLineBreakMode = .byTruncatingTail
-        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        button.changesSelectionAsPrimaryAction = tracksSelection
-        if tracksSelection { button.configuration?.image = nil }
-        button.menu = UIMenu(options: tracksSelection ? .singleSelection : [], children: choices.map { value, label in
+                                        select: @escaping (Value) -> Void) -> ReminderForm.MenuButton {
+        let button = ReminderForm.MenuButton(title, id: id)
+        button.value = choices.first(where: { $0.0 == selected })?.1 ?? missingTitle
+        button.menu = UIMenu(options: .singleSelection, children: choices.map { value, label in
             UIAction(title: label, subtitle: subtitle?(value), image: image?(value),
-                     state: value == selected ? .on : .off) { _ in
+                     state: value == selected ? .on : .off) { [weak button] _ in
+                button?.value = label
                 select(value)
             }
         })
@@ -1124,18 +1196,6 @@ final class ReminderWallpaperPreview: UIViewController {
         return container
     }
 
-    private func colorGradientIcon() -> UIImage {
-        let size = CGSize(width: 21, height: 21)
-        return UIGraphicsImageRenderer(size: size).image { context in
-            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
-            let colors = [UIColor.systemYellow, .systemPink, .systemIndigo].map(\.cgColor)
-            if let gradient = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: nil) {
-                context.cgContext.drawLinearGradient(gradient, start: .zero,
-                                                     end: CGPoint(x: size.width, y: size.height), options: [])
-            }
-        }.withRenderingMode(.alwaysOriginal)
-    }
-
     private func backgroundIcon(over background: UIImage?) -> UIImage? {
         let symbol = UIImage(systemName: "photo", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
         guard let background, let symbol else { return symbol }
@@ -1188,18 +1248,24 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         row.setCustomAction { [weak self, weak row, weak opacity] in
             guard let self else { return }
-            colorSetting = setting
-            activeColorRow = row
-            colorOpacitySlider = opacity
-            let picker = UIColorPickerViewController()
-            picker.delegate = self
-            picker.supportsAlpha = false
-            picker.selectedColor = settings[keyPath: setting].uiColor
-            picker.sheetPresentationController?.detents = [.medium(), .large()]
-            picker.presentationController?.delegate = self
-            panelController?.present(picker, animated: true)
+            presentColorPicker(selected: settings[keyPath: setting].uiColor) { [weak self, weak row, weak opacity] color in
+                self?.change(finish: false) { $0[keyPath: setting] = Settings.Color(color) }
+                row?.select(color)
+                opacity?.setOpacityColor(color)
+            }
         }
         return row
+    }
+
+    private func presentColorPicker(selected: UIColor, apply: @escaping (UIColor) -> Void) {
+        applyPickedColor = apply
+        let picker = UIColorPickerViewController()
+        picker.delegate = self
+        picker.supportsAlpha = false
+        picker.selectedColor = selected
+        picker.sheetPresentationController?.detents = [.medium(), .large()]
+        picker.presentationController?.delegate = self
+        panelController?.present(picker, animated: true)
     }
 
     private func pickImage(_ choice: ImageChoice) {
@@ -1315,18 +1381,13 @@ extension ReminderWallpaperPreview: UIColorPickerViewControllerDelegate, PHPicke
     func textViewDidEndEditing(_ textView: UITextView) { finishPendingEdits() }
 
     func colorPickerViewController(_ viewController: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {
-        guard let colorSetting else { return }
-        change(finish: false) { $0[keyPath: colorSetting] = Settings.Color(color) }
-        activeColorRow?.select(color)
-        colorOpacitySlider?.setOpacityColor(color)
+        applyPickedColor?(color)
     }
 
     func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) { finishColorEditing() }
 
     private func finishColorEditing() {
-        colorSetting = nil
-        activeColorRow = nil
-        colorOpacitySlider = nil
+        applyPickedColor = nil
         finishPendingEdits()
     }
 
@@ -1365,10 +1426,8 @@ extension ReminderWallpaperPreview: UIColorPickerViewControllerDelegate, PHPicke
                         }
                         if panel == .background { showControls() }
                     case .scribble:
-                        try WallpaperScribble.save(data)
-                        self.scribble = scribble
-                        change(fileChanged: true) { _ in }
-                        if panel == .content, settings.mode == .scribble { showControls() }
+                        guard let scribble else { throw ReminderProblem.invalidNoteImage }
+                        try saveScribble(scribble, data: data)
                     }
                 } catch {
                     showError(error)

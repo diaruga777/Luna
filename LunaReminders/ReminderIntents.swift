@@ -351,7 +351,7 @@ struct GenerateImageWallpaperIntent: AppIntent {
         let source = try WallpaperNoteImage.loadSource(fileURL: image.fileURL) { image.data }
         let settings = ReminderWallpaperSettings.load() ?? .init()
         let content: ReminderWallpaper.Content
-        if source.width == source.height || settings.tintScribble == true {
+        if source.width == source.height || settings.scribbleInk != nil {
             content = .scribble(WallpaperScribble(source))
         } else {
             content = .image(try WallpaperNoteImage.cropped(source))

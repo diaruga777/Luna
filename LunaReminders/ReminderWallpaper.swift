@@ -224,12 +224,9 @@ enum ReminderWallpaper {
                 }
             case .scribble(let scribble):
                 let style = settings.scribbleFrame ?? .init()
-                let image = settings.tintScribble == true && scribble.hasInkMask
-                    ? scribble.image.withTintColor(settings.textInk, renderingMode: .alwaysOriginal)
-                    : scribble.image
-                let rect = aspectFit(image.size, in: body)
+                let rect = aspectFit(scribble.image.size, in: body)
                 drawContentFrame(rect, style: style, settings: settings, context: context) {
-                    image.draw(in: rect)
+                    scribble.draw(in: rect, ink: settings.scribbleInk, context: context)
                 }
             case .calendar(let calendar):
                 CalendarWallpaperDrawing.draw(calendar, in: body, settings: settings, context: context)
@@ -409,19 +406,6 @@ enum ReminderWallpaper {
         draw("9:41", at: CGRect(x: 20, y: height * 0.115, width: 360, height: ceil(clockFont.lineHeight)),
              font: clockFont, color: ink, alignment: .center)
         context.restoreGState()
-
-        for x: CGFloat in [133, 182, 231] {
-            fill(CGRect(x: x, y: height * 0.265, width: 36, height: 20), radius: 8,
-                 color: ink.withAlphaComponent(0.24))
-        }
-        let notification = CGRect(x: 31, y: height * 0.765, width: 338, height: 48)
-        fill(notification, radius: 18, color: ink.withAlphaComponent(0.19))
-        fill(CGRect(x: 47, y: notification.minY + 12, width: 24, height: 24),
-             radius: 7, color: ink.withAlphaComponent(0.32))
-        fill(CGRect(x: 82, y: notification.minY + 15, width: 92, height: 6),
-             radius: 3, color: ink.withAlphaComponent(0.4))
-        fill(CGRect(x: 82, y: notification.minY + 27, width: 148, height: 5),
-             radius: 2.5, color: ink.withAlphaComponent(0.25))
 
         for (name, x): (String, CGFloat) in [("flashlight.off.fill", 58), ("camera.fill", 342)] {
             let y = height * 0.923

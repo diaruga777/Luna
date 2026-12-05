@@ -7,7 +7,8 @@ The overview shows Today, Scheduled, All, Wallpaper, Urgent, and Completed
 as cards, followed by your lists and groups. Lists follow the order EventKit
 returns. Flagged is available in the Lists menu within the workspace. Tap the
 floating add button or blank space to start typing in a row placed according to
-the list’s sort order. Tap a reminder’s title or metadata to edit it in place.
+the list’s sort order. The list scrolls to the draft as it opens. Tap a
+reminder’s title or metadata to edit it in place.
 Press Return to save the edit. On a new reminder, Return also opens the next row.
 Dismissing the keyboard, leaving the list, or putting the app in the background
 saves a title you’ve entered, discards a blank draft, or deletes an existing
@@ -23,8 +24,9 @@ Completed rows briefly show their checked state for four seconds before leaving 
 completed items. Tap the circle again during that window to reopen the reminder.
 Select multiple tasks to complete, reopen, move, or delete them together.
 Set dates, early alerts, repeats, location alerts, priority, notes, and links
-in a reminder’s editor. Set up sections from the
-list’s options menu and choose a section in the reminder editor. Luna stores
+in a reminder’s editor. Tags, subtasks, and photos are also available there.
+Set up sections from the list’s options menu and choose a section in the
+reminder editor. Luna stores
 groups, sections, flags, tags, subtasks, and photos locally. Create Smart Lists
 from filters, preview a list’s color and icon or emoji during setup, and use
 Groceries for automatic grouping of common English grocery items. The list options menu can share active
@@ -67,10 +69,11 @@ sheet or its checkmark to close it. Edits save as you go.
   the next 24 hours. Each group sorts newest first.
 - **Note** lets you edit multiline text, align it left, center, or right,
   and add a border, fill, or rounded corners.
-- **Scribble** lets you pick an image and style its frame. A solid paper
-  background becomes transparent so the wallpaper shows through. **Use Text
-  Color** recolors the strokes on flat or transparent backgrounds. Artwork
-  keeps its original layout and uses its original colors by default.
+- **Scribble** lets you draw with **Make New** or choose an image from Photos.
+  Use the ink swatches while drawing, then tap the close button or outside the
+  canvas to save. **Scribble Color** applies a separate tint. Choose the
+  crossed-out swatch to keep the artwork’s original colors. Imported artwork
+  keeps its layout, and a solid paper background becomes transparent.
 - **Calendar** shows event bars on a daily timeline or a seven-day grid. The
   agenda below makes room for longer labels by showing two or three current or
   upcoming events. **Extend Bar Labels** lets titles use nearby open space.

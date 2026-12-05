@@ -58,16 +58,14 @@ final class ReminderForm: UIView {
     }
 
     func updateLayout(animated: Bool, _ updates: @escaping () -> Void) {
+        guard animated, window != nil, !UIAccessibility.isReduceMotionEnabled else {
+            UIView.performWithoutAnimation(updates)
+            return
+        }
         layoutIfNeeded()
-        let changes = {
+        UIView.animate(withDuration: 0.28, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             updates()
             self.layoutIfNeeded()
-        }
-        if animated && window != nil && !UIAccessibility.isReduceMotionEnabled {
-            UIView.animate(withDuration: 0.28, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
-                           animations: changes)
-        } else {
-            UIView.performWithoutAnimation(changes)
         }
     }
 
@@ -124,20 +122,72 @@ final class ReminderForm: UIView {
         }
     }
 
-    static func menuButton(id: String) -> UIButton {
-        var configuration = UIButton.Configuration.tinted()
-        configuration.image = UIImage(systemName: "chevron.up.chevron.down")
-        configuration.imagePlacement = .trailing
-        configuration.imagePadding = 12
-        configuration.cornerStyle = .medium
-        let button = UIButton(configuration: configuration)
-        button.contentHorizontalAlignment = .leading
-        button.showsMenuAsPrimaryAction = true
-        button.accessibilityIdentifier = id
-        let minimumHeight = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
-        minimumHeight.priority = .defaultHigh
-        minimumHeight.isActive = true
-        return button
+    final class MenuButton: UIButton {
+        private let nameLabel = UILabel()
+        private let valueLabel = UILabel()
+
+        var value: String? {
+            get { valueLabel.text }
+            set {
+                valueLabel.text = newValue
+                accessibilityValue = newValue
+            }
+        }
+
+        init(_ title: String, id: String, symbol: String = "chevron.up.chevron.down") {
+            super.init(frame: .zero)
+            showsMenuAsPrimaryAction = true
+            preferredMenuElementOrder = .fixed
+            accessibilityLabel = title
+            accessibilityIdentifier = id
+            clipsToBounds = true
+
+            let font = UIFont.preferredFont(forTextStyle: .body)
+            nameLabel.text = title
+            nameLabel.font = font
+            nameLabel.adjustsFontForContentSizeCategory = true
+            nameLabel.lineBreakMode = .byTruncatingTail
+
+            valueLabel.font = font
+            valueLabel.adjustsFontForContentSizeCategory = true
+            valueLabel.textColor = .secondaryLabel
+            valueLabel.lineBreakMode = .byTruncatingTail
+            valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            let chevrons = UIImageView(image: UIImage(systemName: symbol,
+                withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small)))
+            chevrons.tintColor = .tertiaryLabel
+            chevrons.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+            for view in [nameLabel, valueLabel, chevrons] {
+                view.isUserInteractionEnabled = false
+                view.translatesAutoresizingMaskIntoConstraints = false
+                addSubview(view)
+            }
+            NSLayoutConstraint.activate([
+                nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
+                nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+                valueLabel.leadingAnchor.constraint(greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: 12),
+                valueLabel.trailingAnchor.constraint(equalTo: chevrons.leadingAnchor, constant: -6),
+                valueLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+                chevrons.trailingAnchor.constraint(equalTo: trailingAnchor),
+                chevrons.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ])
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: MenuButton, _) in
+                button.invalidateIntrinsicContentSize()
+            }
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("Use init(_:id:symbol:)") }
+
+        override var intrinsicContentSize: CGSize {
+            CGSize(width: UIView.noIntrinsicMetric, height: max(44, ceil(nameLabel.font.lineHeight) + 8))
+        }
+
+        override var isHighlighted: Bool {
+            didSet { valueLabel.alpha = isHighlighted ? 0.6 : 1 }
+        }
     }
 
     static func toggle(_ title: String, control: UISwitch, id: String) -> UIStackView {

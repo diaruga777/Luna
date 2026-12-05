@@ -66,15 +66,25 @@ final class WallpaperSlider: UISlider {
 final class WallpaperColorRow: UIStackView {
     private let swatches: [Swatch]
     private let palette: Swatch
+    private let none: Swatch?
 
-    init(title: String, colors: [(UIColor, String)], selected: UIColor, onSelect: @escaping (UIColor) -> Void) {
+    init(title: String, colors: [(UIColor, String)], selected: UIColor?, onNone: (() -> Void)? = nil,
+         onSelect: @escaping (UIColor) -> Void) {
         swatches = colors.map { color, name in
             Swatch(color: color, label: String(localized: "\(title), \(name)"))
         }
-        palette = Swatch(color: nil, label: String(localized: "\(title), Custom Color"))
+        palette = Swatch(label: String(localized: "\(title), Custom Color"))
+        none = onNone.map { _ in Swatch(label: String(localized: "\(title), None"), isNone: true) }
         super.init(frame: .zero)
         distribution = .fillEqually
         heightAnchor.constraint(equalToConstant: 48).isActive = true
+        if let none, let onNone {
+            addArrangedSubview(none)
+            none.addAction(UIAction { [weak self] _ in
+                onNone()
+                self?.select(nil)
+            }, for: .touchUpInside)
+        }
         (swatches + [palette]).forEach(addArrangedSubview)
         for swatch in swatches {
             swatch.addAction(UIAction { [weak self, weak swatch] _ in
@@ -87,7 +97,7 @@ final class WallpaperColorRow: UIStackView {
     }
 
     @available(*, unavailable)
-    required init(coder: NSCoder) { fatalError("Use init(title:colors:selected:onSelect:onCustom:)") }
+    required init(coder: NSCoder) { fatalError("Use init(title:colors:selected:onNone:onSelect:)") }
 
     func setCustomAction(_ action: @escaping () -> Void) {
         palette.addAction(UIAction { _ in action() }, for: .touchUpInside)
@@ -98,42 +108,71 @@ final class WallpaperColorRow: UIStackView {
         select(selected)
     }
 
-    func select(_ color: UIColor) {
-        let selected = ReminderWallpaperSettings.Color(color)
+    func select(_ color: UIColor?) {
+        let selected = color.map(ReminderWallpaperSettings.Color.init)
         var matched = false
         for swatch in swatches {
             swatch.isSelected = swatch.color.map(ReminderWallpaperSettings.Color.init) == selected
             matched = matched || swatch.isSelected
         }
-        palette.isSelected = !matched
+        none?.isSelected = color == nil
+        palette.isSelected = color != nil && !matched
         palette.customColor = color
+    }
+
+    static func spectrumIcon(side: CGFloat = 21) -> UIImage {
+        let size = CGSize(width: side, height: side)
+        return UIGraphicsImageRenderer(size: size).image { renderer in
+            let context = renderer.cgContext
+            let bounds = CGRect(origin: .zero, size: size)
+            context.addEllipse(in: bounds)
+            context.clip()
+            context.setShouldAntialias(false)
+            let center = CGPoint(x: bounds.midX, y: bounds.midY)
+            let slices = 180
+            let angle = 2 * CGFloat.pi / CGFloat(slices)
+            for slice in 0..<slices {
+                let start = angle * CGFloat(slice) - .pi / 2
+                context.setFillColor(UIColor(hue: CGFloat(slice) / CGFloat(slices), saturation: 0.87,
+                                             brightness: 1, alpha: 1).cgColor)
+                context.move(to: center)
+                context.addArc(center: center, radius: side, startAngle: start,
+                               endAngle: start + angle * 1.2, clockwise: false)
+                context.closePath()
+                context.fillPath()
+            }
+        }.withRenderingMode(.alwaysOriginal)
     }
 
     private final class Swatch: UIButton {
         var color: UIColor? { didSet { setNeedsLayout() } }
+        var customColor: UIColor? { didSet { setNeedsLayout() } }
         private let rim = CALayer()
         private let disk = CALayer()
-        private let spectrum = CAGradientLayer()
-        var customColor: UIColor? { didSet { setNeedsLayout() } }
+        private let icon = UIImageView()
+        private let isNone: Bool
+        private static let spectrum = WallpaperColorRow.spectrumIcon(side: 32)
 
-        init(color: UIColor?, label: String) {
+        init(color: UIColor? = nil, label: String, isNone: Bool = false) {
             self.color = color
+            self.isNone = isNone
             super.init(frame: .zero)
             accessibilityLabel = label
             layer.addSublayer(rim)
-            if color == nil {
-                spectrum.type = .conic
-                spectrum.startPoint = CGPoint(x: 0.5, y: 0.5)
-                spectrum.endPoint = CGPoint(x: 0.5, y: 0)
-                spectrum.colors = [UIColor.systemRed, .systemOrange, .systemYellow, .systemGreen,
-                                   .systemTeal, .systemBlue, .systemPurple, .systemRed].map(\.cgColor)
-                layer.addSublayer(spectrum)
+            if isNone {
+                icon.image = UIImage(systemName: "circle.slash")
+                icon.tintColor = .secondaryLabel
+                addSubview(icon)
+            } else if color == nil {
+                icon.image = Self.spectrum
+                addSubview(icon)
             }
+            icon.contentMode = .scaleAspectFit
             layer.addSublayer(disk)
         }
 
         @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("Use init(color:label:action:)") }
+        required init?(coder: NSCoder) { fatalError("Use init(color:label:isNone:)") }
 
         override var isSelected: Bool {
             didSet { setNeedsLayout() }
@@ -150,8 +189,7 @@ final class WallpaperColorRow: UIStackView {
             rim.cornerRadius = rim.bounds.width / 2
             rim.borderWidth = isSelected ? 2 : 0
             rim.borderColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
-            spectrum.frame = circle
-            spectrum.cornerRadius = diameter / 2
+            icon.frame = circle
             disk.frame = color == nil ? circle.insetBy(dx: 5, dy: 5) : circle
             disk.cornerRadius = disk.bounds.width / 2
             disk.backgroundColor = (color ?? (isSelected ? customColor : nil))?.cgColor

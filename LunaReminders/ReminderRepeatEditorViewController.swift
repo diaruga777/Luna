@@ -4,7 +4,7 @@ import UIKit
 final class ReminderRepeatEditorViewController: UIViewController {
     private let form = ReminderForm()
     private let interval = ReminderForm.field(placeholder: "1", id: "reminder-repeat-interval")
-    private let frequencyButton = ReminderForm.menuButton(id: "reminder-repeat-frequency")
+    private let frequencyButton = ReminderForm.MenuButton(String(localized: "Frequency"), id: "reminder-repeat-frequency")
     private let weekdaySection = UIStackView()
     private var weekdaySwitches: [EKWeekday: UISwitch] = [:]
     private let monthlySection = UIStackView()
@@ -58,7 +58,7 @@ final class ReminderRepeatEditorViewController: UIViewController {
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "save-reminder-repeat"
 
         interval.keyboardType = .numberPad
-        form.add(String(localized: "Repeat Every"), interval, frequencyButton)
+        form.add(String(localized: "Repeat Every"), interval, ReminderForm.panel([frequencyButton]))
         form.add(row: weekdaySection)
 
         monthlySection.axis = .vertical
@@ -110,7 +110,7 @@ final class ReminderRepeatEditorViewController: UIViewController {
     }
 
     private func updateFrequency() {
-        frequencyButton.configuration?.title = Self.frequencyLabel(for: frequency)
+        frequencyButton.value = Self.frequencyLabel(for: frequency)
         frequencyButton.menu = UIMenu(children: ReminderRepeatPattern.frequencies.map { value in
             UIAction(title: Self.frequencyLabel(for: value), state: value == frequency ? .on : .off) { [weak self] _ in
                 self?.frequency = value

@@ -5,7 +5,7 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
     private let id: String?
     private let didSave: (String) -> Void
     private var profile: ReminderListProfile
-    private let kindButton = ReminderForm.menuButton(id: "list-type")
+    private let kindButton = ReminderForm.MenuButton(String(localized: "List Type"), id: "list-type")
     private let emojiField = ReminderForm.field(placeholder: String(localized: "Optional"), id: "list-emoji", inset: true)
     static let symbols: [(String, String)] = [
         (ReminderListProfile.defaultSymbol, String(localized: "Checklist")),
@@ -78,7 +78,7 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
                 self?.browseTemplates()
             }))
         }
-        form.add(String(localized: "List Type"), kindButton)
+        form.add(row: ReminderForm.panel([kindButton]))
         form.add(String(localized: "Color"), makeSwatches())
         form.add(String(localized: "Icon"), makeIcons())
         form.add(String(localized: "Emoji"), emojiField)
@@ -197,7 +197,7 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
     }
 
     private func updateKindMenu() {
-        kindButton.configuration?.title = profile.kind.label
+        kindButton.value = profile.kind.label
         kindButton.menu = UIMenu(children: ReminderListKind.allCases.map { kind in
             UIAction(title: kind.label, state: profile.kind == kind ? .on : .off) { [weak self] _ in
                 self?.profile.kind = kind

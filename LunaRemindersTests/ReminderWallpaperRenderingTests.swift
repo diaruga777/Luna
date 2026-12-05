@@ -162,14 +162,14 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
             let scribble = WallpaperScribble(try XCTUnwrap(artwork.cgImage))
             XCTAssertTrue(scribble.hasInkMask)
             var settings = solidSettings
-            settings.textColor = .init(.green)
+            settings.textColor = .init(.systemPink)
             let original = try XCTUnwrap(ReminderWallpaper.render(.scribble(scribble), pixels: size, settings: settings)?.cgImage)
             let red = try bounds(of: original) { $0.red > 220 && $0.green < 30 }
             let blue = try bounds(of: original) { $0.blue > 220 && $0.green < 30 }
             XCTAssertLessThan(red.maxY, blue.minY)
             XCTAssertEqual(red.minX, 31)
             XCTAssertEqual(blue.minX, 276)
-            settings.tintScribble = true
+            settings.scribbleColor = .init(.green)
             let tinted = try XCTUnwrap(ReminderWallpaper.render(.scribble(scribble), pixels: size, settings: settings)?.cgImage)
             let ink = try bounds(of: tinted) { max($0.red, $0.green, $0.blue) > 20 }
             let green = try bounds(of: tinted) { $0.green > 220 && $0.red < 30 && $0.blue < 30 }
@@ -197,6 +197,26 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
         settings.gradient = .init(start: CGPoint(x: 0.1, y: 0.5), end: CGPoint(x: 0.9, y: 0.5))
         XCTAssertEqual(try JSONDecoder().decode(ReminderWallpaperSettings.self, from: JSONEncoder().encode(settings)),
                        settings)
+    }
+
+    func testMigratingLegacyScribbleTintKeepsItIndependentOfText() throws {
+        let suite = "wallpaper-scribble-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var legacy = ReminderWallpaperSettings()
+        legacy.tintScribble = true
+        legacy.textColor = .init(.magenta)
+        legacy.textOpacity = 0.6
+        try ReminderWallpaperSettings.save(legacy, to: defaults)
+
+        var settings = try XCTUnwrap(ReminderWallpaperSettings.load(from: defaults))
+        XCTAssertEqual(settings.scribbleColor, legacy.textColor)
+        XCTAssertEqual(settings.scribbleOpacity, 0.6)
+        settings.textColor = .init(.cyan)
+        settings.textOpacity = 0.2
+        try ReminderWallpaperSettings.save(settings, to: defaults)
+        XCTAssertEqual(ReminderWallpaperSettings.load(from: defaults)?.scribbleColor, legacy.textColor)
+        XCTAssertEqual(ReminderWallpaperSettings.load(from: defaults)?.scribbleInk?.cgColor.alpha, 0.6)
     }
 
     private var solidSettings: ReminderWallpaperSettings {

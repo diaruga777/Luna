@@ -101,15 +101,17 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     private var rowsByID: [String: EKReminder] = [:]
     private var groupNames: [GroupID: String] = [:]
     private var dataSource: RowsDataSource!
-    private var inlineID = UUID().uuidString
+    private var draftID = UUID().uuidString
+    private var draftCell: ReminderInlineCell?
     private var inlineEdit: InlineReminderEdit?
+    private var activeInlineID: String? { inlineEdit.map { $0.id ?? draftID } }
     private var draftReminder: EKReminder? { inlineEdit?.preview }
     private var hasDraft: Bool { draftReminder != nil }
     private var wantsInlineFocus = false
     private var wantsDraftReveal = false
     private var isFinishingInline = false
     private var isUsingInlineTool = false
-    private lazy var inlineCell = makeInlineCell()
+    private lazy var inlineEditor = makeInlineEditor()
     private lazy var textCapture = ReminderTextCapture(presenter: self)
     private lazy var currentLocation = ReminderCurrentLocation()
     private var afterLocationRequest: (() -> Void)?
@@ -198,7 +200,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         table.register(ReminderCell.self, forCellReuseIdentifier: "Reminder")
         dataSource = RowsDataSource(tableView: table) { [weak self] table, path, id in
             guard let self else { return nil }
-            return id == inlineID ? inlineCell : reminderCell(in: table, at: path, id: id)
+            return id == draftID ? draftCell : reminderCell(in: table, at: path, id: id)
         }
         dataSource.defaultRowAnimation = .top
         dataSource.header = { [weak self] id in self?.groupNames[id] }
@@ -249,18 +251,18 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         ])
     }
 
-    private func makeInlineCell() -> ReminderInlineCell {
-        let cell = ReminderInlineCell()
-        cell.titleField.delegate = self
-        cell.tagField.delegate = self
-        cell.titleField.addAction(UIAction { [weak self] _ in self?.inlineTitleChanged() }, for: .editingChanged)
-        cell.detailsButton.addAction(UIAction { [weak self] _ in self?.showInlineDetails() }, for: .touchUpInside)
-        cell.flagButton.addAction(UIAction { [weak self] _ in
+    private func makeInlineEditor() -> ReminderInlineEditor {
+        let editor = ReminderInlineEditor()
+        editor.titleField.delegate = self
+        editor.tagField.delegate = self
+        editor.titleField.addAction(UIAction { [weak self] _ in self?.inlineTitleChanged() }, for: .editingChanged)
+        editor.detailsButton.addAction(UIAction { [weak self] _ in self?.showInlineDetails() }, for: .touchUpInside)
+        editor.flagButton.addAction(UIAction { [weak self] _ in
             guard let self, let edit = inlineEdit else { return }
             edit.isFlagged.toggle()
             updateInlineControls()
         }, for: .touchUpInside)
-        return cell
+        return editor
     }
 
     private var newReminderListID: String? {
@@ -275,18 +277,18 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     @objc private func tappedBlankSpace() { beginDraft() }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        let point = touch.location(in: table)
-        guard table.bounds.inset(by: table.adjustedContentInset).contains(point),
+        let point = touch.location(in: view)
+        let listArea = CGRect(x: table.frame.minX, y: heading.frame.maxY, width: table.frame.width,
+                              height: table.frame.maxY - heading.frame.maxY)
+        guard listArea.contains(point),
               !table.isEditing, !search.isActive, !isUsingInlineTool,
               !addButton.isHidden || inlineEdit != nil else { return false }
+        if table.frame.contains(point), table.indexPathForRow(at: touch.location(in: table)) != nil { return false }
         if let listID = scope.listID, (try? store.list(id: listID).allowsContentModifications) != true { return false }
         var touched = touch.view
         while let candidate = touched, candidate !== view {
-            if candidate is UIControl || candidate is UITableViewHeaderFooterView || candidate is ReminderInlineCell {
+            if candidate is UIControl || candidate is UITableViewHeaderFooterView || candidate is UITableViewCell {
                 return false
-            }
-            if let cell = candidate as? ReminderCell {
-                return !cell.containsReminderContent(at: touch.location(in: cell))
             }
             touched = candidate.superview
         }
@@ -298,7 +300,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         finishInlineEditing { [weak self] in self?.createInlineDraft() }
     }
 
-    private func createInlineDraft() {
+    private func createInlineDraft(keepingDraft: Bool = false) {
         do {
             let preview = try store.previewReminder(listID: newReminderListID, due: suggestedDue)
             let edit = InlineReminderEdit(reminder: preview, isNew: true, details: .init())
@@ -307,7 +309,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             case .tag(let name): edit.tags = [name]
             default: break
             }
-            startInlineEditor(edit)
+            startInlineEditor(edit, keepingDraft: keepingDraft)
         } catch {
             presentReminderError(error)
         }
@@ -331,49 +333,53 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             return
         }
         let edit = InlineReminderEdit(reminder: reminder, isNew: false, details: detailsStore.details(for: id))
-        startInlineEditor(edit, replacingEditor: inlineEdit != nil, collapseRemovedRow: collapseRemovedRow)
+        startInlineEditor(edit, collapseRemovedRow: collapseRemovedRow)
     }
 
-    private func startInlineEditor(_ edit: InlineReminderEdit, replacingEditor: Bool = false,
+    private func startInlineEditor(_ edit: InlineReminderEdit, keepingDraft: Bool = false,
                                    collapseRemovedRow: Bool = false) {
-        let animateFocus = replacingEditor && canAnimateRows
-        if replacingEditor {
+        let handoff = inlineEdit != nil &&
+            (inlineEditor.titleField.isFirstResponder || inlineEditor.tagField.isFirstResponder)
+        if inlineEdit != nil {
             cancelInlineLocationRequest()
-            inlineCell.setHighlightedBackground(false, animated: animateFocus)
-            inlineCell.isUserInteractionEnabled = false
-            inlineCell.accessibilityElementsHidden = true
-            // Give the incoming editor a separate cell so the old row can animate out in place.
-            inlineID = UUID().uuidString
-            inlineCell = makeInlineCell()
-            inlineCell.setHighlightedBackground(!animateFocus)
+            if !keepingDraft {
+                inlineEditor.isUserInteractionEnabled = false
+                inlineEditor.accessibilityElementsHidden = true
+            }
+        }
+        if !keepingDraft {
+            inlineEditor = makeInlineEditor()
+            if edit.id == nil {
+                draftID = UUID().uuidString
+                draftCell = ReminderInlineCell(editor: inlineEditor)
+            } else {
+                draftCell = nil
+            }
         }
         inlineEdit = edit
-        inlineCell.setTagEntryVisible(false)
-        inlineCell.titleField.text = edit.reminder.title ?? ""
-        inlineCell.titleField.returnKeyType = edit.id == nil ? .next : .done
-        inlineCell.setCompleted(edit.reminder.isCompleted)
-        wantsInlineFocus = true
+        inlineEditor.setTagEntryVisible(false)
+        inlineEditor.titleField.text = edit.reminder.title ?? ""
+        inlineEditor.titleField.returnKeyType = edit.id == nil ? .next : .done
+        inlineEditor.setCompleted(edit.reminder.isCompleted)
+        wantsInlineFocus = !inlineEditor.titleField.isFirstResponder
         updateInlineControls()
-        wantsDraftReveal = hasDraft && canAnimateRows
-        render(animated: hasDraft || replacingEditor, revealEditor: true, collapseRemovedRows: collapseRemovedRow)
-        if replacingEditor {
-            inlineCell.setHighlightedBackground(true, animated: animateFocus)
-            // Focus as soon as the incoming row is attached to keep the keyboard up during a handoff.
-            if inlineCell.window != nil { revealInlineEditor() }
-        }
+        wantsDraftReveal = hasDraft && !keepingDraft && canAnimateRows
+        render(revealEditor: true, collapseRemovedRows: collapseRemovedRow)
+        if inlineEditor.window != nil { revealInlineEditor(focusImmediately: handoff) }
     }
 
-    private func revealInlineEditor() {
+    private func revealInlineEditor(focusImmediately: Bool = false) {
         guard let edit = inlineEdit, !isUsingInlineTool else { return }
         view.layoutIfNeeded()
         let focus = { [weak self, weak edit] in
             guard let self, let edit, inlineEdit === edit, !isUsingInlineTool,
-                  wantsInlineFocus, dataSource.indexPath(for: inlineID) != nil else { return }
+                  wantsInlineFocus, let id = activeInlineID, dataSource.indexPath(for: id) != nil else { return }
             table.layoutIfNeeded()
-            if inlineCell.window != nil {
-                wantsInlineFocus = !inlineCell.titleField.becomeFirstResponder()
+            if inlineEditor.window != nil {
+                wantsInlineFocus = !inlineEditor.titleField.becomeFirstResponder()
             }
         }
+        if focusImmediately { focus() }
         guard let offset = inlineEditorScrollOffset() else {
             focus()
             return
@@ -388,7 +394,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     }
 
     private func inlineEditorScrollOffset() -> CGFloat? {
-        guard let path = dataSource.indexPath(for: inlineID) else { return nil }
+        guard let id = activeInlineID, let path = dataSource.indexPath(for: id) else { return nil }
         let row = table.rectForRow(at: path)
         let inset = table.adjustedContentInset
         let viewport = table.bounds.inset(by: inset)
@@ -433,11 +439,11 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     }
 
     private var inlineTitle: String {
-        (inlineCell.titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        (inlineEditor.titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func inlineTitleChanged() {
-        guard let preview = draftReminder, inlineCell.titleField.markedTextRange == nil,
+        guard let preview = draftReminder, inlineEditor.titleField.markedTextRange == nil,
               preview.title != inlineTitle else { return }
         preview.title = inlineTitle
         renderDraftOrder()
@@ -451,10 +457,11 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     private func clearInlineEditor() {
         cancelInlineLocationRequest()
         inlineEdit = nil
+        draftCell = nil
         wantsInlineFocus = false
         wantsDraftReveal = false
-        inlineCell.endEditing(true)
-        inlineCell.setTagEntryVisible(false)
+        inlineEditor.endEditing(true)
+        inlineEditor.setTagEntryVisible(false)
     }
 
     private func finishInlineEditing(startAnother: Bool = false, switchingTo nextID: String? = nil,
@@ -495,23 +502,23 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             if let nextID {
                 openInlineEditor(for: nextID)
             } else if startAnother {
-                createInlineDraft()
+                createInlineDraft(keepingDraft: true)
                 if inlineEdit === edit { clearInlineEditor(); render(animated: false) }
             } else {
                 clearInlineEditor()
-                render(animated: false)
+                render()
             }
             completion?()
         }
         do {
             if let request = try edit.alarmReplacement(for: title, store: store) {
                 isFinishingInline = true
-                inlineCell.isUserInteractionEnabled = false
+                inlineEditor.isUserInteractionEnabled = false
                 Task { [weak self] in
                     guard let self else { return }
                     defer {
                         isFinishingInline = false
-                        inlineCell.isUserInteractionEnabled = true
+                        inlineEditor.isUserInteractionEnabled = true
                     }
                     do {
                         let alarm = try await ReminderAlarms.schedule(title: title, due: request)
@@ -540,7 +547,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     @objc private func keyboardDidHide() {
         guard inlineEdit != nil, !wantsInlineFocus, !isUsingInlineTool, presentedViewController == nil else { return }
         // A moving draft cell can momentarily hide the keyboard while it is reinserted.
-        guard !inlineCell.titleField.isFirstResponder, !inlineCell.tagField.isFirstResponder else { return }
+        guard !inlineEditor.titleField.isFirstResponder, !inlineEditor.tagField.isFirstResponder else { return }
         finishInlineEditing()
     }
 
@@ -577,19 +584,19 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
 
     private func updateInlineControls() {
         guard let edit = inlineEdit else { return }
-        inlineCell.updateAlertSymbols(hasTime: edit.due != nil, hasLocation: edit.location != nil,
+        inlineEditor.updateAlertSymbols(hasTime: edit.due != nil, hasLocation: edit.location != nil,
                                       hasTags: !edit.tags.isEmpty, isFlagged: edit.isFlagged)
-        inlineCell.timeButton.accessibilityValue = edit.due?.label
-        inlineCell.locationButton.accessibilityValue = edit.location?.place.address
-        inlineCell.tagsButton.accessibilityValue = edit.tags.isEmpty ? nil : edit.tags.joined(separator: ", ")
-        inlineCell.timeButton.menu = UIMenu(children: [
+        inlineEditor.timeButton.accessibilityValue = edit.due?.label
+        inlineEditor.locationButton.accessibilityValue = edit.location?.place.address
+        inlineEditor.tagsButton.accessibilityValue = edit.tags.isEmpty ? nil : edit.tags.joined(separator: ", ")
+        inlineEditor.timeButton.menu = UIMenu(children: [
             UIDeferredMenuElement.uncached { [weak self] reply in reply(self?.inlineTimeActions() ?? []) }
         ])
-        inlineCell.locationButton.menu = inlineLocationMenu(for: edit)
-        inlineCell.locationButton.configuration?.showsActivityIndicator = currentLocation.isRequesting
-        inlineCell.tagsButton.menu = inlineTagsMenu(for: edit)
-        inlineCell.captureButton.menu = UIMenu(children: [
-            UIAction.captureTextFromCamera(responder: inlineCell.titleField, identifier: nil),
+        inlineEditor.locationButton.menu = inlineLocationMenu(for: edit)
+        inlineEditor.locationButton.configuration?.showsActivityIndicator = currentLocation.isRequesting
+        inlineEditor.tagsButton.menu = inlineTagsMenu(for: edit)
+        inlineEditor.captureButton.menu = UIMenu(children: [
+            UIAction.captureTextFromCamera(responder: inlineEditor.titleField, identifier: nil),
             UIAction(title: String(localized: "Scan Document"), image: UIImage(systemName: "doc.viewfinder"),
                      attributes: VNDocumentCameraViewController.isSupported ? [] : .disabled) { [weak self] _ in
                 self?.captureInlineText(.document)
@@ -710,20 +717,20 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     private func openInlineTagEntry() {
         guard let edit = inlineEdit else { return }
         isUsingInlineTool = true
-        inlineCell.setTagEntryVisible(true)
+        inlineEditor.setTagEntryVisible(true)
         table.performBatchUpdates(nil) { [weak self, weak edit] _ in
             guard let self else { return }
             isUsingInlineTool = false
             guard let edit, inlineEdit === edit else { return }
-            inlineCell.tagField.becomeFirstResponder()
+            inlineEditor.tagField.becomeFirstResponder()
             revealInlineEditor()
         }
     }
 
     private func commitInlineTag() {
-        guard let edit = inlineEdit, !inlineCell.tagField.isHidden else { return }
-        edit.tags = ReminderDetails.tags(from: (edit.tags + [inlineCell.tagField.text ?? ""]).joined(separator: ","))
-        inlineCell.setTagEntryVisible(false)
+        guard let edit = inlineEdit, !inlineEditor.tagField.isHidden else { return }
+        edit.tags = ReminderDetails.tags(from: (edit.tags + [inlineEditor.tagField.text ?? ""]).joined(separator: ","))
+        inlineEditor.setTagEntryVisible(false)
         updateInlineControls()
     }
 
@@ -741,8 +748,8 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
                 switch result {
                 case .success(let text):
                     if let text {
-                        let current = (inlineCell.titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        inlineCell.titleField.text = current.isEmpty ? text : current + " " + text
+                        let current = (inlineEditor.titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        inlineEditor.titleField.text = current.isEmpty ? text : current + " " + text
                         inlineTitleChanged()
                     }
                 case .failure(let error):
@@ -839,13 +846,11 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         var snapshot = NSDiffableDataSourceSnapshot<GroupID, String>()
         for group in groups {
             snapshot.appendSections([group.id])
-            let ids = group.reminders.map { reminder in
-                reminder === draftReminder || reminder.calendarItemIdentifier == inlineEdit?.id
-                    ? inlineID : reminder.calendarItemIdentifier
-            }
+            let ids = group.reminders.map { $0 === draftReminder ? draftID : $0.calendarItemIdentifier }
             snapshot.appendItems(ids, toSection: group.id)
         }
         let previous = dataSource.snapshot()
+        let animateChanges = animated && canAnimateRows
         if draftOrderChanged {
             guard snapshot.sectionIdentifiers != previous.sectionIdentifiers
                 || snapshot.sectionIdentifiers.contains(where: {
@@ -853,14 +858,16 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
                 }) else { return }
         } else {
             let existing = Set(previous.itemIdentifiers)
-            snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { $0 != inlineID && existing.contains($0) })
+            let resizing = updateVisibleInlineRows(in: snapshot, animated: animateChanges)
+            snapshot.reconfigureItems(snapshot.itemIdentifiers.filter {
+                $0 != activeInlineID && existing.contains($0) && !resizing.contains($0)
+            })
         }
-        let previousSection = previous.sectionIdentifier(containingItem: inlineID)
-        let section = snapshot.sectionIdentifier(containingItem: inlineID)
-        let movedEditor = section != nil && (previousSection != section
-            || previous.indexOfItem(inlineID) != snapshot.indexOfItem(inlineID))
-        if movedEditor && inlineCell.titleField.isFirstResponder { wantsInlineFocus = true }
-        let animateChanges = animated && canAnimateRows
+        let movedEditor = activeInlineID.map { id in
+            snapshot.indexOfItem(id) != nil && (previous.indexOfItem(id) != snapshot.indexOfItem(id)
+                || previous.sectionIdentifier(containingItem: id) != snapshot.sectionIdentifier(containingItem: id))
+        } ?? false
+        if movedEditor && inlineEditor.titleField.isFirstResponder { wantsInlineFocus = true }
         let collapsing: [(UIView, CALayer)] = animateChanges && collapseRemovedRows ? table.visibleCells.compactMap { cell in
             guard let path = table.indexPath(for: cell), let id = dataSource.itemIdentifier(for: path),
                   id != inlineEdit?.id, snapshot.indexOfItem(id) == nil,
@@ -875,9 +882,8 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             if deferEmptyState { updateEmptyState(query: query) }
         }
         if revealEditor {
-            // Keep focus and the reveal together when Return moves the existing inline cell.
             table.layoutIfNeeded()
-            if inlineCell.window != nil, let path = table.indexPath(for: inlineCell),
+            if let draftCell, let path = table.indexPath(for: draftCell),
                table.indexPathsForVisibleRows?.contains(path) == true { revealDraftIfNeeded() }
         }
         if draftOrderChanged { return }
@@ -894,8 +900,34 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         if !deferEmptyState { updateEmptyState(query: query) }
     }
 
+    private func updateVisibleInlineRows(in snapshot: NSDiffableDataSourceSnapshot<GroupID, String>,
+                                         animated: Bool) -> Set<String> {
+        let changes: [(ReminderCell, String, ReminderInlineEditor?)] = table.visibleCells.compactMap { visible in
+            guard let cell = visible as? ReminderCell, let path = table.indexPath(for: cell),
+                  let id = dataSource.itemIdentifier(for: path), snapshot.indexOfItem(id) != nil else { return nil }
+            let editor = id == inlineEdit?.id ? inlineEditor : nil
+            guard cell.inlineEditor !== editor else { return nil }
+            return (cell, id, editor)
+        }
+        guard !changes.isEmpty else { return [] }
+
+        // Keep the cell and its current height as the starting point for the table's resize.
+        let resize = {
+            self.table.beginUpdates()
+            for (cell, id, editor) in changes {
+                if let reminder = self.rowsByID[id] { self.configureReminderCell(cell, reminder: reminder, id: id) }
+                cell.setInlineEditor(editor, animated: animated)
+            }
+            self.table.endUpdates()
+        }
+        if animated { resize() }
+        else { UIView.performWithoutAnimation(resize) }
+        return Set(changes.map { $0.1 })
+    }
+
     private func revealDraftIfNeeded() {
-        guard wantsDraftReveal, animateRowContents(inlineCell.contentView, expanding: true) != nil else { return }
+        guard wantsDraftReveal, let draftCell,
+              animateRowContents(draftCell.contentView, expanding: true) != nil else { return }
         wantsDraftReveal = false
     }
 
@@ -956,7 +988,8 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     }
 
     private func item(at indexPath: IndexPath) -> EKReminder? {
-        dataSource.itemIdentifier(for: indexPath).flatMap { rowsByID[$0] }
+        guard let id = dataSource.itemIdentifier(for: indexPath), id != activeInlineID else { return nil }
+        return rowsByID[id]
     }
 
     private final class RowsDataSource: UITableViewDiffableDataSource<GroupID, String> {
@@ -1403,8 +1436,8 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        if textField === inlineCell.tagField {
-            inlineCell.titleField.becomeFirstResponder()
+        if textField === inlineEditor.tagField {
+            inlineEditor.titleField.becomeFirstResponder()
             commitInlineTag()
             resizeInlineEditor()
         } else {
@@ -1414,18 +1447,18 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
     }
 
     func textFieldDidEndEditing(_ textField: UITextField) {
-        guard textField === inlineCell.titleField || textField === inlineCell.tagField,
+        guard textField === inlineEditor.titleField || textField === inlineEditor.tagField,
               let edit = inlineEdit, !isUsingInlineTool else { return }
         // The title and tag fields share one editing session. UIKit finishes the old field first.
         DispatchQueue.main.async { [weak self, weak edit] in
             guard let self, let edit, inlineEdit === edit, !wantsInlineFocus, !isUsingInlineTool,
-                  !inlineCell.titleField.isFirstResponder, !inlineCell.tagField.isFirstResponder else { return }
+                  !inlineEditor.titleField.isFirstResponder, !inlineEditor.tagField.isFirstResponder else { return }
             finishInlineEditing()
         }
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        if inlineCell.titleField.isFirstResponder || inlineCell.tagField.isFirstResponder {
+        if inlineEditor.titleField.isFirstResponder || inlineEditor.tagField.isFirstResponder {
             finishInlineEditing()
         }
     }
@@ -1435,6 +1468,12 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
         guard let cell = tableView.dequeueReusableCell(withIdentifier: "Reminder", for: indexPath) as? ReminderCell else {
             return UITableViewCell()
         }
+        configureReminderCell(cell, reminder: reminder, id: id)
+        cell.setInlineEditor(id == inlineEdit?.id ? inlineEditor : nil, animated: false)
+        return cell
+    }
+
+    private func configureReminderCell(_ cell: ReminderCell, reminder: EKReminder, id: String) {
         var details: [String] = []
         if let due = ReminderDue(reminder.dueDateComponents) { details.append(due.label) }
         if let place = reminder.alarms?.compactMap({ $0.structuredLocation?.title }).first { details.append(place) }
@@ -1449,7 +1488,7 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
             let total = annotations.steps.count
             details.append(String(localized: "\(done)/\(total) subtasks"))
         }
-        let canEdit = reminder.calendar.allowsContentModifications && !tableView.isEditing
+        let canEdit = reminder.calendar.allowsContentModifications && !table.isEditing
         let edit: (() -> Void)? = canEdit ? { [weak self] in
             guard let self, let current = rowsByID[id] else { return }
             beginInlineEditing(current)
@@ -1458,15 +1497,14 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
                        canComplete: canEdit, flagged: annotations.isFlagged, edit: edit) {
             [weak self] in self?.toggleCompletion(id)
         }
-        return cell
     }
 
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        if cell === inlineCell { revealDraftIfNeeded() }
+        if cell === draftCell { revealDraftIfNeeded() }
     }
 
     func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
-        guard dataSource.itemIdentifier(for: indexPath) != inlineID else { return nil }
+        guard let id = dataSource.itemIdentifier(for: indexPath), id != activeInlineID else { return nil }
         if tableView.isEditing, item(at: indexPath)?.calendar.allowsContentModifications != true { return nil }
         return indexPath
     }

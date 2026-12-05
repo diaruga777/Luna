@@ -5,14 +5,19 @@ final class ReminderCell: UITableViewCell {
     private let heading = UILabel()
     private let subtitle = UILabel()
     private let flag = UIImageView(image: UIImage(systemName: "flag.fill"))
+    private let row = UIStackView()
+    private lazy var rowBottom = row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6)
+    private var editorBottom: NSLayoutConstraint?
+    private(set) var inlineEditor: ReminderInlineEditor?
     private var complete: (() -> Void)?
     private var edit: (() -> Void)?
-    private lazy var textTap = UITapGestureRecognizer(target: self, action: #selector(editTappedReminder))
+    private lazy var rowTap = UITapGestureRecognizer(target: self, action: #selector(editTappedReminder))
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = RemindersStyle.surface
         accessibilityIdentifier = "reminder-row"
+        contentView.clipsToBounds = true
         marker.accessibilityIdentifier = "complete-reminder"
         marker.addAction(UIAction { [weak self] _ in self?.complete?() }, for: .touchUpInside)
         marker.widthAnchor.constraint(equalToConstant: 44).isActive = true
@@ -28,13 +33,13 @@ final class ReminderCell: UITableViewCell {
         subtitle.adjustsFontForContentSizeCategory = true
         subtitle.textColor = .secondaryLabel
         subtitle.numberOfLines = 2
-        textTap.delegate = self
-        contentView.addGestureRecognizer(textTap)
+        rowTap.delegate = self
+        addGestureRecognizer(rowTap)
         let labels = UIStackView(arrangedSubviews: [heading, subtitle])
         labels.axis = .vertical
         labels.alignment = .leading
         labels.spacing = 4
-        let row = UIStackView(arrangedSubviews: [marker, labels, flag])
+        [marker, labels, flag].forEach(row.addArrangedSubview)
         row.alignment = .center
         row.spacing = 9
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -43,7 +48,7 @@ final class ReminderCell: UITableViewCell {
             row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
             row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -22),
             row.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
-            row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6)
+            rowBottom
         ])
     }
 
@@ -65,18 +70,63 @@ final class ReminderCell: UITableViewCell {
     @objc private func editTappedReminder() { edit?() }
 
     override func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard gestureRecognizer === textTap else { return true }
-        guard edit != nil, !(touch.view is UIControl) else { return false }
-        let point = touch.location(in: self)
-        return contains(point, in: heading) || contains(point, in: subtitle)
+        guard gestureRecognizer === rowTap else { return true }
+        guard edit != nil, inlineEditor == nil else { return false }
+        return !marker.bounds.contains(touch.location(in: marker))
     }
 
-    func containsReminderContent(at point: CGPoint) -> Bool {
-        [marker as UIView, heading, subtitle, flag].contains { contains(point, in: $0) }
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        setInlineEditor(nil, animated: false)
     }
 
-    private func contains(_ point: CGPoint, in view: UIView) -> Bool {
-        !view.isHidden && view.bounds.insetBy(dx: -4, dy: -4).contains(view.convert(point, from: self))
+    func setInlineEditor(_ editor: ReminderInlineEditor?, animated: Bool) {
+        guard inlineEditor !== editor else { return }
+        let previous = inlineEditor?.superview === contentView ? inlineEditor : nil
+        if animated {
+            previous?.isUserInteractionEnabled = false
+            previous?.accessibilityElementsHidden = true
+        }
+        editorBottom?.isActive = false
+        editorBottom = nil
+        inlineEditor = editor
+        rowBottom.isActive = editor == nil
+        row.accessibilityElementsHidden = editor != nil
+        row.isUserInteractionEnabled = editor == nil
+        row.alpha = editor == nil ? 1 : 0
+        previous?.setTitleVisible(false)
+        accessibilityIdentifier = editor == nil ? "reminder-row" : "inline-reminder-row"
+
+        if let editor {
+            editor.setTitleVisible(true)
+            editor.setControlsVisible(false)
+            contentView.addSubview(editor)
+            let bottom = editor.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+            editorBottom = bottom
+            NSLayoutConstraint.activate([
+                editor.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+                editor.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+                editor.topAnchor.constraint(equalTo: contentView.topAnchor),
+                bottom
+            ])
+        }
+
+        let fade = {
+            editor?.setControlsVisible(true)
+            previous?.setControlsVisible(false)
+        }
+        let removePrevious = {
+            if previous?.superview === self.contentView, previous !== self.inlineEditor {
+                previous?.removeFromSuperview()
+            }
+        }
+        if animated {
+            UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                           animations: fade, completion: { _ in removePrevious() })
+        } else {
+            fade()
+            removePrevious()
+        }
     }
 
     static func markerImage(_ completed: Bool) -> UIImage? {

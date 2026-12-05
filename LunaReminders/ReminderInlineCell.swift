@@ -1,6 +1,25 @@
 import UIKit
 
 final class ReminderInlineCell: UITableViewCell {
+    init(editor: ReminderInlineEditor) {
+        super.init(style: .default, reuseIdentifier: nil)
+        selectionStyle = .none
+        backgroundColor = RemindersStyle.surface
+        accessibilityIdentifier = "inline-reminder-row"
+        contentView.addSubview(editor)
+        NSLayoutConstraint.activate([
+            editor.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            editor.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            editor.topAnchor.constraint(equalTo: contentView.topAnchor),
+            editor.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init(editor:)") }
+}
+
+final class ReminderInlineEditor: UIView {
     let titleField = ReminderForm.field(placeholder: "", id: "inline-reminder-title")
     let tagField = UITextField()
     let detailsButton = UIButton(configuration: .glass())
@@ -11,12 +30,11 @@ final class ReminderInlineCell: UITableViewCell {
     let captureButton = UIButton(configuration: .glass())
     private let circle = UIImageView()
     private let highlight = UIView()
+    private let toolRow = UIStackView()
 
     init() {
-        super.init(style: .default, reuseIdentifier: nil)
-        selectionStyle = .none
-        backgroundColor = RemindersStyle.surface
-        accessibilityIdentifier = "inline-reminder-row"
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
 
         highlight.isUserInteractionEnabled = false
         highlight.backgroundColor = UIColor { traits in
@@ -27,7 +45,7 @@ final class ReminderInlineCell: UITableViewCell {
         highlight.layer.cornerRadius = 20
         highlight.layer.cornerCurve = .continuous
         highlight.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(highlight)
+        addSubview(highlight)
 
         circle.contentMode = .center
         circle.isAccessibilityElement = false
@@ -63,26 +81,27 @@ final class ReminderInlineCell: UITableViewCell {
         titleRow.alignment = .center
         let tools = UIStackView(arrangedSubviews: [timeButton, locationButton, tagsButton, flagButton, captureButton])
         tools.spacing = 5
-        let toolRow = UIStackView(arrangedSubviews: [tools, UIView()])
+        toolRow.addArrangedSubview(tools)
+        toolRow.addArrangedSubview(UIView())
 
         let content = UIStackView(arrangedSubviews: [titleRow, tagField, toolRow])
         content.axis = .vertical
         content.spacing = 4
         content.translatesAutoresizingMaskIntoConstraints = false
         circle.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(circle)
-        contentView.addSubview(content)
+        addSubview(circle)
+        addSubview(content)
         NSLayoutConstraint.activate([
-            highlight.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6),
-            highlight.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6),
-            highlight.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
-            highlight.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -2),
-            circle.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
+            highlight.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            highlight.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            highlight.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            highlight.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+            circle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             circle.centerYAnchor.constraint(equalTo: titleRow.centerYAnchor),
             content.leadingAnchor.constraint(equalTo: circle.trailingAnchor, constant: 9),
-            content.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-            content.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5),
-            content.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -9)
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            content.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9)
         ])
     }
 
@@ -94,14 +113,17 @@ final class ReminderInlineCell: UITableViewCell {
         circle.tintColor = RemindersStyle.accent
     }
 
-    func setHighlightedBackground(_ visible: Bool, animated: Bool = false) {
-        guard animated else {
-            highlight.alpha = visible ? 1 : 0
-            return
-        }
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            self.highlight.alpha = visible ? 1 : 0
-        }
+    func setTitleVisible(_ visible: Bool) {
+        titleField.alpha = visible ? 1 : 0
+        circle.alpha = titleField.alpha
+    }
+
+    func setControlsVisible(_ visible: Bool) {
+        let alpha: CGFloat = visible ? 1 : 0
+        highlight.alpha = alpha
+        detailsButton.alpha = alpha
+        toolRow.alpha = alpha
+        tagField.alpha = alpha
     }
 
     func setTagEntryVisible(_ visible: Bool) {

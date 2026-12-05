@@ -154,10 +154,9 @@ final class ReminderFlowTests: XCTestCase {
         let listName = "Inline " + UUID().uuidString.prefix(5)
         app.launch()
 
-        let workspace = app.buttons["reminder-view-tray"]
-        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
-        workspace.tap()
-        app.buttons["reminder-lists"].tap()
+        let more = app.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
         app.buttons["New List"].tap()
         let name = app.textFields["list-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
@@ -216,12 +215,36 @@ final class ReminderFlowTests: XCTestCase {
         app.navigationBars["New Reminder"].buttons["Cancel"].tap()
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
         title.typeText("\n")
+        XCTAssertEqual(title.value as? String ?? "", "")
+        XCTAssertEqual(draft.buttons["inline-reminder-flag"].label, "Flag")
+        for control in ["tags", "time", "location"] {
+            XCTAssertEqual(draft.buttons["inline-reminder-" + control].value as? String ?? "", "")
+        }
+        XCTAssertTrue(keyboard.exists)
         app.buttons["cancel-new-reminder"].tap()
 
         let row = app.staticTexts[task]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let cell = app.tables.cells.containing(.staticText, identifier: task).firstMatch
+        let collapsedHeight = cell.frame.height
+        cell.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, task)
+        XCTAssertGreaterThan(draft.frame.height, collapsedHeight)
+        title.typeText("\n")
+        XCTAssertTrue(draft.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(cell.waitForExistence(timeout: 5))
+        XCTAssertEqual(cell.frame.height, collapsedHeight, accuracy: 1)
+
         app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width * 0.75, dy: row.frame.midY)).tap()
+            .withOffset(CGVector(dx: app.frame.width * 0.75, dy: cell.frame.maxY + 25)).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String ?? "", "")
+        app.buttons["cancel-new-reminder"].tap()
+
+        let heading = app.staticTexts["reminder-heading"]
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.midX, dy: heading.frame.maxY + 4)).tap()
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String ?? "", "")
         app.buttons["cancel-new-reminder"].tap()
@@ -242,6 +265,7 @@ final class ReminderFlowTests: XCTestCase {
 
         app.terminate()
         app.launch()
+        let workspace = app.buttons["reminder-view-tray"]
         XCTAssertTrue(workspace.waitForExistence(timeout: 10))
         workspace.tap()
         app.buttons["reminder-lists"].tap()

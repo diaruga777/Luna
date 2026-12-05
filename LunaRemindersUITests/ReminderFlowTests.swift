@@ -379,6 +379,50 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
+    func testWallpaperShortcutCatalogShowsBundledFilesAndPlaceholders() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        let wallpaper = app.buttons["home-wallpaper"]
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        wallpaper.tap()
+        let shortcuts = app.buttons["wallpaper-shortcuts"]
+        XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
+        shortcuts.tap()
+
+        let modes = app.segmentedControls["wallpaper-shortcut-mode"]
+        let cells = app.tables["wallpaper-shortcut-list"].cells
+        XCTAssertTrue(modes.waitForExistence(timeout: 5))
+
+        modes.buttons["Reminders"].tap()
+        XCTAssertEqual(cells.count, 2)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "New Reminder").firstMatch
+            .staticTexts["Add a reminder and refresh your Lock Screen."].exists)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "Auto-Update Reminders Wallpaper").firstMatch
+            .staticTexts["Coming Soon"].exists)
+
+        modes.buttons["Note"].tap()
+        XCTAssertEqual(cells.count, 1)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "New Note").firstMatch
+            .staticTexts["Coming Soon"].exists)
+
+        modes.buttons["Scribble"].tap()
+        XCTAssertEqual(cells.count, 1)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "New Scribble").firstMatch
+            .staticTexts["Put a new drawing on your Lock Screen."].exists)
+
+        modes.buttons["Calendar"].tap()
+        XCTAssertEqual(cells.count, 2)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "Set Calendar Wallpaper").firstMatch
+            .staticTexts["Coming Soon"].exists)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "Auto-Update Calendar Wallpaper").firstMatch
+            .staticTexts["Refresh your wallpaper as your schedule changes."].exists)
+
+        app.navigationBars["Wallpaper Shortcuts"].buttons["Done"].tap()
+        XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
+    }
+
     func testWallpaperEditorPersistsAppearance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

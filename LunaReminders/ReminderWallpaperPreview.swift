@@ -89,6 +89,7 @@ final class ReminderWallpaperPreview: UIViewController {
         super.viewDidLoad()
         title = String(localized: "Wallpaper")
         navigationItem.largeTitleDisplayMode = .never
+        configureShortcutsButton()
         view.backgroundColor = .secondarySystemGroupedBackground
         photo = ReminderWallpaperPhoto.load()
         scribble = WallpaperScribble.load()
@@ -107,6 +108,23 @@ final class ReminderWallpaperPreview: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(finishPendingEdits),
                                                name: UIApplication.didEnterBackgroundNotification, object: nil)
         reloadContent()
+    }
+
+    private func configureShortcutsButton() {
+        let icon = UIImage(named: "ShortcutsAppIcon.png").map { thumbnail($0, side: 26) }
+        let button = UIBarButtonItem(
+            image: icon ?? UIImage(systemName: "square.on.square"),
+            primaryAction: UIAction { [weak self] _ in
+                guard let self, presentedViewController == nil else { return }
+                let shortcuts = WallpaperShortcutsViewController(mode: settings.mode)
+                let navigation = UINavigationController(rootViewController: shortcuts)
+                navigation.modalPresentationStyle = .pageSheet
+                navigation.sheetPresentationController?.prefersGrabberVisible = true
+                present(navigation, animated: true)
+            })
+        button.accessibilityLabel = String(localized: "Wallpaper Shortcuts")
+        button.accessibilityIdentifier = "wallpaper-shortcuts"
+        navigationItem.rightBarButtonItem = button
     }
 
     private func configureLayout() {

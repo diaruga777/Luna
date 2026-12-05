@@ -384,7 +384,7 @@ final class ReminderFlowTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        let wallpaper = app.buttons["home-wallpaper"]
+        let wallpaper = app.tabBars.buttons["home-wallpaper"]
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
         let all = app.buttons["reminder-view-tray"]
         let flagged = app.buttons["reminder-view-flag"]
@@ -425,7 +425,9 @@ final class ReminderFlowTests: XCTestCase {
         let needsNotifications = !autoUpdate.isEnabled
         XCTAssertEqual(allowNotifications.exists, needsNotifications)
         XCTAssertEqual(notificationMessage.exists, needsNotifications)
-        XCTAssertLessThan(newReminder.frame.height, 140)
+        let tileHeight = autoUpdate.frame.height
+        XCTAssertEqual(newReminder.frame.height, tileHeight, accuracy: 1)
+        XCTAssertLessThan(tileHeight, 140)
 
         for (mode, name) in [("Note", "New Note Wallpaper"), ("Scribble", "New Scribble"),
                              ("Calendar", "Auto-Update Calendar Wallpaper")] {
@@ -436,6 +438,7 @@ final class ReminderFlowTests: XCTestCase {
             XCTAssertEqual(tile.label, "Install " + name)
             XCTAssertEqual(tile.isEnabled, !gated)
             XCTAssertEqual(tile.frame.midX, modes.frame.midX, accuracy: 1)
+            XCTAssertEqual(tile.frame.height, tileHeight, accuracy: 1)
             XCTAssertEqual(allowNotifications.exists, gated)
             XCTAssertEqual(notificationMessage.exists, gated)
             if gated { XCTAssertGreaterThan(allowNotifications.frame.minY, notificationMessage.frame.maxY) }
@@ -456,7 +459,16 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(shortcuts.isHittable)
         XCTAssertTrue((shortcuts.value as? String ?? "").isEmpty)
         XCTAssertTrue((wallpaper.value as? String ?? "").isEmpty)
-        app.buttons["home-reminders"].tap()
+        for _ in 0..<4 { wallpaper.tap() }
+        XCTAssertTrue((shortcuts.value as? String ?? "").isEmpty)
+        wallpaper.tap()
+        XCTAssertEqual(shortcuts.value as? String, "New")
+
+        let rediscovery = XCTAttachment(screenshot: app.screenshot())
+        rediscovery.name = "Wallpaper shortcut discovery"
+        rediscovery.lifetime = .keepAlways
+        add(rediscovery)
+        app.tabBars.buttons["home-reminders"].tap()
         XCTAssertTrue(flagged.waitForExistence(timeout: 5))
     }
 
@@ -467,7 +479,7 @@ final class ReminderFlowTests: XCTestCase {
 
         let app = XCUIApplication()
         app.launch()
-        let wallpaper = app.buttons["home-wallpaper"]
+        let wallpaper = app.tabBars.buttons["home-wallpaper"]
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
         wallpaper.tap()
         let installer = app.buttons["wallpaper-shortcuts"]
@@ -505,7 +517,7 @@ final class ReminderFlowTests: XCTestCase {
             XCTAssertTrue(element.isHittable)
         }
         app.launch()
-        let wallpaper = app.buttons["home-wallpaper"]
+        let wallpaper = app.tabBars.buttons["home-wallpaper"]
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
         wallpaper.tap()
 
@@ -672,7 +684,7 @@ final class ReminderFlowTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let wallpaper = app.buttons["home-wallpaper"]
+        let wallpaper = app.tabBars.buttons["home-wallpaper"]
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
         wallpaper.tap()
 

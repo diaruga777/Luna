@@ -138,7 +138,7 @@ final class ReminderWallpaperPreview: UIViewController {
         ])
         navigationItem.rightBarButtonItem = UIBarButtonItem(customView: button)
         NotificationCenter.default.addObserver(self, selector: #selector(updateShortcutsDiscovery),
-                                               name: WallpaperShortcutsDiscovery.didSee, object: nil)
+                                               name: WallpaperShortcutsDiscovery.didUpdate, object: nil)
         updateShortcutsDiscovery()
     }
 

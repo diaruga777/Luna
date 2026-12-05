@@ -106,8 +106,9 @@ Drag or pinch to frame a photo.
 Tap the Shortcuts icon at the top of the Wallpaper preview and choose
 **Reminders**, **Note**, **Scribble**, or **Calendar**. Tap a tile to open the
 selected shortcut directly in Shortcuts. Follow any setup prompts, then tap
-**Add Shortcut**. The Wallpaper tab and Shortcuts button show a badge until
-you first open Wallpaper Shortcuts.
+**Add Shortcut**. The Wallpaper tab and Shortcuts button show a red badge
+and a pulsing glow until you open Wallpaper Shortcuts. To bring them back,
+tap the Wallpaper tab five times in a row.
 
 Both Auto-Update tiles require notification permission. Use **Allow** to open
 the iOS permission prompt or Luna Reminders’ Settings page. When you tap an

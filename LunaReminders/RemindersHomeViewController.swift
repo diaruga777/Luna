@@ -58,7 +58,10 @@ final class RemindersHomeViewController: UITableViewController {
                 [weak self] _ in self?.editGroup(nil)
             },
             UIAction(title: String(localized: "Automations"), image: UIImage(systemName: "gearshape")) {
-                [weak self] _ in self?.navigationController?.pushViewController(ReminderAutomationSettings(), animated: true)
+                [weak self] _ in
+                let settings = ReminderAutomationSettings()
+                settings.hidesBottomBarWhenPushed = true
+                self?.navigationController?.pushViewController(settings, animated: true)
             }
         ])
         let search = UIBarButtonItem(image: UIImage(systemName: "magnifyingglass"), primaryAction: UIAction { [weak self] _ in
@@ -156,6 +159,7 @@ final class RemindersHomeViewController: UITableViewController {
 
     func open(_ scope: ReminderScope, searching query: String? = nil) {
         let workspace = RemindersViewController()
+        workspace.hidesBottomBarWhenPushed = true
         workspace.navigationItem.largeTitleDisplayMode = .never
         navigationController?.pushViewController(workspace, animated: true)
         workspace.show(scope, searching: query)

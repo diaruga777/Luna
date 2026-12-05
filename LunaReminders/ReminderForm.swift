@@ -5,7 +5,7 @@ final class ReminderForm: UIView {
     private let scroll = UIScrollView()
     weak var initialScrollTarget: UIView?
 
-    init() {
+    init(header: UIView? = nil) {
         super.init(frame: .zero)
         backgroundColor = RemindersStyle.paper
         scroll.keyboardDismissMode = .interactive
@@ -14,8 +14,14 @@ final class ReminderForm: UIView {
         addSubview(scroll)
         stack.axis = .vertical
         stack.spacing = 10
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(stack)
+        let rows = header.map { header in
+            let rows = UIStackView(arrangedSubviews: [header, stack])
+            rows.axis = .vertical
+            rows.spacing = 10
+            return rows
+        } ?? stack
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(rows)
         let content = scroll.contentLayoutGuide
         let frame = scroll.frameLayoutGuide
         NSLayoutConstraint.activate([
@@ -23,11 +29,11 @@ final class ReminderForm: UIView {
             scroll.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
-            stack.widthAnchor.constraint(equalTo: frame.widthAnchor, constant: -44)
+            rows.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
+            rows.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
+            rows.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
+            rows.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
+            rows.widthAnchor.constraint(equalTo: frame.widthAnchor, constant: -44)
         ])
     }
 
@@ -44,6 +50,23 @@ final class ReminderForm: UIView {
     }
 
     func add(row: UIView) { stack.addArrangedSubview(row) }
+
+    func replaceRows(animated: Bool, _ addRows: @escaping () -> Void) {
+        let updates = {
+            self.stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        }
+        guard animated, window != nil, !UIAccessibility.isReduceMotionEnabled else {
+            updates()
+            addRows()
+            return
+        }
+        layoutIfNeeded()
+        UIView.transition(with: stack, duration: 0.28, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            updates()
+            addRows()
+            self.layoutIfNeeded()
+        }
+    }
 
     func applyInitialScrollPosition() {
         guard let row = initialScrollTarget else { return }
@@ -125,6 +148,7 @@ final class ReminderForm: UIView {
     final class MenuButton: UIButton {
         private let nameLabel = UILabel()
         private let valueLabel = UILabel()
+        private let pickerFill: UIColor?
 
         var value: String? {
             get { valueLabel.text }
@@ -134,7 +158,8 @@ final class ReminderForm: UIView {
             }
         }
 
-        init(_ title: String, id: String, symbol: String = "chevron.up.chevron.down") {
+        init(_ title: String, id: String, symbol: String = "chevron.up.chevron.down", pickerFill: UIColor? = nil) {
+            self.pickerFill = pickerFill
             super.init(frame: .zero)
             showsMenuAsPrimaryAction = true
             preferredMenuElementOrder = .fixed
@@ -159,7 +184,18 @@ final class ReminderForm: UIView {
             chevrons.tintColor = .tertiaryLabel
             chevrons.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-            for view in [nameLabel, valueLabel, chevrons] {
+            let picker = UIStackView(arrangedSubviews: [valueLabel, chevrons])
+            picker.spacing = 6
+            picker.alignment = .center
+            if let pickerFill {
+                picker.isLayoutMarginsRelativeArrangement = true
+                picker.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+                picker.backgroundColor = pickerFill
+                picker.layer.cornerRadius = 12
+                picker.layer.cornerCurve = .continuous
+            }
+
+            for view in [nameLabel, picker] {
                 view.isUserInteractionEnabled = false
                 view.translatesAutoresizingMaskIntoConstraints = false
                 addSubview(view)
@@ -167,11 +203,9 @@ final class ReminderForm: UIView {
             NSLayoutConstraint.activate([
                 nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
                 nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-                valueLabel.leadingAnchor.constraint(greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: 12),
-                valueLabel.trailingAnchor.constraint(equalTo: chevrons.leadingAnchor, constant: -6),
-                valueLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-                chevrons.trailingAnchor.constraint(equalTo: trailingAnchor),
-                chevrons.centerYAnchor.constraint(equalTo: centerYAnchor)
+                picker.leadingAnchor.constraint(greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: 12),
+                picker.trailingAnchor.constraint(equalTo: trailingAnchor),
+                picker.centerYAnchor.constraint(equalTo: centerYAnchor)
             ])
             registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: MenuButton, _) in
                 button.invalidateIntrinsicContentSize()
@@ -182,7 +216,7 @@ final class ReminderForm: UIView {
         required init?(coder: NSCoder) { fatalError("Use init(_:id:symbol:)") }
 
         override var intrinsicContentSize: CGSize {
-            CGSize(width: UIView.noIntrinsicMetric, height: max(44, ceil(nameLabel.font.lineHeight) + 8))
+            CGSize(width: UIView.noIntrinsicMetric, height: max(44, ceil(nameLabel.font.lineHeight) + (pickerFill == nil ? 8 : 16)))
         }
 
         override var isHighlighted: Bool {

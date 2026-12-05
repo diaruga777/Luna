@@ -308,6 +308,8 @@ final class ReminderFlowTests: XCTestCase {
                           "\(button.identifier) frame \(frame) should be on preview \(preview.frame)")
         }
         XCTAssertFalse(app.buttons["new-reminder"].exists)
+        XCTAssertLessThan(editContent.frame.height, editContent.frame.width)
+        XCTAssertGreaterThan(editBackground.frame.height, editAppearance.frame.height)
 
         editContent.tap()
         let modes = app.segmentedControls["wallpaper-content-mode"]
@@ -402,7 +404,9 @@ final class ReminderFlowTests: XCTestCase {
         modes.buttons["Scribble"].tap()
         let draw = app.buttons["wallpaper-scribble-draw"]
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["wallpaper-scribble-photo"].exists)
+        let photo = app.buttons["wallpaper-scribble-photo"]
+        XCTAssertTrue(photo.exists)
+        XCTAssertEqual((draw.frame.minX + photo.frame.maxX) / 2, app.frame.midX, accuracy: 2)
         let none = app.buttons["Scribble Color, None"]
         let mint = app.buttons["Scribble Color, Mint"]
         mint.tap()

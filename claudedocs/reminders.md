@@ -70,8 +70,9 @@ sheet or its checkmark to close it. Edits save as you go.
 - **Note** lets you edit multiline text, align it left, center, or right,
   and add a border, fill, or rounded corners.
 - **Scribble** lets you draw with **Make New** or choose an image from Photos.
-  Use the ink swatches while drawing, then tap the close button or outside the
-  canvas to save. **Scribble Color** applies a separate tint. Choose the
+  The thumbnail beside **Make New** shows your current artwork. Use the ink
+  swatches while drawing, then tap the close button or outside the canvas to
+  save. **Scribble Color** applies a separate tint. Choose the
   crossed-out swatch to keep the artwork’s original colors. Imported artwork
   keeps its layout, and a solid paper background becomes transparent.
 - **Calendar** shows event bars on a daily timeline or a seven-day grid. The

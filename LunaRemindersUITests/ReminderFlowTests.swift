@@ -256,6 +256,76 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["reminder-heading"].wait(for: \.label, toEqual: "All Reminders", timeout: 5))
     }
 
+    func testTappingReminderTitlesSwitchesTheInlineEditor() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let listName = "Focus " + UUID().uuidString.prefix(5)
+        app.launch()
+
+        let more = app.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        app.buttons["New List"].tap()
+        let name = app.textFields["list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["save-list"].tap()
+        let heading = app.staticTexts["reminder-heading"]
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: String(listName), timeout: 5))
+
+        let addReminder = app.buttons["new-reminder"]
+        let cancelDraft = app.buttons["cancel-new-reminder"]
+        let title = app.textFields["inline-reminder-title"]
+        let keyboard = app.keyboards.firstMatch
+        func waitForTitle(_ expected: String) -> Bool {
+            let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: title)
+            return XCTWaiter.wait(for: [expectation], timeout: 5) == .completed
+        }
+        addReminder.tap()
+        title.typeText("Alpha task\n")
+        title.typeText("Beta task\n")
+        cancelDraft.tap()
+
+        let alpha = app.staticTexts["Alpha task"]
+        let beta = app.staticTexts["Beta task"]
+        XCTAssertTrue(alpha.waitForExistence(timeout: 5))
+        XCTAssertTrue(beta.waitForExistence(timeout: 5))
+        let alphaIsFirst = alpha.frame.midY < beta.frame.midY
+        let top = alphaIsFirst ? alpha : beta
+        let other = alphaIsFirst ? beta : alpha
+        let topTitle = top.label
+        let otherTitle = other.label
+        top.tap()
+        XCTAssertTrue(waitForTitle(topTitle))
+        title.typeText(" updated")
+        other.tap()
+        XCTAssertTrue(waitForTitle(otherTitle))
+        let renamed = app.staticTexts[topTitle + " updated"]
+        XCTAssertTrue(renamed.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.exists)
+
+        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: otherTitle.count))
+        renamed.tap()
+        XCTAssertTrue(waitForTitle(topTitle + " updated"))
+        XCTAssertFalse(app.buttons["Mark Complete, " + otherTitle].exists)
+        XCTAssertTrue(keyboard.exists)
+        title.typeText("\n")
+
+        addReminder.tap()
+        renamed.tap()
+        XCTAssertTrue(waitForTitle(topTitle + " updated"))
+        XCTAssertFalse(cancelDraft.exists)
+        XCTAssertLessThanOrEqual(app.tables.cells["inline-reminder-row"].frame.maxY, keyboard.frame.minY + 1)
+
+        title.typeText("\n")
+        XCTAssertEqual(app.tables.cells.matching(identifier: "reminder-row").count, 1)
+        app.buttons["reminder-options"].tap()
+        app.buttons["Delete List"].tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
+    }
+
     func testCompletionNotificationSwitchPersistsAcrossLaunches() {
         continueAfterFailure = false
         let app = XCUIApplication()

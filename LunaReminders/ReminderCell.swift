@@ -6,6 +6,8 @@ final class ReminderCell: UITableViewCell {
     private let subtitle = UILabel()
     private let flag = UIImageView(image: UIImage(systemName: "flag.fill"))
     private var complete: (() -> Void)?
+    private var edit: (() -> Void)?
+    private lazy var textTap = UITapGestureRecognizer(target: self, action: #selector(editTappedReminder))
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -26,6 +28,8 @@ final class ReminderCell: UITableViewCell {
         subtitle.adjustsFontForContentSizeCategory = true
         subtitle.textColor = .secondaryLabel
         subtitle.numberOfLines = 2
+        textTap.delegate = self
+        contentView.addGestureRecognizer(textTap)
         let labels = UIStackView(arrangedSubviews: [heading, subtitle])
         labels.axis = .vertical
         labels.alignment = .leading
@@ -47,8 +51,9 @@ final class ReminderCell: UITableViewCell {
     required init?(coder: NSCoder) { fatalError("Use init(style:reuseIdentifier:)") }
 
     func configure(title: String, details: [String], completed: Bool, canComplete: Bool,
-                   flagged: Bool, complete: @escaping () -> Void) {
+                   flagged: Bool, edit: (() -> Void)?, complete: @escaping () -> Void) {
         self.complete = complete
+        self.edit = edit
         heading.text = title
         subtitle.text = details.joined(separator: " · ")
         subtitle.isHidden = details.isEmpty
@@ -57,18 +62,33 @@ final class ReminderCell: UITableViewCell {
         setCompleted(completed, animated: false)
     }
 
+    @objc private func editTappedReminder() { edit?() }
+
+    override func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer === textTap else { return true }
+        guard edit != nil, !(touch.view is UIControl) else { return false }
+        let point = touch.location(in: self)
+        return contains(point, in: heading) || contains(point, in: subtitle)
+    }
+
     func containsReminderContent(at point: CGPoint) -> Bool {
-        [marker as UIView, heading, subtitle, flag].contains { view in
-            !view.isHidden && view.bounds.insetBy(dx: -4, dy: -4).contains(view.convert(point, from: self))
-        }
+        [marker as UIView, heading, subtitle, flag].contains { contains(point, in: $0) }
+    }
+
+    private func contains(_ point: CGPoint, in view: UIView) -> Bool {
+        !view.isHidden && view.bounds.insetBy(dx: -4, dy: -4).contains(view.convert(point, from: self))
+    }
+
+    static func markerImage(_ completed: Bool) -> UIImage? {
+        UIImage(systemName: ReminderCompletionPresentation.symbol(completed),
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .regular))
     }
 
     func setCompleted(_ completed: Bool, animated: Bool) {
         let name = completed ? String(localized: "Mark Incomplete") : String(localized: "Mark Complete")
         let title = heading.text ?? ""
         marker.accessibilityLabel = String(localized: "\(name), \(title)")
-        let config = UIImage.SymbolConfiguration(pointSize: 21, weight: .regular)
-        let image = UIImage(systemName: ReminderCompletionPresentation.symbol(completed), withConfiguration: config)
+        let image = Self.markerImage(completed)
         let updates = {
             self.marker.setImage(image, for: .normal)
             self.heading.textColor = completed ? .secondaryLabel : .label

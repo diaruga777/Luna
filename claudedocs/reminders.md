@@ -142,7 +142,9 @@ list. Turn on **Change Notifications** to use one quiet trigger for adding,
 editing, moving, completing, reopening, or deleting reminders, including
 changes made through Shortcuts. Changes to lists, groups, sections, Smart
 Lists, and Luna’s default list also send it. Wallpaper edits send it when
-you finish editing. Notifications carry no reminder title or notes.
+you finish editing. The notification reads “Update wallpaper.” Tapping it
+opens Luna Reminders, which immediately opens Shortcuts. Notifications carry
+no reminder title or notes.
 
 Luna checks for changes made in Apple Reminders, widgets, or sync while the
 app runs and when it becomes active. iOS does not wake Luna for EventKit

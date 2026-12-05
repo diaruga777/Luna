@@ -36,7 +36,7 @@ final class ReminderChangeNotificationTests: XCTestCase {
             let delivered = try await waitForChanges(count: 4, excluding: baseline)
             XCTAssertEqual(operations(delivered), ["completed", "created", "deleted", "reopened"])
             XCTAssertTrue(delivered.allSatisfy {
-                $0.request.content.body.isEmpty && $0.request.content.sound == nil
+                $0.request.content.body == "Update wallpaper" && $0.request.content.sound == nil
                     && $0.request.content.interruptionLevel == .passive
             })
 

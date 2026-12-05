@@ -233,6 +233,7 @@ enum ReminderChangeNotifications {
     private static func deliver(_ operation: Operation) async -> Bool {
         let content = UNMutableNotificationContent()
         content.title = title
+        content.body = "Update wallpaper"
         content.interruptionLevel = .passive
         content.threadIdentifier = threadIdentifier
         content.userInfo = ["app": "reminders", "operation": operation.rawValue]

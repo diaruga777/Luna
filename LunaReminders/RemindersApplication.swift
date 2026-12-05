@@ -6,6 +6,7 @@ import WidgetKit
 @main
 final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     private var widgetRefresh: Task<Void, Never>?
+    private var shouldOpenShortcuts = false
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -14,6 +15,8 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(openShortcutsIfActive),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(checkCalendarChanges),
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
@@ -51,6 +54,23 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
             ReminderStore.shared.publishWidgetPreferences()
             WidgetCenter.shared.reloadTimelines(ofKind: ReminderWidgetInfo.kind)
         }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              response.notification.request.content.threadIdentifier == ReminderChangeNotifications.threadIdentifier else { return }
+        shouldOpenShortcuts = true
+        openShortcutsIfActive()
+    }
+
+    @objc private func openShortcutsIfActive() {
+        let application = UIApplication.shared
+        // A notification tap can arrive before Luna finishes coming to the foreground.
+        guard shouldOpenShortcuts, application.applicationState == .active,
+              let url = URL(string: "shortcuts://") else { return }
+        shouldOpenShortcuts = false
+        application.open(url)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

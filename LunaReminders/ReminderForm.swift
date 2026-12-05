@@ -3,6 +3,7 @@ import UIKit
 final class ReminderForm: UIView {
     private let stack = UIStackView()
     private let scroll = UIScrollView()
+    private weak var fadingRows: UIView?
     weak var initialScrollTarget: UIView?
 
     init(header: UIView? = nil) {
@@ -51,20 +52,34 @@ final class ReminderForm: UIView {
 
     func add(row: UIView) { stack.addArrangedSubview(row) }
 
-    func replaceRows(animated: Bool, _ addRows: @escaping () -> Void) {
-        let updates = {
-            self.stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        }
-        guard animated, window != nil, !UIAccessibility.isReduceMotionEnabled else {
-            updates()
-            addRows()
-            return
-        }
+    func replaceRows(animated: Bool, _ addRows: () -> Void) {
+        fadingRows?.removeFromSuperview()
         layoutIfNeeded()
-        UIView.transition(with: stack, duration: 0.28, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            updates()
+        let shouldFade = animated && window != nil && !UIAccessibility.isReduceMotionEnabled
+        let visibleRows = stack.convert(stack.bounds, to: scroll).intersection(scroll.bounds)
+        let outgoing = shouldFade && !visibleRows.isEmpty
+            ? scroll.resizableSnapshotView(from: visibleRows, afterScreenUpdates: false, withCapInsets: .zero)
+            : nil
+        if let outgoing {
+            outgoing.frame = scroll.convert(visibleRows, to: self)
+            outgoing.isUserInteractionEnabled = false
+            outgoing.accessibilityElementsHidden = true
+            addSubview(outgoing)
+            fadingRows = outgoing
+        }
+        UIView.performWithoutAnimation {
+            stack.layer.removeAllAnimations()
+            stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
             addRows()
-            self.layoutIfNeeded()
+            layoutIfNeeded()
+            stack.alpha = shouldFade ? 0 : 1
+        }
+        guard shouldFade else { return }
+        UIView.animate(withDuration: 0.09, delay: 0, options: [.curveLinear, .allowUserInteraction]) {
+            outgoing?.alpha = 0
+            self.stack.alpha = 1
+        } completion: { _ in
+            outgoing?.removeFromSuperview()
         }
     }
 

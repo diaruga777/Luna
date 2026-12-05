@@ -55,9 +55,7 @@ struct CreateLunaReminderSectionIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         let calendar = try store.list(id: list.id)
-        let section = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-            try ReminderSections.save(name: name, in: list.id)
-        }
+        let section = try ReminderSections.save(name: name, in: list.id)
         return .result(value: ReminderSectionEntity(section, list: ReminderListEntity(calendar)))
     }
 }

@@ -175,11 +175,12 @@ final class CalendarWallpaperTests: XCTestCase {
 
             let loaded = try CalendarWallpaperStore.shared.load(settings: options)
             XCTAssertEqual(loaded.agenda.map(\.title), ["Coffee"])
-            let configured = try await GenerateConfiguredWallpaperIntent().perform()
-            let dedicated = try await GenerateCalendarWallpaperIntent().perform()
-            let dedicatedPNG = try XCTUnwrap(dedicated.value?.data)
-            XCTAssertEqual(configured.value?.data, dedicatedPNG)
-            XCTAssertEqual(UIImage(data: dedicatedPNG)?.size,
+            let action = GenerateConfiguredWallpaperIntent()
+            action.wallpaperType = .calendar
+            let result = try await action.perform()
+            let png = try XCTUnwrap(result.value?.data)
+            XCTAssertEqual(png, try ReminderWallpaper.make(.calendar(loaded), settings: settings))
+            XCTAssertEqual(UIImage(data: png)?.size,
                            ReminderWallpaper.portraitPixels(for: ReminderWallpaper.deviceScreen))
 
             event.title = "Lunch"

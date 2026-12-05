@@ -31,7 +31,6 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
             refreshWidgets()
             ReminderChangeNotifications.checkForExternalChanges()
             ReminderAlarms.cancelInactiveReminders(in: .shared)
-            await ReminderCompletionNotifications.shared.refresh()
         }
     }
 
@@ -57,7 +56,7 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         let title = notification.request.content.title
-        return [ReminderCompletionNotifications.title, ReminderChangeNotifications.title].contains(title) ? .list : []
+        return title == ReminderChangeNotifications.title ? .list : []
     }
 }
 

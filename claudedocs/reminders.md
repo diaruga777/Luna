@@ -100,48 +100,23 @@ Drag or pinch to frame a photo.
 
 ## Shortcuts
 
-Wallpaper actions return a portrait PNG at the built-in display's native
-resolution. Pass the output to Apple's wallpaper action to use it on the
-Lock Screen.
+**Make Wallpaper** returns a portrait PNG at the device’s native resolution.
+Choose **Reminders**, **Note**, **Scribble**, or **Calendar**. Each type uses
+the settings saved in Luna Reminders, even when the editor is showing a
+different type. **Note** accepts optional text and **Scribble** accepts an
+optional image. Leave them blank to use the saved note or drawing. Pass the
+PNG to Apple’s wallpaper action to set it on the Lock Screen.
 
-- **Generate Configured Wallpaper** follows the selected content and settings
-  in Luna Reminders. Use it in an automation that should follow changes
-  between Reminders, Note, Scribble, and Calendar.
-- **Generate Reminder Wallpaper** reads incomplete reminders and uses Luna's
-  wallpaper settings. It shows the number of additional reminders if the list
-  exceeds the space or row limit. Shortcuts created before the wallpaper
-  editor can use **List Name** until wallpaper settings are saved in Luna.
-- **Generate Calendar Wallpaper** reads the selected calendars and uses the
-  saved Day or Week layout even when the editor is set to another content type.
-  Allow Calendar access in Luna Reminders before running this action.
-- **Generate Text Wallpaper** takes text and fits it to the same area as
-  reminders, using the saved Note style and wallpaper appearance.
-- **Generate Image Wallpaper** takes one image. It trims transparent borders
-  or margins of an even paper color around non-square images. Square
-  canvases keep the original placement of the artwork. Turn on **Use Text
-  Color** in Scribble to recolor the strokes.
-- **Create Scribble Canvas** returns the largest square PNG that fits the
-  wallpaper's content area on the current device. The canvas defaults to
-  white and accepts any six-digit hex color. Draw on the canvas, save it as
-  an image, and choose it under **Content → Scribble**.
+**Create Scribble Canvas** returns the largest square PNG that fits the
+wallpaper’s content area. It defaults to white and accepts a six-digit hex
+color. Draw on the canvas and choose the image under **Content → Scribble**.
+Note, Scribble, and the canvas action work without Reminders access. Allow
+Calendar access in Luna Reminders before making a Calendar wallpaper.
 
-The Note, Scribble, text, image, and canvas actions work without Reminders access.
-
-**Show Last Wallpaper Reminders** opens an interactive list in Shortcuts with
-up to 50 reminders from the last successful reminder wallpaper generation.
-It follows the wallpaper order and includes reminders beyond the image's space
-and row limits. Tap a circle to complete a reminder. Tap it again within four
-seconds to undo before the row disappears. Both taps skip Luna's notification
-triggers.
-
-For shortcuts that use the reminders as data, add **Get Last Wallpaper
-Reminders**. Feed its output into **Choose from List** with
-**Select Multiple** turned on, then pass the chosen reminders to **Complete
-Wallpaper Reminders**. Each choice has a title and an identifier. You can
-also pass identifiers to the action's **Reminder Identifiers** input. The list
-contains the rows that fit in the last successful **Generate Reminder
-Wallpaper** run, in the order they appeared. Generating a new reminder
-wallpaper replaces the saved list.
+**Quick Show Reminders** opens an interactive checklist in Shortcuts with up
+to 50 incomplete reminders. Pick a list or leave the picker blank to use your
+default list. Tap a circle to complete a reminder and tap it again within
+four seconds to undo.
 
 **Create Reminder** puts the title, list, and alert in one line. Choose a
 time, an all-day date, an arrival or departure, or **Custom** for combined
@@ -153,33 +128,25 @@ details in one step.
 **Create Reminder List** puts the list name and type inline. It can also add
 the new list to a Luna group and open the list when the shortcut runs.
 **Find Reminders** searches by text, list, due date, completion, flag, and tag.
-A shortcut can also open, edit, or delete lists, create or delete groups and
-sections, read reminder details, and get upcoming reminders. **Create Reminder
-Section** returns a section to use in **Create Reminder** or **Edit Reminder**.
-
-**Show Quick Reminder** opens a compact composer in Luna with the title
-field focused. It can start with a title or list from the shortcut. Pick a
-list, add notes, or tap Schedule, Location, or Flag before adding the reminder.
-**Open Reminder View** and **Search in Reminders** go straight to the workspace.
-The settings actions read or change Luna’s default list, sort order, and
-notification switches.
+**Get Reminder** returns reminder details. **Mark Reminder Completed** checks
+off a reminder. Set **Completed** to false to reopen it. Shortcuts can also
+edit or delete lists, create or delete groups and sections, and get upcoming
+reminders. **Create Reminder Section** returns a section to use in
+**Create Reminder** or **Edit Reminder**. **Open Reminder View** opens an
+overview such as Today or Scheduled.
 
 ## Change notifications
 
-Open **Automations** from More on the overview or the options menu inside a list.
-Switch on **Change Notifications** to send a quiet notification after Luna
-creates, edits, moves, completes, reopens, or deletes a reminder. Changes to
-lists, groups, sections, Smart Lists, and Luna’s default list also send it.
-Wallpaper edits also send it when you finish editing. Luna groups rapid edits
-into one notification. Notifications carry no title or notes from the reminder
-itself. Creations and updates made through Shortcuts skip the change trigger.
-Reminders completed through Shortcuts also skip the completion trigger.
+Open **Automations** from More on the overview or the options menu inside a
+list. Turn on **Change Notifications** to use one quiet trigger for adding,
+editing, moving, completing, reopening, or deleting reminders, including
+changes made through Shortcuts. Changes to lists, groups, sections, Smart
+Lists, and Luna’s default list also send it. Wallpaper edits send it when
+you finish editing. Notifications carry no reminder title or notes.
 
-Luna checks for changes from Apple Reminders or sync that affect the
-wallpaper’s selected or default list when it opens and while it runs. Newly
-discovered reminders are tracked silently. Later changes to those reminders
-can trigger a notification if they affect the wallpaper. iOS does not wake
-Luna for EventKit changes while Luna is suspended or closed.
+Luna checks for changes made in Apple Reminders, widgets, or sync while the
+app runs and when it becomes active. iOS does not wake Luna for EventKit
+changes while the app is suspended or closed.
 
 In Calendar mode, Change Notifications checks selected calendars when EventKit
 reports changes and when Luna becomes active. Luna also requests a short
@@ -190,19 +157,14 @@ and schedules the next refresh.
 
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.
-Run **Generate Configured Wallpaper** and pass the PNG to Apple’s wallpaper
-action. Add **Clear Reminder Change Notifications** as the last action to
-remove delivered change and completion notifications from Notification Center.
-Reminder alerts stay visible. In Reminders mode, each wallpaper run reads the
-selected list again.
+Run **Make Wallpaper** with the type you want, then pass the PNG to Apple’s
+wallpaper action. Add **Clear Trigger Notifications** as the final action to
+clear Luna Reminders triggers from Notification Center. Reminder alerts stay
+visible.
 
-**Completion Notifications** remains available for automations that filter
-for `Luna.reminders.reminder.completed`. Luna checks for these completions on
-EventKit changes while it runs and when it becomes active. iOS does not wake
-Luna for changes made in another app while Luna is suspended or closed. Open
-Luna Reminders to catch up on reminders that are still completed. The check
-revisits up to 24 hours before the latest detected completion to handle
-out-of-order sync changes without repeating notifications.
+Existing completion-only automations should switch their notification title
+filter from `Luna.reminders.reminder.completed` to `Luna.reminders.changed`.
+The new filter includes all reminder and wallpaper changes.
 
 ## Simulator checks
 

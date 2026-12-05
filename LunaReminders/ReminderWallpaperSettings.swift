@@ -1,3 +1,4 @@
+import AppIntents
 import EventKit
 import ImageIO
 import UIKit
@@ -317,4 +318,11 @@ enum ReminderWallpaperPhoto {
     }
 
     private static var file: URL { folder.appending(path: "Background.jpg") }
+}
+
+extension ReminderWallpaperSettings.ContentMode: AppEnum {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Wallpaper Type"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .reminders: "Reminders", .note: "Note", .scribble: "Scribble", .calendar: "Calendar"
+    ]
 }

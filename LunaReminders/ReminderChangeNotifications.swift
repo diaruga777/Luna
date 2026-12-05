@@ -17,11 +17,11 @@ enum ReminderChangeNotifications {
     static let didCommit = Notification.Name("LunaRemindersDidCommit")
     private static let identifierPrefix = "luna.reminders.changed."
     private static let key = "reminders.changeNotifications"
-    @TaskLocal static var isIntentMutation = false
     private static var enablement = UUID()
     private static var wallpaperUpdate: Task<Void, Never>?
     private static var externalCheck: Task<Void, Never>?
     private static var calendarCheck: Task<Void, Never>?
+    private static let reminderSnapshotKey = "reminders.changeSnapshot"
     private static let calendarSnapshotKey = "reminders.calendarWallpaperSnapshot"
 
     private struct CalendarSnapshot: Codable {
@@ -35,54 +35,51 @@ enum ReminderChangeNotifications {
             return presentation != previous.presentation || reachedBoundary
         }
     }
-    private static var wallpaperSnapshot: WallpaperSnapshot?
-    private static var needsBaseline = true
+    private static var needsBaseline = false
 
-    private struct WallpaperSnapshot {
-        struct Presentation: Equatable {
-            let listID: String?
-            let heading: String?
-            let rows: [ReminderWallpaper.Row]
-            let total: Int
-        }
+    private struct ReminderState: Encodable {
+        let id: String
+        let listID: String
+        let title: String?
+        let notes: String?
+        let completed: Bool
+        let completionDate: Date?
+        let modified: Date?
+        let due: DateComponents?
+        let priority: Int
 
-        let presentation: Presentation
-        let knownReminderIDs: Set<String>
-
-        @MainActor
-        static func load(comparingTo previous: Self?) async throws -> (snapshot: Self, changed: Bool) {
-            let store = ReminderStore.shared
-            let settings = ReminderWallpaperSettings.load() ?? .init()
-            let calendar = try? store.list(id: settings.listID)
-            // Include completed reminders and other lists so reopening or moving a known reminder still triggers.
-            let reminders = try await store.reminders()
-            let knownReminderIDs = Set(reminders.map(\.calendarItemIdentifier))
-            let listReminders = reminders.filter {
-                !$0.isCompleted && $0.calendar.calendarIdentifier == calendar?.calendarIdentifier
-            }
-            let order = settings.sortOrder(fallback: store.reminderOrder)
-            let now = Date.now
-
-            func presentation(for reminders: [EKReminder]) -> Presentation {
-                let list = ReminderWallpaper.List(heading: calendar?.title ?? "", reminders: reminders)
-                let rows = list.rows(using: settings, order: order, now: now).prefix(max(0, settings.rowLimit))
-                return Presentation(listID: calendar?.calendarIdentifier,
-                                    heading: settings.showHeading && settings.listID != nil ? calendar?.title : nil,
-                                    rows: Array(rows), total: reminders.count)
-            }
-
-            let current = presentation(for: listReminders)
-            let snapshot = Self(presentation: current, knownReminderIDs: knownReminderIDs)
-            guard let previous, previous.presentation != current else { return (snapshot, false) }
-            // Ignore newly discovered reminders before applying the wallpaper's row limit.
-            let knownReminders = listReminders.filter { previous.knownReminderIDs.contains($0.calendarItemIdentifier) }
-            let comparable = knownReminders.count == listReminders.count ? current : presentation(for: knownReminders)
-            return (snapshot, previous.presentation != comparable)
+        init(_ reminder: EKReminder) {
+            id = reminder.calendarItemIdentifier
+            listID = reminder.calendar.calendarIdentifier
+            title = reminder.title
+            notes = reminder.notes
+            completed = reminder.isCompleted
+            completionDate = reminder.completionDate
+            modified = reminder.lastModifiedDate
+            due = reminder.dueDateComponents
+            priority = reminder.priority
         }
     }
+
+    private static func reminderFingerprint() async throws -> Data {
+        let reminders = try await ReminderStore.shared.reminders()
+        let states = reminders.map(ReminderState.init).sorted { $0.id < $1.id }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return Data(SHA256.hash(data: try encoder.encode(states)))
+    }
+
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "LunaReminders", category: "Automations")
 
-    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: key) }
+    static var isEnabled: Bool {
+        let defaults = UserDefaults.standard
+        let legacyKey = "reminders.completionNotifications"
+        if defaults.data(forKey: legacyKey) != nil {
+            defaults.set(true, forKey: key)
+            defaults.removeObject(forKey: legacyKey)
+        }
+        return defaults.bool(forKey: key)
+    }
 
     static func setEnabled(_ enabled: Bool) async throws {
         guard enabled != isEnabled else { return }
@@ -97,14 +94,14 @@ enum ReminderChangeNotifications {
             calendarCheck?.cancel()
             CalendarWallpaperRefresh.schedule(at: nil)
             UserDefaults.standard.removeObject(forKey: calendarSnapshotKey)
-            wallpaperSnapshot = nil
-            needsBaseline = true
+            UserDefaults.standard.removeObject(forKey: reminderSnapshotKey)
+            needsBaseline = false
             let disabledSession = enablement
             let center = UNUserNotificationCenter.current()
             let delivered = await center.deliveredNotifications()
             guard enablement == disabledSession else { return }
             center.removeDeliveredNotifications(withIdentifiers: delivered.filter {
-                $0.request.identifier.hasPrefix(identifierPrefix)
+                $0.request.content.threadIdentifier == threadIdentifier
             }.map(\.request.identifier))
         }
     }
@@ -134,22 +131,16 @@ enum ReminderChangeNotifications {
 
     static func committed(_ operation: Operation) {
         NotificationCenter.default.post(name: didCommit, object: nil)
-        if operation == .completed {
-            Task { await ReminderCompletionNotifications.shared.refresh() }
-        }
         guard isEnabled else { return }
         needsBaseline = true
         checkForExternalChanges()
-        if !isIntentMutation { post(operation) }
+        post(operation)
     }
 
     static func wallpaperDidChange() {
         guard isEnabled else { return }
-        needsBaseline = true
-        checkForExternalChanges()
+        checkForCalendarChanges()
         wallpaperUpdate?.cancel()
-        let settings = ReminderWallpaperSettings.load() ?? .init()
-        guard settings.mode != .calendar || CalendarWallpaperStore.authorization == .fullAccess else { return }
         wallpaperUpdate = Task {
             // Continuous color and slider updates should trigger one render when editing pauses.
             try? await Task.sleep(for: .milliseconds(400))
@@ -168,10 +159,12 @@ enum ReminderChangeNotifications {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             do {
-                let (snapshot, changed) = try await WallpaperSnapshot.load(comparingTo: wallpaperSnapshot)
+                let snapshot = try await reminderFingerprint()
                 guard !Task.isCancelled else { return }
-                wallpaperSnapshot = snapshot
-                if changed && !needsBaseline { post(.externalChange) }
+                let defaults = UserDefaults.standard
+                let previous = defaults.data(forKey: reminderSnapshotKey)
+                defaults.set(snapshot, forKey: reminderSnapshotKey)
+                if let previous, previous != snapshot, !needsBaseline { post(.externalChange) }
                 needsBaseline = false
             } catch {
                 log.error("Couldn’t check for reminder changes: \(error.localizedDescription, privacy: .public)")

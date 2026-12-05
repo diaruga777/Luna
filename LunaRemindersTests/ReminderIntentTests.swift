@@ -85,7 +85,7 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertEqual(try ReminderGroups.group(id: group.id).listIDs, [list.id])
     }
 
-    func testReminderWallpaperUsesSavedSettingsAndSupportsLegacyListNames() async throws {
+    func testReminderWallpaperUsesSavedSettingsAndDefaultList() async throws {
         let fixture = try SimulatorReminderFixture()
         let inbox = try fixture.makeList()
         let errands = try fixture.makeList()
@@ -116,22 +116,13 @@ final class ReminderIntentTests: XCTestCase {
         try fixture.add("Apple from the market", to: errands, priority: 1)
 
         let size = ReminderWallpaper.portraitPixels(for: ReminderWallpaper.deviceScreen)
-        let implicit = try await GenerateReminderWallpaperIntent().perform()
+        let implicit = try await GenerateConfiguredWallpaperIntent().perform()
         let implicitFile = try XCTUnwrap(implicit.value)
         let titles = ["Water plants", "Read library book"].map { ReminderWallpaper.Row(title: $0) }
         let expectedDefault = try ReminderWallpaper.png(.reminders("Reminders", titles, total: 2),
                                                         pixels: size, settings: .init())
         XCTAssertEqual(implicitFile.type, .png)
         XCTAssertEqual(implicitFile.data, expectedDefault)
-
-        let action = GenerateReminderWallpaperIntent()
-        action.listName = " " + errands.title.uppercased() + " "
-        let legacy = try await action.perform()
-        let legacyFile = try XCTUnwrap(legacy.value)
-        let legacyRows = ["Apple from the market", "Buy a notebook"].map { ReminderWallpaper.Row(title: $0) }
-        let expectedLegacy = try ReminderWallpaper.png(.reminders(errands.title, legacyRows, total: 2),
-                                                       pixels: size, settings: .init())
-        XCTAssertEqual(legacyFile.data, expectedLegacy)
 
         var settings = ReminderWallpaperSettings()
         settings.listID = errands.calendarIdentifier
@@ -144,8 +135,7 @@ final class ReminderIntentTests: XCTestCase {
         settings.firstColor = .init(.purple)
         try ReminderWallpaperSettings.save(settings)
 
-        action.listName = inbox.title
-        let configured = try await action.perform()
+        let configured = try await GenerateConfiguredWallpaperIntent().perform()
         let file = try XCTUnwrap(configured.value)
         let dueLabel = date.formatted(date: .abbreviated, time: .shortened)
         let alertLabel = date.addingTimeInterval(-900).formatted(date: .abbreviated, time: .shortened)
@@ -173,146 +163,71 @@ final class ReminderIntentTests: XCTestCase {
         let empty = try await ReminderWallpaper.load(listID: settings.listID, from: store)
         XCTAssertTrue(empty.reminders.isEmpty)
 
-        let before = try await GenerateReminderWallpaperIntent().perform()
+        let before = try await GenerateConfiguredWallpaperIntent().perform()
         let changed = expectation(forNotification: .EKEventStoreChanged, object: nil)
         let reminder = try fixture.add("Written outside Luna", to: list)
         await fulfillment(of: [changed], timeout: 5)
         let read = try await ReminderWallpaper.load(listID: settings.listID, from: store)
         XCTAssertEqual(read.reminders.map(\.title), ["Written outside Luna"])
-        let after = try await GenerateReminderWallpaperIntent().perform()
+        let after = try await GenerateConfiguredWallpaperIntent().perform()
         XCTAssertNotEqual(before.value?.data, after.value?.data)
 
         let completed = expectation(forNotification: .EKEventStoreChanged, object: nil)
         reminder.isCompleted = true
         try fixture.save(reminder)
         await fulfillment(of: [completed], timeout: 5)
-        let final = try await GenerateReminderWallpaperIntent().perform()
+        let final = try await GenerateConfiguredWallpaperIntent().perform()
         XCTAssertEqual(before.value?.data, final.value?.data)
     }
 
-    func testWallpaperSnippetKeepsSnapshotOrderDuringUndoAndRemovesExpiredCompletion() async throws {
+    func testQuickShowReadsSelectedListAndKeepsCompletedRowInPlaceDuringUndo() async throws {
         let fixture = try SimulatorReminderFixture()
         let list = try fixture.makeList()
+        let other = try fixture.makeList()
         let defaults = UserDefaults.standard
-        let key = "reminders.lastGeneratedWallpaperReminders"
-        let previous = defaults.data(forKey: key)
+        let previousDefault = defaults.string(forKey: "reminders.defaultListID")
+        let previousOrder = defaults.string(forKey: "reminders.order")
         defer {
-            defaults.set(previous, forKey: key)
+            defaults.set(previousDefault, forKey: "reminders.defaultListID")
+            defaults.set(previousOrder, forKey: "reminders.order")
             fixture.remove(list)
+            fixture.remove(other)
         }
+        defaults.set(list.calendarIdentifier, forKey: "reminders.defaultListID")
+        defaults.set(ReminderOrder.title.rawValue, forKey: "reminders.order")
+        let first = try fixture.add("Apple", to: list)
+        try fixture.add("Zebra", to: list)
+        try fixture.add("Elsewhere", to: other)
 
-        let first = try fixture.add("Zebra", to: list)
-        let second = try fixture.add("Apple", to: list)
-        // Use the array format saved by earlier builds.
-        let snapshot = [first, second].map { ["id": $0.calendarItemIdentifier, "title": $0.title ?? ""] }
-        defaults.set(try JSONEncoder().encode(snapshot), forKey: key)
-        let rows = LastWallpaperRemindersSnippetIntent.rows()
-        XCTAssertEqual(rows.map(\.title), ["Zebra", "Apple"])
+        let show = ShowLastWallpaperRemindersIntent()
+        _ = try await show.perform()
+        show.list = ReminderListEntity(other)
+        _ = try await show.perform()
+        let otherRows = try await QuickRemindersSnippetIntent.rows(listID: other.calendarIdentifier)
+        XCTAssertEqual(otherRows.map(\.title), ["Elsewhere"])
 
-        let complete = SetWallpaperSnippetCompletionIntent(row: try XCTUnwrap(rows.first))
+        let id = list.calendarIdentifier
+        let rows = try await QuickRemindersSnippetIntent.rows(listID: id)
+        XCTAssertEqual(rows.map(\.title), ["Apple", "Zebra"])
+        let complete = SetQuickReminderCompletionIntent(row: try XCTUnwrap(rows.first))
         _ = try await complete.perform()
         _ = try await complete.perform()
-        let checked = LastWallpaperRemindersSnippetIntent.rows()
-        XCTAssertEqual(checked.map(\.title), ["Zebra", "Apple"])
+        let checked = try await QuickRemindersSnippetIntent.rows(listID: id)
+        XCTAssertEqual(checked.map(\.title), ["Apple", "Zebra"])
         let pending = try XCTUnwrap(checked.first)
         XCTAssertTrue(pending.completed)
-        XCTAssertTrue(try ReminderStore.shared.reminder(id: pending.id).isCompleted)
-
-        let undo = SetWallpaperSnippetCompletionIntent(row: pending)
-        _ = try await undo.perform()
-        XCTAssertFalse(try ReminderStore.shared.reminder(id: pending.id).isCompleted)
-        XCTAssertEqual(LastWallpaperRemindersSnippetIntent.rows().map(\.completed), [false, false])
-
-        _ = try await complete.perform()
-        _ = try await undo.perform()
-        XCTAssertTrue(try ReminderStore.shared.reminder(id: pending.id).isCompleted)
-        let current = try XCTUnwrap(LastWallpaperRemindersSnippetIntent.rows().first)
-        let lateUndo = SetWallpaperSnippetCompletionIntent(row: current)
-        let saved = try XCTUnwrap(ReminderWallpaper.lastGeneratedReminders.first?.completion)
-        try ReminderWallpaper.recordCompletion(.init(token: saved.token, undo: saved.undo, expires: .distantPast),
-                                               for: pending.id, generationID: nil)
-        XCTAssertEqual(LastWallpaperRemindersSnippetIntent.rows().map(\.title), ["Apple"])
-        _ = try await lateUndo.perform()
-        XCTAssertTrue(try ReminderStore.shared.reminder(id: pending.id).isCompleted)
-    }
-
-    func testWallpaperSelectionIncludesOnlyDrawnRowsAndCompletesChosenReminders() async throws {
-        let fixture = try SimulatorReminderFixture()
-        let list = try fixture.makeList()
-        let previousSettings = ReminderWallpaperSettings.load()
-        let defaults = UserDefaults.standard
-        let snapshotKey = "reminders.lastGeneratedWallpaperReminders"
-        let previousSnapshot = defaults.data(forKey: snapshotKey)
-        defer {
-            try? ReminderWallpaperSettings.save(previousSettings)
-            defaults.set(previousSnapshot, forKey: snapshotKey)
-            fixture.remove(list)
-        }
-
-        defaults.removeObject(forKey: snapshotKey)
-        let get = GetLastWallpaperRemindersIntent()
-        let before = try await get.perform()
-        XCTAssertEqual(before.value?.count, 0)
-
-        var settings = ReminderWallpaperSettings()
-        settings.listID = list.calendarIdentifier
-        settings.order = .title
-        settings.rowLimit = ReminderWallpaperSettings.rowRange.upperBound
-        settings.textSize = .extraLarge
-        settings.metadata = [.notes]
-        try ReminderWallpaperSettings.save(settings)
-        let reminders = try (1...53).map { index in
-            try fixture.add(String(format: "Reminder %02d", index), to: list, notes: "Notes")
-        }
-
-        _ = try await GenerateReminderWallpaperIntent().perform()
-        let result = try await get.perform()
-        let shown = try XCTUnwrap(result.value)
-        XCTAssertGreaterThan(shown.count, 2)
-        XCTAssertLessThan(shown.count, settings.rowLimit)
-        XCTAssertEqual(shown.map(\.identifier), reminders.prefix(shown.count).map(\.calendarItemIdentifier))
-        XCTAssertEqual(shown.map(\.title), reminders.prefix(shown.count).map { $0.title ?? "" })
-        let snippet = LastWallpaperRemindersSnippetIntent.rows()
-        XCTAssertEqual(snippet.map(\.id), reminders.prefix(50).map(\.calendarItemIdentifier))
-
-        let overflow = try XCTUnwrap(snippet.last)
-        _ = try await SetWallpaperSnippetCompletionIntent(row: overflow).perform()
-        let checkedOverflow = try XCTUnwrap(LastWallpaperRemindersSnippetIntent.rows().last)
-        XCTAssertTrue(checkedOverflow.completed)
-        _ = try await SetWallpaperSnippetCompletionIntent(row: checkedOverflow).perform()
-
-        let complete = CompleteWallpaperRemindersIntent()
-        complete.reminders = []
-        _ = try await complete.perform()
         let store = ReminderStore.shared
-        XCTAssertFalse(try store.reminder(id: shown[0].id).isCompleted)
+        XCTAssertTrue(try store.reminder(id: first.calendarItemIdentifier).isCompleted)
 
-        complete.reminders = [shown[0]]
-        complete.identifiers = [shown[2].identifier, shown[0].identifier, "missing-id"]
+        let undo = SetQuickReminderCompletionIntent(row: pending)
+        _ = try await undo.perform()
+        XCTAssertFalse(try store.reminder(id: pending.id).isCompleted)
+
         _ = try await complete.perform()
-        for (index, reminder) in reminders.enumerated() {
-            XCTAssertEqual(try store.reminder(id: reminder.calendarItemIdentifier).isCompleted, [0, 2].contains(index))
-        }
-        let unchangedSnapshot = try await get.perform()
-        XCTAssertEqual(unchangedSnapshot.value?.map(\.id), shown.map(\.id))
-
-        settings.listID = UUID().uuidString
-        try ReminderWallpaperSettings.save(settings)
-        do {
-            _ = try await GenerateReminderWallpaperIntent().perform()
-            XCTFail("Expected generation to fail for a missing list.")
-        } catch ReminderProblem.missingList {}
-        let afterFailure = try await get.perform()
-        XCTAssertEqual(afterFailure.value?.map(\.id), shown.map(\.id))
-
-        let emptyList = try fixture.makeList()
-        defer { fixture.remove(emptyList) }
-        settings.listID = emptyList.calendarIdentifier
-        try ReminderWallpaperSettings.save(settings)
-        _ = try await GenerateReminderWallpaperIntent().perform()
-        let emptySnapshot = try await get.perform()
-        XCTAssertEqual(emptySnapshot.value?.count, 0)
-        XCTAssertTrue(LastWallpaperRemindersSnippetIntent.rows().isEmpty)
+        _ = try await undo.perform()
+        XCTAssertTrue(try store.reminder(id: pending.id).isCompleted)
+        let expired = try await QuickRemindersSnippetIntent.rows(listID: id, now: .distantFuture)
+        XCTAssertEqual(expired.map(\.title), ["Zebra"])
     }
 
     func testNoteIntentsReturnNativeSizePNGsAndRejectInvalidInput() async throws {
@@ -320,14 +235,16 @@ final class ReminderIntentTests: XCTestCase {
         defer { try? ReminderWallpaperSettings.save(previousSettings) }
         try ReminderWallpaperSettings.save(.init())
 
-        let text = GenerateTextWallpaperIntent()
+        let text = GenerateConfiguredWallpaperIntent()
+        text.wallpaperType = .note
         text.text = "Pick up keys\nBring notebook"
         let textResult = try await text.perform()
         let textFile = try XCTUnwrap(textResult.value)
         try assertWallpaperFile(textFile)
-        XCTAssertEqual(textFile.data, try ReminderWallpaper.make(.text(text.text)))
+        XCTAssertEqual(textFile.data, try ReminderWallpaper.make(.text(try XCTUnwrap(text.text))))
 
-        let image = GenerateImageWallpaperIntent()
+        let image = GenerateConfiguredWallpaperIntent()
+        image.wallpaperType = .scribble
         let drawing = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 100)).pngData { context in
             UIColor.black.setFill()
             context.fill(CGRect(x: 25, y: 12, width: 46, height: 18))
@@ -336,8 +253,18 @@ final class ReminderIntentTests: XCTestCase {
         let imageResult = try await image.perform()
         let imageFile = try XCTUnwrap(imageResult.value)
         try assertWallpaperFile(imageFile)
-        let cropped = try WallpaperNoteImage.load(fileURL: nil) { drawing }
-        XCTAssertEqual(imageFile.data, try ReminderWallpaper.make(.image(cropped)))
+        let source = try WallpaperNoteImage.loadSource(fileURL: nil) { drawing }
+        XCTAssertEqual(imageFile.data, try ReminderWallpaper.make(.scribble(WallpaperScribble(source))))
+        let scribbleFile = ReminderWallpaperPhoto.folder.appending(path: "Scribble.png")
+        let previous = try? Data(contentsOf: scribbleFile)
+        defer {
+            if let previous { try? WallpaperScribble.save(previous) }
+            else { try? FileManager.default.removeItem(at: scribbleFile) }
+        }
+        try WallpaperScribble.save(drawing)
+        image.image = nil
+        let savedScribble = try await image.perform()
+        XCTAssertEqual(savedScribble.value?.data, imageFile.data)
         XCTAssertNotEqual(imageFile.data, textFile.data)
 
         text.text = " \n\t"
@@ -356,12 +283,14 @@ final class ReminderIntentTests: XCTestCase {
         let previous = ReminderWallpaperSettings.load()
         defer { try? ReminderWallpaperSettings.save(previous) }
         var settings = ReminderWallpaperSettings()
-        settings.contentMode = .note
+        settings.contentMode = .calendar
         settings.noteText = "Meet at the picnic table"
         settings.noteAlignment = .center
         settings.noteFrame = .init(border: true, fill: true, rounded: true)
         try ReminderWallpaperSettings.save(settings)
-        let configured = try await GenerateConfiguredWallpaperIntent().perform()
+        let action = GenerateConfiguredWallpaperIntent()
+        action.wallpaperType = .note
+        let configured = try await action.perform()
         let file = try XCTUnwrap(configured.value)
         try assertWallpaperFile(file)
         XCTAssertEqual(file.data, try ReminderWallpaper.make(.text("Meet at the picnic table"), settings: settings))

@@ -2,7 +2,7 @@ import AppIntents
 import EventKit
 
 struct GetLunaReminderDetailsIntent: AppIntent {
-    static let title: LocalizedStringResource = "Get Details of Reminders"
+    static let title: LocalizedStringResource = "Get Reminder"
     static let description = IntentDescription("Read the current details of reminders. Choose a property from the result to use in another action.")
     @Parameter(title: "Reminders") var reminders: [LunaReminderEntity]
 

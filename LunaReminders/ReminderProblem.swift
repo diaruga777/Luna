@@ -1,7 +1,7 @@
 import Foundation
 
 enum ReminderProblem: LocalizedError {
-    case permission, calendarPermission, notificationsDenied, noDefaultList, missingList, duplicateList, fetchFailed
+    case permission, calendarPermission, notificationsDenied, noDefaultList, missingList, fetchFailed
     case emptyText, textTooLong, invalidNoteImage, wallpaperFailed, photoFailed, invalidCanvasColor
 
     case readOnly, emptyListName, noAccount, invalidLink, placeNotFound, missingPlace, invalidRadius, missingAlertDate
@@ -43,7 +43,6 @@ enum ReminderProblem: LocalizedError {
         case .notificationsDenied: return String(localized: "Allow notifications for Luna Reminders in Settings, then try again.")
         case .noDefaultList: return String(localized: "Choose a list, or set a default list in Settings.")
         case .missingList: return String(localized: "That reminder list could not be found.")
-        case .duplicateList: return String(localized: "More than one list has that name. Choose a list in Luna Reminders.")
         case .fetchFailed: return String(localized: "Couldn’t load your reminders. Try again.")
         case .emptyText: return String(localized: "Enter some text for the wallpaper.")
         case .textTooLong: return String(localized: "This note is too long to fit. Shorten it and try again.")

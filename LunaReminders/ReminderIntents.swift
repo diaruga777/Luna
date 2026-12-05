@@ -281,89 +281,19 @@ struct CreateLunaReminderIntent: AppIntent {
         details.alarmID = alarm
         var savedAlarm = false
         defer { if !savedAlarm { ReminderAlarms.cancel(alarm) } }
-        let reminder = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-            let reminder = try store.save(draft, notify: false)
-            defer { ReminderChangeNotifications.committed(.created) }
-            if !details.isEmpty {
-                try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier, newPhotos: images)
-                savedAlarm = true
-            }
-            return reminder
+        let reminder = try store.save(draft, notify: false)
+        defer { ReminderChangeNotifications.committed(.created) }
+        if !details.isEmpty {
+            try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier, newPhotos: images)
+            savedAlarm = true
         }
         return .result(value: LunaReminderEntity(reminder))
     }
 }
 
-struct GenerateReminderWallpaperIntent: AppIntent {
-    static let title: LocalizedStringResource = "Generate Reminder Wallpaper"
-    static let description = IntentDescription(
-        "Make a Lock Screen PNG using the wallpaper settings in Luna Reminders."
-    )
-    static let openAppWhenRun = false
-
-    @Parameter(title: "List Name", description: "Used until you save wallpaper settings in Luna Reminders.")
-    var listName: String?
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Generate reminder wallpaper") { \.$listName }
-    }
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let png = try await ReminderWallpaper.generate(listName: listName, store: .shared)
-        return .result(value: IntentFile(data: png, filename: "Luna Reminders.png", type: .png))
-    }
-}
-
-struct GenerateTextWallpaperIntent: AppIntent {
-    static let title: LocalizedStringResource = "Generate Text Wallpaper"
-    static let description = IntentDescription("Fit a text note on a Lock Screen wallpaper.")
-    static let openAppWhenRun = false
-
-    @Parameter(title: "Text", requestValueDialog: "What should the wallpaper say?")
-    var text: String
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Make a wallpaper with \(\.$text)")
-    }
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let png = try ReminderWallpaper.make(.text(text))
-        return .result(value: IntentFile(data: png, filename: "Luna Text.png", type: .png))
-    }
-}
-
-struct GenerateImageWallpaperIntent: AppIntent {
-    static let title: LocalizedStringResource = "Generate Image Wallpaper"
-    static let description = IntentDescription("Frame an image of a handwritten or drawn note for the Lock Screen.")
-    static let openAppWhenRun = false
-
-    @Parameter(title: "Image", supportedContentTypes: [.image])
-    var image: IntentFile
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Make a wallpaper with \(\.$image)")
-    }
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let source = try WallpaperNoteImage.loadSource(fileURL: image.fileURL) { image.data }
-        let settings = ReminderWallpaperSettings.load() ?? .init()
-        let content: ReminderWallpaper.Content
-        if source.width == source.height || settings.scribbleInk != nil {
-            content = .scribble(WallpaperScribble(source))
-        } else {
-            content = .image(try WallpaperNoteImage.cropped(source))
-        }
-        let png = try ReminderWallpaper.make(content, settings: settings)
-        return .result(value: IntentFile(data: png, filename: "Luna Note.png", type: .png))
-    }
-}
-
 struct ClearReminderChangeNotificationsIntent: AppIntent {
-    static let title: LocalizedStringResource = "Clear Reminder Change Notifications"
-    static let description = IntentDescription("Clear change and completion notifications from Notification Center. Reminder alerts stay visible.")
+    static let title: LocalizedStringResource = "Clear Trigger Notifications"
+    static let description = IntentDescription("Clear Luna Reminders trigger notifications from Notification Center.")
 
     func perform() async throws -> some IntentResult {
         await ReminderChangeNotifications.clearDelivered()
@@ -376,30 +306,15 @@ struct RemindersShortcuts: AppShortcutsProvider {
         AppShortcut(intent: CreateLunaReminderIntent(),
                     phrases: ["Create a reminder in \(.applicationName)", "Add a task in \(.applicationName)"],
                     shortTitle: "Create Reminder", systemImageName: "plus.circle")
-        AppShortcut(intent: GenerateReminderWallpaperIntent(),
-                    phrases: ["Make a reminder wallpaper in \(.applicationName)"],
-                    shortTitle: "Reminder Wallpaper", systemImageName: "list.bullet")
+        AppShortcut(intent: GenerateConfiguredWallpaperIntent(),
+                    phrases: ["Make a wallpaper in \(.applicationName)"],
+                    shortTitle: "Make Wallpaper", systemImageName: "rectangle.portrait")
         AppShortcut(intent: ShowLastWallpaperRemindersIntent(),
-                    phrases: ["Show wallpaper reminders in \(.applicationName)"],
-                    shortTitle: "Wallpaper Reminders", systemImageName: "checklist")
-        AppShortcut(intent: GenerateCalendarWallpaperIntent(),
-                    phrases: ["Make a calendar wallpaper in \(.applicationName)"],
-                    shortTitle: "Calendar Wallpaper", systemImageName: "calendar")
-        AppShortcut(intent: GenerateTextWallpaperIntent(),
-                    phrases: ["Make a text wallpaper in \(.applicationName)"],
-                    shortTitle: "Text Wallpaper", systemImageName: "text.alignleft")
-        AppShortcut(intent: GenerateImageWallpaperIntent(),
-                    phrases: ["Make an image wallpaper in \(.applicationName)"],
-                    shortTitle: "Image Wallpaper", systemImageName: "photo")
-        AppShortcut(intent: ShowLunaQuickReminderIntent(),
-                    phrases: ["Show quick reminder in \(.applicationName)"],
-                    shortTitle: "Quick Reminder", systemImageName: "square.and.pencil")
+                    phrases: ["Quick show reminders in \(.applicationName)"],
+                    shortTitle: "Quick Show Reminders", systemImageName: "checklist")
         AppShortcut(intent: OpenLunaReminderViewIntent(),
                     phrases: ["Open \(\.$view) in \(.applicationName)"],
                     shortTitle: "Open View", systemImageName: "list.bullet")
-        AppShortcut(intent: GenerateConfiguredWallpaperIntent(),
-                    phrases: ["Make my wallpaper in \(.applicationName)"],
-                    shortTitle: "Configured Wallpaper", systemImageName: "rectangle.portrait")
         AppShortcut(intent: CreateScribbleCanvasIntent(),
                     phrases: ["Make a scribble canvas in \(.applicationName)"],
                     shortTitle: "Scribble Canvas", systemImageName: "scribble")

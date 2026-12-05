@@ -153,13 +153,10 @@ struct CreateLunaReminderListIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         let parent = try group.map { try ReminderGroups.group(id: $0.id) }
-        let list = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-            let list = try store.saveList(name: name, color: RemindersStyle.deepTeal.cgColor,
-                                          profile: ReminderListProfile(kind: kind))
-            if let parent {
-                try ReminderGroups.addList(list.calendarIdentifier, to: parent)
-            }
-            return list
+        let list = try store.saveList(name: name, color: RemindersStyle.deepTeal.cgColor,
+                                      profile: ReminderListProfile(kind: kind))
+        if let parent {
+            try ReminderGroups.addList(list.calendarIdentifier, to: parent)
         }
         home?.open(.list(list.calendarIdentifier))
         return .result(value: ReminderListEntity(list))
@@ -280,9 +277,7 @@ struct EditLunaReminderIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         if detail == .completed {
-            try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-                try store.setCompletion(reminder.id, completed: completed)
-            }
+            try store.setCompletion(reminder.id, completed: completed)
             return .result(value: LunaReminderEntity(try store.reminder(id: reminder.id)))
         }
 
@@ -351,9 +346,7 @@ struct EditLunaReminderIntent: AppIntent {
         // A committed EventKit edit still needs a refresh if saving Luna's metadata fails.
         defer {
             if updateReminder || changedDetails {
-                ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-                    ReminderChangeNotifications.committed(.edited)
-                }
+                ReminderChangeNotifications.committed(.edited)
             }
         }
         let id = updated.calendarItemIdentifier
@@ -372,7 +365,7 @@ struct EditLunaReminderIntent: AppIntent {
 }
 
 struct SetLunaReminderCompletionIntent: AppIntent {
-    static let title: LocalizedStringResource = "Set Reminder Completion"
+    static let title: LocalizedStringResource = "Mark Reminder Completed"
     static let description = IntentDescription("Complete a reminder or move it back to your active reminders.")
 
     @Parameter(title: "Reminder") var reminder: LunaReminderEntity
@@ -386,30 +379,7 @@ struct SetLunaReminderCompletionIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let store = ReminderStore.shared
         try await store.requireAccess()
-        try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-            try store.setCompletion(reminder.id, completed: completed)
-        }
-        return .result()
-    }
-}
-
-struct MoveLunaRemindersIntent: AppIntent {
-    static let title: LocalizedStringResource = "Move Reminders"
-    static let description = IntentDescription("Move reminders to a different list.")
-    @Parameter(title: "Reminders") var reminders: [LunaReminderEntity]
-    @Parameter(title: "List") var list: ReminderListEntity
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Move \(\.$reminders) to \(\.$list)")
-    }
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        let store = ReminderStore.shared
-        try await store.requireAccess()
-        try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-            try store.moveReminders(reminders.map(\.id), to: list.id)
-        }
+        try store.setCompletion(reminder.id, completed: completed)
         return .result()
     }
 }
@@ -430,25 +400,6 @@ struct RemoveLunaRemindersIntent: AppIntent {
         try await store.requireAccess()
         try await requestConfirmation(dialog: "Delete \(reminders.count) reminders?")
         try store.deleteReminders(reminders.map(\.id))
-        return .result()
-    }
-}
-
-struct OpenLunaReminderListIntent: OpenIntent {
-    static let title: LocalizedStringResource = "Open Reminder List"
-    static let description = IntentDescription("Show a reminder list in Luna.")
-    @Parameter(title: "List") var target: ReminderListEntity
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Open \(\.$target)")
-    }
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        let store = ReminderStore.shared
-        try await store.requireAccess()
-        _ = try store.list(id: target.id)
-        try ReminderIntentNavigation.home().open(.list(target.id))
         return .result()
     }
 }
@@ -474,10 +425,8 @@ struct RenameLunaReminderListIntent: AppIntent {
         let current = try store.list(id: list.id)
         var profile = ReminderListProfiles.profile(for: list.id)
         if let kind { profile.kind = kind }
-        let renamed = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
-            try store.saveList(name: name ?? current.title, color: current.cgColor ?? RemindersStyle.deepTeal.cgColor,
-                               editing: list.id, profile: profile)
-        }
+        let renamed = try store.saveList(name: name ?? current.title, color: current.cgColor ?? RemindersStyle.deepTeal.cgColor,
+                                         editing: list.id, profile: profile)
         return .result(value: ReminderListEntity(renamed))
     }
 }

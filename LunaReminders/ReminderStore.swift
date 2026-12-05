@@ -78,15 +78,6 @@ final class ReminderStore {
         return defaultList
     }
 
-    func list(named name: String?) throws -> EKCalendar {
-        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !name.isEmpty else { return try list(id: nil) }
-        let matches = lists.filter { $0.title.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
-        guard matches.count <= 1 else { throw ReminderProblem.duplicateList }
-        guard let match = matches.first else { throw ReminderProblem.missingList }
-        return match
-    }
-
     func reminders(in list: EKCalendar? = nil) async throws -> [EKReminder] {
         let predicate = eventStore.predicateForReminders(in: list.map { [$0] })
         return try await reminders(matching: predicate)
@@ -94,11 +85,6 @@ final class ReminderStore {
 
     func incompleteReminders(in list: EKCalendar) async throws -> [EKReminder] {
         let predicate = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [list])
-        return try await reminders(matching: predicate)
-    }
-
-    func completedReminders(since start: Date) async throws -> [EKReminder] {
-        let predicate = eventStore.predicateForCompletedReminders(withCompletionDateStarting: start, ending: nil, calendars: nil)
         return try await reminders(matching: predicate)
     }
 
@@ -219,9 +205,6 @@ final class ReminderStore {
                 let reminderID = reminder.calendarItemIdentifier
                 Task { await ReminderAlarms.reopen(id: alarmID, reminderID: reminderID, title: title, due: due) }
             }
-        }
-        if completed, ReminderChangeNotifications.isIntentMutation {
-            ReminderCompletionNotifications.shared.recordIntentCompletions(items)
         }
         ReminderChangeNotifications.committed(completed ? .completed : .reopened)
     }

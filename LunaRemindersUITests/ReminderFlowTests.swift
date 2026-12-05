@@ -350,7 +350,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
     }
 
-    func testCompletionNotificationSwitchPersistsAcrossLaunches() {
+    func testChangeNotificationSwitchPersistsAcrossLaunches() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
@@ -359,7 +359,8 @@ final class ReminderFlowTests: XCTestCase {
         let automations = app.buttons["Automations"]
         XCTAssertTrue(automations.waitForExistence(timeout: 10))
         automations.tap()
-        let toggle = app.switches["automation.completion-notifications"]
+        let toggle = app.switches["automation.change-notifications"]
+        XCTAssertFalse(app.switches["automation.completion-notifications"].exists)
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         if toggle.value as? String == "1" { toggle.tap() }
         XCTAssertTrue(toggle.wait(for: \.isEnabled, toEqual: true, timeout: 5))

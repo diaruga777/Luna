@@ -2,9 +2,9 @@ import EventKit
 import UIKit
 
 final class RemindersHomeViewController: UITableViewController {
-    private enum Tile {
-        case reminders(ReminderScope, Int)
-        case wallpaper
+    private struct Tile {
+        let scope: ReminderScope
+        let count: Int
     }
 
     private enum Row {
@@ -85,7 +85,7 @@ final class RemindersHomeViewController: UITableViewController {
         navigationItem.rightBarButtonItems?.prefix(2).forEach { $0.isEnabled = authorized }
         contentUnavailableConfiguration = nil
         guard authorized else {
-            sections = [Section(rows: [.views([.wallpaper]), .permission])]
+            sections = [Section(rows: [.permission])]
             tableView.reloadData()
             return
         }
@@ -115,11 +115,7 @@ final class RemindersHomeViewController: UITableViewController {
             })
         }
         let summaries: [Tile] = ReminderScope.standard.map { scope in
-            scope == .flagged ? .wallpaper : .reminders(scope, count(scope))
-        }
-        let columns = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 1 : 3
-        let tiles = stride(from: 0, to: summaries.count, by: columns).map { start in
-            Row.views(Array(summaries[start..<min(start + columns, summaries.count)]))
+            Tile(scope: scope, count: count(scope))
         }
         let smartLists = ReminderSmartLists.all.map { list in
             let scope = ReminderScope.smart(list)
@@ -132,7 +128,7 @@ final class RemindersHomeViewController: UITableViewController {
         func row(_ list: EKCalendar) -> Row {
             .list(list, counts[list.calendarIdentifier]?.count ?? 0)
         }
-        sections = [Section(rows: tiles)]
+        sections = [Section(rows: [.views(summaries)])]
         if !smartLists.isEmpty {
             sections.append(Section(title: String(localized: "Smart Lists"), rows: smartLists))
         }
@@ -163,11 +159,6 @@ final class RemindersHomeViewController: UITableViewController {
         workspace.navigationItem.largeTitleDisplayMode = .never
         navigationController?.pushViewController(workspace, animated: true)
         workspace.show(scope, searching: query)
-    }
-
-    private func openWallpaper() {
-        guard let screen = view.window?.windowScene?.screen else { return }
-        navigationController?.pushViewController(ReminderWallpaperPreview(store: store, screen: screen), animated: true)
     }
 
     func quickReminder(text: String? = nil, listID: String? = nil, compact: Bool = false) {
@@ -214,12 +205,6 @@ final class RemindersHomeViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         sections[section].rows.count
     }
-    override func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        if case .views = sections[indexPath.section].rows[indexPath.row] {
-            cell.separatorInset = UIEdgeInsets(top: 0, left: tableView.bounds.width, bottom: 0, right: tableView.bounds.width)
-        }
-    }
-
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         sections[section].title
     }
@@ -260,61 +245,21 @@ final class RemindersHomeViewController: UITableViewController {
         let cell = UITableViewCell()
         cell.selectionStyle = .none
         cell.backgroundColor = .clear
+        let columns = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 1 : 2
         let tiles = UIStackView()
+        tiles.axis = .vertical
         tiles.spacing = 8
-        tiles.distribution = .fillEqually
         tiles.translatesAutoresizingMaskIntoConstraints = false
-        for summary in summaries {
-            let title: String
-            let symbol: String
-            let count: Int?
-            let action: () -> Void
-            let identifier: String
-            switch summary {
-            case .reminders(let scope, let total):
-                title = scope == .all ? String(localized: "All") : scope.title
-                symbol = scope.symbol
-                count = total
-                action = { [weak self] in self?.open(scope) }
-                identifier = "reminder-view-\(symbol)"
-            case .wallpaper:
-                title = String(localized: "Wallpaper")
-                symbol = "photo"
-                count = nil
-                action = { [weak self] in self?.openWallpaper() }
-                identifier = "home-wallpaper"
+        for start in stride(from: 0, to: summaries.count, by: columns) {
+            let row = UIStackView()
+            row.spacing = 8
+            row.distribution = .fillEqually
+            for summary in summaries[start..<min(start + columns, summaries.count)] {
+                let tile = ReminderOverviewTile(scope: summary.scope, count: summary.count)
+                tile.addAction(UIAction { [weak self] _ in self?.open(summary.scope) }, for: .primaryActionTriggered)
+                row.addArrangedSubview(tile)
             }
-            var configuration = UIButton.Configuration.tinted()
-            configuration.baseForegroundColor = RemindersStyle.accent
-            configuration.background.backgroundColor = RemindersStyle.surface
-            configuration.background.strokeColor = RemindersStyle.accent.withAlphaComponent(0.18)
-            configuration.background.strokeWidth = 1
-            configuration.cornerStyle = .medium
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 10, bottom: 12, trailing: 10)
-            configuration.image = UIImage(systemName: symbol)
-            configuration.imagePlacement = .top
-            configuration.imagePadding = 7
-            configuration.title = title
-            configuration.subtitle = count?.formatted()
-            configuration.titleLineBreakMode = .byWordWrapping
-            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-                var attributes = attributes
-                attributes.font = .preferredFont(forTextStyle: .subheadline)
-                return attributes
-            }
-            configuration.subtitleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-                var attributes = attributes
-                let font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
-                attributes.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font)
-                return attributes
-            }
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
-                action()
-            })
-            button.accessibilityLabel = title
-            button.accessibilityValue = count?.formatted()
-            button.accessibilityIdentifier = identifier
-            tiles.addArrangedSubview(button)
+            tiles.addArrangedSubview(row)
         }
         cell.contentView.addSubview(tiles)
         NSLayoutConstraint.activate([
@@ -335,5 +280,77 @@ final class RemindersHomeViewController: UITableViewController {
         case .list(let list, _): open(.list(list.calendarIdentifier))
         case .group(let group): editGroup(group)
         }
+    }
+}
+
+private final class ReminderOverviewTile: UIButton {
+    init(scope: ReminderScope, count: Int) {
+        super.init(frame: .zero)
+        let title = scope == .all ? String(localized: "All") : scope.title
+        let color: UIColor
+        let symbol: String
+        switch scope {
+        case .today: (color, symbol) = (.systemBlue, "sun.max.fill")
+        case .scheduled: (color, symbol) = (.systemRed, "calendar")
+        case .all: (color, symbol) = (RemindersStyle.accent, "tray.full.fill")
+        case .flagged: (color, symbol) = (.systemOrange, "flag.fill")
+        case .urgent: (color, symbol) = (.systemPink, "alarm.fill")
+        case .completed: (color, symbol) = (.systemGray, "checkmark")
+        default: (color, symbol) = (RemindersStyle.accent, scope.symbol)
+        }
+
+        backgroundColor = color.withAlphaComponent(0.16)
+        layer.cornerRadius = 18
+        layer.cornerCurve = .continuous
+        accessibilityIdentifier = "reminder-view-\(scope.symbol)"
+        accessibilityLabel = title
+        accessibilityValue = count.formatted()
+
+        let icon = UIImageView(image: UIImage(systemName: symbol, withConfiguration:
+            UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)))
+        icon.contentMode = .center
+        icon.tintColor = color
+        icon.backgroundColor = RemindersStyle.surface
+        icon.layer.cornerRadius = 11
+        icon.layer.cornerCurve = .continuous
+        let total = UILabel()
+        total.text = count.formatted()
+        total.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 26, weight: .bold))
+        total.textColor = .label
+        total.textAlignment = .natural
+        total.adjustsFontForContentSizeCategory = true
+        total.adjustsFontSizeToFitWidth = true
+
+        let header = UIStackView(arrangedSubviews: [icon, UIView(), total])
+        header.alignment = .center
+        header.spacing = 6
+
+        let name = UILabel()
+        name.text = title
+        name.font = .preferredFont(forTextStyle: .headline)
+        name.adjustsFontForContentSizeCategory = true
+        name.numberOfLines = 0
+        let content = UIStackView(arrangedSubviews: [header, name])
+        content.axis = .vertical
+        content.spacing = 7
+        content.isUserInteractionEnabled = false
+        content.accessibilityElementsHidden = true
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: 32),
+            icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            content.topAnchor.constraint(equalTo: topAnchor, constant: 9),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init(scope:count:)") }
+
+    override var isHighlighted: Bool {
+        didSet { alpha = isHighlighted ? 0.62 : 1 }
     }
 }

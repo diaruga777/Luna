@@ -3,9 +3,9 @@
 `LunaReminders` is a standalone UIKit app for iOS 26+. It uses
 `$(PRODUCT_BUNDLE_PREFIX).reminders` and the `LunaReminders` scheme.
 
-The overview shows Today, Scheduled, All, Wallpaper, Urgent, and Completed
+The overview shows Today, Scheduled, All, Flagged, Urgent, and Completed
 as cards, followed by your lists and groups. Lists follow the order EventKit
-returns. Flagged is available in the Lists menu within the workspace. Tap the
+returns. Use the bottom tabs to switch between Reminders and Wallpaper. Tap the
 floating add button or blank space to start typing in a row placed according to
 the list’s sort order. The list scrolls to the draft as it opens. Tap anywhere
 on a reminder row outside its completion button to expand it and edit in place.
@@ -59,7 +59,7 @@ elsewhere to open the list in Luna Reminders. Read-only lists open the same way.
 
 ## Wallpaper settings
 
-The **Wallpaper** card opens a live preview with sample Lock Screen elements.
+The **Wallpaper** tab opens a live preview with sample Lock Screen elements.
 Tap **Edit** or anywhere in the outlined content area to switch between
 **Reminders**, **Note**, **Scribble**, and **Calendar**. Tap the preview above a
 sheet or its checkmark to close it. Edits save as you go.
@@ -104,12 +104,14 @@ Drag or pinch to frame a photo.
 ## Shortcuts
 
 Tap the Shortcuts icon at the top of the Wallpaper preview and choose
-**Reminders**, **Note**, **Scribble**, or **Calendar**. Tap **Install** on the
-shortcut’s tile. Luna opens the selected shortcut directly in Shortcuts.
-Follow any setup prompts, then tap **Add Shortcut**.
+**Reminders**, **Note**, **Scribble**, or **Calendar**. Tap a tile to open the
+selected shortcut directly in Shortcuts. Follow any setup prompts, then tap
+**Add Shortcut**. The Wallpaper tab and Shortcuts button show a badge until
+you first open Wallpaper Shortcuts.
 
-Both Auto-Update shortcuts require notification permission before Luna opens
-the shortcut file. Once allowed, Luna turns on **Change Notifications**. To
+Both Auto-Update tiles require notification permission. Use **Allow** to open
+the iOS permission prompt or Luna Reminders’ Settings page. When you tap an
+enabled Auto-Update tile, Luna turns on **Change Notifications**. To
 trigger the shortcut automatically on iOS 27, create a **Notification**
 automation in Shortcuts, select Luna Reminders, and filter the title to
 `Luna.reminders.changed`. On earlier versions, tap an update notification to

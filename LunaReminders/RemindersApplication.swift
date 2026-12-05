@@ -84,10 +84,9 @@ final class RemindersSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func remindersHome(resetNavigation: Bool = true) -> RemindersHomeViewController? {
-        guard let navigation = window?.rootViewController as? UINavigationController,
-              let home = navigation.viewControllers.first as? RemindersHomeViewController else { return nil }
-        if resetNavigation { navigation.popToRootViewController(animated: false) }
-        return home
+        guard let navigation = window?.rootViewController as? RemindersNavigationController else { return nil }
+        if resetNavigation { navigation.showReminders() }
+        return navigation.home
     }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
@@ -95,7 +94,7 @@ final class RemindersSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = RemindersStyle.accent
-        window.rootViewController = UINavigationController(rootViewController: RemindersHomeViewController())
+        window.rootViewController = RemindersNavigationController(screen: scene.screen)
         window.makeKeyAndVisible()
         self.window = window
         if let url = connectionOptions.urlContexts.first?.url { openWidgetURL(url) }

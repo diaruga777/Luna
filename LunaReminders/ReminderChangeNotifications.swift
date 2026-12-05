@@ -117,7 +117,7 @@ enum ReminderChangeNotifications {
         center.removeDeliveredNotifications(withIdentifiers: ids)
     }
 
-    private static func requestNotificationAccess(explicit: Bool) async throws {
+    static func requestNotificationAccess(explicit: Bool) async throws {
         let center = UNUserNotificationCenter.current()
         switch await center.notificationSettings().authorizationStatus {
         case .authorized:

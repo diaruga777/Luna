@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 
 final class WallpaperShortcutsViewController: UIViewController {
     private typealias Mode = ReminderWallpaperSettings.ContentMode
@@ -34,8 +35,11 @@ final class WallpaperShortcutsViewController: UIViewController {
     private let segments = UISegmentedControl(items: Mode.allCases.map(\.label))
     private let scrollView = UIScrollView()
     private let tiles = UIStackView()
-    private let demo = WallpaperShortcutInstallDemo()
-    private var tileHeightConstraints: [NSLayoutConstraint] = []
+    private let permissionBanner = UIStackView()
+    private let allowButton = UIButton(configuration: .filled())
+    private var tileWidth: NSLayoutConstraint?
+    private var refreshTask: Task<Void, Never>?
+    private var authorization: UNAuthorizationStatus?
     private var isInstalling = false
 
     private var shortcuts: [Shortcut] {
@@ -65,10 +69,22 @@ final class WallpaperShortcutsViewController: UIViewController {
 
         tiles.distribution = .fillEqually
         tiles.spacing = 10
-        let content = UIStackView(arrangedSubviews: [segments, tiles, demo])
+        let tileContainer = UIView()
+        tiles.translatesAutoresizingMaskIntoConstraints = false
+        tileContainer.addSubview(tiles)
+        NSLayoutConstraint.activate([
+            tiles.topAnchor.constraint(equalTo: tileContainer.topAnchor),
+            tiles.bottomAnchor.constraint(equalTo: tileContainer.bottomAnchor),
+            tiles.centerXAnchor.constraint(equalTo: tileContainer.centerXAnchor)
+        ])
+
+        let caption = messageLabel(String(localized: "Install shortcuts to set your wallpaper automatically"),
+                                   style: .footnote, color: .secondaryLabel)
+        configurePermissionBanner()
+        let content = UIStackView(arrangedSubviews: [segments, tileContainer, caption, permissionBanner])
         content.axis = .vertical
         content.spacing = 16
-        content.setCustomSpacing(20, after: tiles)
+        content.setCustomSpacing(10, after: tileContainer)
 
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -90,24 +106,21 @@ final class WallpaperShortcutsViewController: UIViewController {
             scrollView.contentLayoutGuide.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
             content.widthAnchor.constraint(lessThanOrEqualTo: scrollView.frameLayoutGuide.widthAnchor, constant: -32),
             content.widthAnchor.constraint(lessThanOrEqualToConstant: 430),
-            preferredWidth,
-            demo.heightAnchor.constraint(equalToConstant: 300)
+            preferredWidth
         ])
 
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
             (self: WallpaperShortcutsViewController, _) in self.updateTileLayout()
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshAuthorization),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
         updateShortcuts()
+        refreshAuthorization()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        demo.isPlaying = true
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        demo.isPlaying = false
+        WallpaperShortcutsDiscovery.markSeen()
     }
 
     override func accessibilityPerformEscape() -> Bool {
@@ -115,34 +128,111 @@ final class WallpaperShortcutsViewController: UIViewController {
         return true
     }
 
+    private func messageLabel(_ text: String, style: UIFont.TextStyle, color: UIColor) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        label.font = .preferredFont(forTextStyle: style)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = color
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        return label
+    }
+
+    private func configurePermissionBanner() {
+        let label = messageLabel(String(localized: "You have to allow notifications to auto-update"),
+                                 style: .subheadline, color: .label)
+        allowButton.configuration?.title = String(localized: "Allow")
+        allowButton.configuration?.baseBackgroundColor = RemindersStyle.accent
+        allowButton.configuration?.baseForegroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? RemindersStyle.night : .white
+        }
+        allowButton.configuration?.cornerStyle = .capsule
+        allowButton.configuration?.contentInsets = .init(top: 8, leading: 22, bottom: 8, trailing: 22)
+        allowButton.accessibilityIdentifier = "wallpaper-shortcut-allow-notifications"
+        allowButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        allowButton.addAction(UIAction { [weak self] _ in self?.allowNotifications() }, for: .primaryActionTriggered)
+
+        permissionBanner.axis = .vertical
+        permissionBanner.alignment = .center
+        permissionBanner.spacing = 12
+        permissionBanner.isLayoutMarginsRelativeArrangement = true
+        permissionBanner.directionalLayoutMargins = .init(top: 14, leading: 14, bottom: 14, trailing: 14)
+        permissionBanner.backgroundColor = .secondarySystemGroupedBackground
+        permissionBanner.layer.cornerCurve = .continuous
+        permissionBanner.layer.cornerRadius = 16
+        permissionBanner.addArrangedSubview(label)
+        permissionBanner.addArrangedSubview(allowButton)
+        label.widthAnchor.constraint(equalTo: permissionBanner.layoutMarginsGuide.widthAnchor).isActive = true
+    }
+
+    @objc private func refreshAuthorization() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            guard let self, !Task.isCancelled, authorization != status else { return }
+            authorization = status
+            updateShortcuts()
+        }
+    }
+
+    private func allowNotifications() {
+        allowButton.isEnabled = false
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                allowButton.isEnabled = true
+                refreshAuthorization()
+            }
+            do {
+                let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                guard canPresentInstaller else { return }
+                switch status {
+                case .notDetermined, .provisional:
+                    try await ReminderChangeNotifications.requestNotificationAccess(explicit: true)
+                case .authorized:
+                    break
+                default:
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        await UIApplication.shared.open(url)
+                    }
+                }
+            } catch ReminderProblem.notificationsDenied {
+                // The tile stays disabled if the user declines the system prompt.
+            } catch {
+                if canPresentInstaller { presentReminderError(error) }
+            }
+        }
+    }
+
     private func updateShortcuts() {
         tiles.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let shortcuts = shortcuts
         for shortcut in shortcuts {
             let tile = WallpaperShortcutTile(name: shortcut.rawValue, color: shortcut.color,
                                              available: shortcut.resource != nil)
-            tile.addAction(UIAction { [weak self] _ in
-                self?.install(shortcut)
-            }, for: .primaryActionTriggered)
+            if shortcut.requiresNotifications && authorization != .authorized {
+                tile.isEnabled = false
+                tile.accessibilityValue = String(localized: "Notifications Needed")
+            }
+            tile.addAction(UIAction { [weak self] _ in self?.install(shortcut) }, for: .primaryActionTriggered)
             tiles.addArrangedSubview(tile)
         }
-        // Keep both slots so switching modes never shifts the walkthrough.
-        if shortcuts.count == 1 { tiles.addArrangedSubview(UIView()) }
-        tileHeightConstraints = tiles.arrangedSubviews.map { $0.heightAnchor.constraint(equalToConstant: 0) }
+        permissionBanner.isHidden = authorization == nil || authorization == .authorized
+            || !shortcuts.contains(where: \.requiresNotifications)
         updateTileLayout()
-        NSLayoutConstraint.activate(tileHeightConstraints)
-
-        let example = shortcuts[0]
-        demo.configure(shortcutName: example.rawValue, color: example.color)
-        scrollView.setContentOffset(.zero, animated: false)
     }
 
     private func updateTileLayout() {
-        let category = traitCollection.preferredContentSizeCategory
-        tiles.axis = category.isAccessibilityCategory ? .vertical : .horizontal
-        let font = WallpaperShortcutTile.titleFont(compatibleWith: traitCollection)
-        let height = 58 + ceil(font.lineHeight * 4)
-        tileHeightConstraints.forEach { $0.constant = height }
+        guard let container = tiles.superview else { return }
+        let stackVertically = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        tiles.axis = stackVertically ? .vertical : .horizontal
+        tileWidth?.isActive = false
+        let singleColumnTile = !stackVertically && tiles.arrangedSubviews.count == 1
+        let width = tiles.widthAnchor.constraint(equalTo: container.widthAnchor,
+                                                 multiplier: singleColumnTile ? 0.5 : 1,
+                                                 constant: singleColumnTile ? -tiles.spacing / 2 : 0)
+        width.isActive = true
+        tileWidth = width
     }
 
     private func install(_ shortcut: Shortcut) {
@@ -169,8 +259,7 @@ final class WallpaperShortcutsViewController: UIViewController {
                     throw ReminderProblem.shortcutOpenFailed
                 }
             } catch ReminderProblem.notificationsDenied {
-                guard canPresentInstaller else { return }
-                presentNotificationPermissionError()
+                refreshAuthorization()
             } catch {
                 guard canPresentInstaller else { return }
                 presentReminderError(error)
@@ -181,18 +270,6 @@ final class WallpaperShortcutsViewController: UIViewController {
     private var canPresentInstaller: Bool {
         view.window != nil && !isBeingDismissed && navigationController?.isBeingDismissed != true
             && presentedViewController == nil
-    }
-
-    private func presentNotificationPermissionError() {
-        let alert = UIAlertController(title: String(localized: "Notifications Needed"),
-                                      message: ReminderProblem.notificationsDenied.localizedDescription,
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: String(localized: "Open Settings"), style: .default) { _ in
-            guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
-            UIApplication.shared.open(url)
-        })
-        present(alert, animated: true)
     }
 }
 
@@ -205,11 +282,6 @@ private final class WallpaperShortcutTile: UIButton {
     }()
 
     override class var layerClass: AnyClass { CAGradientLayer.self }
-
-    static func titleFont(compatibleWith traits: UITraitCollection? = nil) -> UIFont {
-        UIFontMetrics(forTextStyle: .headline).scaledFont(
-            for: .systemFont(ofSize: 18, weight: .semibold), compatibleWith: traits)
-    }
 
     init(name: String, color: UIColor, available: Bool) {
         super.init(frame: .zero)
@@ -228,59 +300,61 @@ private final class WallpaperShortcutTile: UIButton {
 
         let appIcon = UIImageView(image: Self.appIcon ?? UIImage(systemName: "checklist"))
         appIcon.tintColor = .white
-        appIcon.layer.cornerRadius = 8
+        appIcon.contentMode = .scaleAspectFit
+        appIcon.layer.cornerRadius = 11
         appIcon.clipsToBounds = true
 
-        let install = UILabel()
-        install.font = .systemFont(ofSize: 13, weight: .semibold)
-        install.text = String(localized: "Install")
-        install.textColor = .white
         let arrow = UIImageView(image: UIImage(systemName: available ? "arrow.down.to.line" : "exclamationmark",
-                                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)))
+                                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)))
         arrow.tintColor = .white
-        let badge = UIStackView(arrangedSubviews: available ? [arrow, install] : [arrow])
-        badge.alignment = .center
-        badge.spacing = 4
-        badge.isLayoutMarginsRelativeArrangement = true
-        badge.directionalLayoutMargins = .init(top: 0, leading: 9, bottom: 0, trailing: 9)
-        badge.backgroundColor = UIColor.white.withAlphaComponent(0.17)
-        badge.layer.cornerRadius = 16
+        arrow.contentMode = .center
+        arrow.backgroundColor = UIColor.white.withAlphaComponent(0.17)
+        arrow.layer.cornerRadius = 18
 
         let title = UILabel()
         title.text = name
-        title.font = Self.titleFont()
+        title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold))
         title.adjustsFontForContentSizeCategory = true
         title.textColor = .white
         title.numberOfLines = 0
         title.lineBreakMode = .byWordWrapping
 
-        for view in [appIcon, badge, title] {
+        for view in [appIcon, arrow, title] {
             view.translatesAutoresizingMaskIntoConstraints = false
             view.isUserInteractionEnabled = false
             view.isAccessibilityElement = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            appIcon.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+            appIcon.topAnchor.constraint(equalTo: topAnchor, constant: 10),
             appIcon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            appIcon.widthAnchor.constraint(equalToConstant: 32),
+            appIcon.widthAnchor.constraint(equalToConstant: 46),
             appIcon.heightAnchor.constraint(equalTo: appIcon.widthAnchor),
-            badge.centerYAnchor.constraint(equalTo: appIcon.centerYAnchor),
-            badge.leadingAnchor.constraint(greaterThanOrEqualTo: appIcon.trailingAnchor, constant: 4),
-            badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            badge.heightAnchor.constraint(equalToConstant: 32),
-            title.topAnchor.constraint(greaterThanOrEqualTo: appIcon.bottomAnchor, constant: 4),
+            arrow.centerYAnchor.constraint(equalTo: appIcon.centerYAnchor),
+            arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            arrow.widthAnchor.constraint(equalToConstant: 36),
+            arrow.heightAnchor.constraint(equalTo: arrow.widthAnchor),
+            title.topAnchor.constraint(equalTo: appIcon.bottomAnchor, constant: 6),
             title.leadingAnchor.constraint(equalTo: appIcon.leadingAnchor),
-            title.trailingAnchor.constraint(equalTo: badge.trailingAnchor),
-            title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
+            title.trailingAnchor.constraint(equalTo: arrow.trailingAnchor),
+            title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            heightAnchor.constraint(greaterThanOrEqualToConstant: 104)
         ])
-        if !available { alpha = 0.55 }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(name:color:available:)") }
 
+    override var isEnabled: Bool {
+        didSet { updateOpacity() }
+    }
+
     override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? 0.72 : 1 }
+        didSet { updateOpacity() }
+    }
+
+    private func updateOpacity() {
+        if !isEnabled { alpha = 0.48 }
+        else { alpha = isHighlighted ? 0.72 : 1 }
     }
 }

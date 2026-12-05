@@ -386,31 +386,65 @@ final class ReminderFlowTests: XCTestCase {
 
         let wallpaper = app.buttons["home-wallpaper"]
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        let all = app.buttons["reminder-view-tray"]
+        let flagged = app.buttons["reminder-view-flag"]
+        XCTAssertTrue(flagged.waitForExistence(timeout: 10))
+        XCTAssertEqual(all.frame.midY, flagged.frame.midY, accuracy: 1)
+        XCTAssertLessThan(all.frame.midX, flagged.frame.midX)
+        XCTAssertGreaterThan(wallpaper.frame.midY, all.frame.midY)
+
+        flagged.tap()
+        XCTAssertTrue(wallpaper.waitForNonExistence(timeout: 5))
+        app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 5))
         wallpaper.tap()
         let shortcuts = app.buttons["wallpaper-shortcuts"]
         XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
+        XCTAssertTrue(wallpaper.isSelected)
+        if wallpaper.value as? String == "New Wallpaper Shortcuts" {
+            XCTAssertEqual(shortcuts.value as? String, "New")
+        }
         shortcuts.tap()
 
         let modes = app.segmentedControls["wallpaper-shortcut-mode"]
         let installButtons = app.buttons.matching(identifier: "wallpaper-shortcut-install")
-        let demo = app.descendants(matching: .any)["wallpaper-shortcut-install-demo"]
+        let caption = app.staticTexts["Install shortcuts to set your wallpaper automatically"]
+        let allowNotifications = app.buttons["wallpaper-shortcut-allow-notifications"]
+        let notificationMessage = app.staticTexts["You have to allow notifications to auto-update"]
         XCTAssertTrue(modes.waitForExistence(timeout: 5))
+        XCTAssertTrue(caption.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["wallpaper-shortcut-install-demo"].exists)
 
         modes.buttons["Reminders"].tap()
         XCTAssertEqual(installButtons.count, 2)
-        XCTAssertEqual(Set(installButtons.allElementsBoundByIndex.map(\.label)),
-                       ["Install New Reminder", "Install Auto-Update Reminder Wallpaper"])
-        XCTAssertTrue(demo.exists)
-        let twoTilePosition = demo.frame.minY
+        let newReminder = installButtons.matching(NSPredicate(format: "label == %@", "Install New Reminder")).firstMatch
+        let autoUpdate = installButtons.matching(
+            NSPredicate(format: "label == %@", "Install Auto-Update Reminder Wallpaper")).firstMatch
+        XCTAssertTrue(newReminder.isEnabled)
+        XCTAssertTrue(autoUpdate.exists)
+        let needsNotifications = !autoUpdate.isEnabled
+        XCTAssertEqual(allowNotifications.exists, needsNotifications)
+        XCTAssertEqual(notificationMessage.exists, needsNotifications)
+        XCTAssertLessThan(newReminder.frame.height, 140)
 
         for (mode, name) in [("Note", "New Note Wallpaper"), ("Scribble", "New Scribble"),
                              ("Calendar", "Auto-Update Calendar Wallpaper")] {
             modes.buttons[mode].tap()
             XCTAssertEqual(installButtons.count, 1)
-            XCTAssertEqual(installButtons.firstMatch.label, "Install " + name)
-            XCTAssertTrue(installButtons.firstMatch.isEnabled)
-            XCTAssertEqual(demo.frame.minY, twoTilePosition, accuracy: 1)
+            let tile = installButtons.firstMatch
+            let gated = mode == "Calendar" && needsNotifications
+            XCTAssertEqual(tile.label, "Install " + name)
+            XCTAssertEqual(tile.isEnabled, !gated)
+            XCTAssertEqual(tile.frame.midX, modes.frame.midX, accuracy: 1)
+            XCTAssertEqual(allowNotifications.exists, gated)
+            XCTAssertEqual(notificationMessage.exists, gated)
+            if gated { XCTAssertGreaterThan(allowNotifications.frame.minY, notificationMessage.frame.maxY) }
         }
+
+        let setup = XCTAttachment(screenshot: app.screenshot())
+        setup.name = "Wallpaper Shortcuts setup"
+        setup.lifetime = .keepAlways
+        add(setup)
 
         let navigation = app.navigationBars["Wallpaper Shortcuts"]
         XCTAssertFalse(navigation.buttons["Done"].exists)
@@ -420,6 +454,10 @@ final class ReminderFlowTests: XCTestCase {
         grabber.press(forDuration: 0.05, thenDragTo: bottom)
         XCTAssertTrue(navigation.waitForNonExistence(timeout: 5))
         XCTAssertTrue(shortcuts.isHittable)
+        XCTAssertTrue((shortcuts.value as? String ?? "").isEmpty)
+        XCTAssertTrue((wallpaper.value as? String ?? "").isEmpty)
+        app.buttons["home-reminders"].tap()
+        XCTAssertTrue(flagged.waitForExistence(timeout: 5))
     }
 
     func testWallpaperShortcutOpensDirectlyInShortcuts() {

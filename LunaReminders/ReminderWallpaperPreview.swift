@@ -41,6 +41,7 @@ final class ReminderWallpaperPreview: UIViewController {
     private var previewTimer: Timer?
 
     private let imageView = UIImageView()
+    private let shortcutsIcon = WallpaperShortcutsIndicator(image: nil)
     private let status = UILabel()
     private enum ImageChoice { case background, scribble }
     private var imageChoice: ImageChoice?
@@ -111,20 +112,41 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func configureShortcutsButton() {
-        let icon = UIImage(named: "ShortcutsAppIcon.png").map { thumbnail($0, side: 26) }
-        let button = UIBarButtonItem(
-            image: icon ?? UIImage(systemName: "square.on.square"),
-            primaryAction: UIAction { [weak self] _ in
-                guard let self, presentedViewController == nil else { return }
-                let shortcuts = WallpaperShortcutsViewController(mode: settings.mode)
-                let navigation = UINavigationController(rootViewController: shortcuts)
-                navigation.modalPresentationStyle = .pageSheet
-                navigation.sheetPresentationController?.prefersGrabberVisible = true
-                present(navigation, animated: true)
-            })
+        shortcutsIcon.image = UIImage(named: "ShortcutsAppIcon.png").map { thumbnail($0, side: 26) }
+            ?? UIImage(systemName: "square.on.square")
+        shortcutsIcon.translatesAutoresizingMaskIntoConstraints = false
+
+        let button = UIButton(type: .system)
+        button.addAction(UIAction { [weak self] _ in
+            guard let self, presentedViewController == nil else { return }
+            let shortcuts = WallpaperShortcutsViewController(mode: settings.mode)
+            let navigation = UINavigationController(rootViewController: shortcuts)
+            navigation.modalPresentationStyle = .pageSheet
+            navigation.sheetPresentationController?.prefersGrabberVisible = true
+            present(navigation, animated: true)
+        }, for: .primaryActionTriggered)
         button.accessibilityLabel = String(localized: "Wallpaper Shortcuts")
         button.accessibilityIdentifier = "wallpaper-shortcuts"
-        navigationItem.rightBarButtonItem = button
+        button.addSubview(shortcutsIcon)
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: 44),
+            button.heightAnchor.constraint(equalToConstant: 44),
+            shortcutsIcon.widthAnchor.constraint(equalToConstant: 26),
+            shortcutsIcon.heightAnchor.constraint(equalTo: shortcutsIcon.widthAnchor),
+            shortcutsIcon.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+            shortcutsIcon.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+        ])
+        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: button)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateShortcutsDiscovery),
+                                               name: WallpaperShortcutsDiscovery.didSee, object: nil)
+        updateShortcutsDiscovery()
+    }
+
+    @objc private func updateShortcutsDiscovery() {
+        let hasNewShortcuts = !WallpaperShortcutsDiscovery.hasSeen
+        shortcutsIcon.showsBadge = hasNewShortcuts
+        navigationItem.rightBarButtonItem?.customView?.accessibilityValue =
+            hasNewShortcuts ? String(localized: "New") : nil
     }
 
     private func configureLayout() {

@@ -142,7 +142,6 @@ struct QuickRemindersSnippet: View {
     }
 
     let rows: [Row]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -156,7 +155,6 @@ struct QuickRemindersSnippet: View {
                     Button(intent: SetQuickReminderCompletionIntent(row: row)) {
                         Image(systemName: ReminderCompletionPresentation.symbol(row.completed))
                             .font(.system(size: 21))
-                            .contentTransition(.opacity)
                             .frame(width: 44, height: 44)
                             .contentShape(.rect)
                     }
@@ -172,32 +170,16 @@ struct QuickRemindersSnippet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 6)
-                .animation(animation(duration: ReminderCompletionPresentation.animationDuration), value: row.completed)
-                .transition(.modifier(active: RowClip(fraction: 0), identity: RowClip(fraction: 1)))
+                .transition(.identity)
             }
         }
         .padding(.leading, 14)
         .padding(.trailing, 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(animation(duration: ReminderCompletionPresentation.collapseDuration), value: rows.map(\.id))
-    }
-
-    private func animation(duration: TimeInterval) -> Animation? {
-        reduceMotion ? nil : .easeInOut(duration: duration)
-    }
-
-    private struct RowClip: ViewModifier, Animatable {
-        var fraction: CGFloat
-
-        var animatableData: CGFloat {
-            get { fraction }
-            set { fraction = newValue }
-        }
-
-        func body(content: Content) -> some View {
-            content.mask {
-                Rectangle().scaleEffect(x: 1, y: fraction, anchor: .top)
-            }
+        .transaction { transaction in
+            // Shortcuts can supply an animated transaction while sizing the hosted snippet.
+            transaction.animation = nil
+            transaction.disablesAnimations = true
         }
     }
 }

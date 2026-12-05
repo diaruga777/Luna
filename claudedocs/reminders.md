@@ -127,8 +127,12 @@ Lock Screen.
 
 The Note, Scribble, text, image, and canvas actions work without Reminders access.
 
-To check off tasks from the Lock Screen wallpaper, add **Get Last Wallpaper
-Reminders** to a shortcut. Feed its output into **Choose from List** with
+**Show Last Wallpaper Reminders** opens an interactive list in Shortcuts with
+the titles in wallpaper order. Tap a circle to complete a reminder. Tap it
+again within four seconds to undo before the row disappears.
+
+For shortcuts that use the reminders as data, add **Get Last Wallpaper
+Reminders**. Feed its output into **Choose from List** with
 **Select Multiple** turned on, then pass the chosen reminders to **Complete
 Wallpaper Reminders**. Each choice has a title and an identifier. You can
 also pass identifiers to the action's **Reminder Identifiers** input. The list

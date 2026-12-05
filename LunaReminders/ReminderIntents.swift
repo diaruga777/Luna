@@ -379,6 +379,9 @@ struct RemindersShortcuts: AppShortcutsProvider {
         AppShortcut(intent: GenerateReminderWallpaperIntent(),
                     phrases: ["Make a reminder wallpaper in \(.applicationName)"],
                     shortTitle: "Reminder Wallpaper", systemImageName: "list.bullet")
+        AppShortcut(intent: ShowLastWallpaperRemindersIntent(),
+                    phrases: ["Show wallpaper reminders in \(.applicationName)"],
+                    shortTitle: "Wallpaper Reminders", systemImageName: "checklist")
         AppShortcut(intent: GenerateCalendarWallpaperIntent(),
                     phrases: ["Make a calendar wallpaper in \(.applicationName)"],
                     shortTitle: "Calendar Wallpaper", systemImageName: "calendar")

@@ -948,7 +948,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         let clip = CABasicAnimation(keyPath: "path")
         clip.fromValue = expanding ? closed : (visiblePath ?? open)
         clip.toValue = mask.path
-        clip.duration = expanding ? 0.28 : 0.14
+        clip.duration = expanding ? 0.28 : ReminderCompletionPresentation.collapseDuration
         clip.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         CATransaction.begin()
         if expanding {

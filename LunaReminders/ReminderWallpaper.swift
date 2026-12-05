@@ -3,7 +3,7 @@ import UIKit
 
 @MainActor
 enum ReminderWallpaper {
-    struct DisplayedReminder: Codable {
+    struct GeneratedReminder: Codable {
         let id: String
         let title: String
         var generationID: String?
@@ -17,21 +17,42 @@ enum ReminderWallpaper {
     }
 
     private static let lastGeneratedRemindersKey = "reminders.lastGeneratedWallpaperReminders"
+    private static let snippetReminderLimit = 50
 
-    static var lastGeneratedReminders: [DisplayedReminder] {
-        guard let data = UserDefaults.standard.data(forKey: lastGeneratedRemindersKey) else { return [] }
-        return (try? JSONDecoder().decode([DisplayedReminder].self, from: data)) ?? []
+    private struct Snapshot: Codable {
+        var reminders: [GeneratedReminder]
+        let visibleCount: Int
+    }
+
+    private static var lastSnapshot: Snapshot {
+        guard let data = UserDefaults.standard.data(forKey: lastGeneratedRemindersKey) else {
+            return Snapshot(reminders: [], visibleCount: 0)
+        }
+        let decoder = JSONDecoder()
+        if let snapshot = try? decoder.decode(Snapshot.self, from: data) { return snapshot }
+        // Earlier builds saved only the visible reminders as a bare array.
+        let visible = (try? decoder.decode([GeneratedReminder].self, from: data)) ?? []
+        return Snapshot(reminders: visible, visibleCount: visible.count)
+    }
+
+    static var lastGeneratedReminders: [GeneratedReminder] {
+        let snapshot = lastSnapshot
+        return Array(snapshot.reminders.prefix(max(0, snapshot.visibleCount)))
+    }
+
+    static var lastSnippetReminders: [GeneratedReminder] {
+        Array(lastSnapshot.reminders.prefix(snippetReminderLimit))
     }
 
     static func recordCompletion(_ completion: Completion?, for id: String, generationID: String?) throws {
-        var rows = lastGeneratedReminders
-        guard let index = rows.firstIndex(where: { $0.id == id && $0.generationID == generationID }) else { return }
-        rows[index].completion = completion
-        try saveDisplayedReminders(rows)
+        var snapshot = lastSnapshot
+        guard let index = snapshot.reminders.firstIndex(where: { $0.id == id && $0.generationID == generationID }) else { return }
+        snapshot.reminders[index].completion = completion
+        try saveSnapshot(snapshot)
     }
 
-    private static func saveDisplayedReminders(_ reminders: [DisplayedReminder]) throws {
-        UserDefaults.standard.set(try JSONEncoder().encode(reminders), forKey: lastGeneratedRemindersKey)
+    private static func saveSnapshot(_ snapshot: Snapshot) throws {
+        UserDefaults.standard.set(try JSONEncoder().encode(snapshot), forKey: lastGeneratedRemindersKey)
     }
 
     struct Row: Equatable {
@@ -90,9 +111,13 @@ enum ReminderWallpaper {
         let reminders: [EKReminder]
 
         func rows(using settings: ReminderWallpaperSettings, order: ReminderWallpaperSettings.Order, now: Date = .now) -> [Row] {
-            order.sorted(reminders, now: now)
+            orderedReminders(using: order, now: now)
                 .prefix(ReminderWallpaperSettings.rowRange.upperBound)
                 .map { Row($0, showing: settings.metadata) }
+        }
+
+        func orderedReminders(using order: ReminderWallpaperSettings.Order, now: Date = .now) -> [EKReminder] {
+            order.sorted(reminders, now: now)
         }
     }
 
@@ -126,15 +151,16 @@ enum ReminderWallpaper {
                                           store: ReminderStore) async throws -> Data {
         try await store.requireAccess()
         let list = try await load(listID: settings.listID, listName: listName, from: store)
-        let rows = list.rows(using: settings, order: settings.sortOrder(fallback: store.reminderOrder))
+        let ordered = list.orderedReminders(using: settings.sortOrder(fallback: store.reminderOrder))
+        let rows = ordered.prefix(ReminderWallpaperSettings.rowRange.upperBound).map { Row($0, showing: settings.metadata) }
         let photo = settings.background == .photo ? ReminderWallpaperPhoto.load() : nil
         let (data, visibleCount) = try renderPNG(.reminders(list.heading, rows, total: list.reminders.count),
                                                  pixels: portraitPixels(for: deviceScreen), settings: settings, photo: photo)
         let generationID = UUID().uuidString
-        let displayed = rows.prefix(visibleCount).compactMap { row in
-            row.reminderID.map { DisplayedReminder(id: $0, title: row.title, generationID: generationID) }
+        let reminders = ordered.prefix(snippetReminderLimit).map { reminder in
+            GeneratedReminder(id: reminder.calendarItemIdentifier, title: reminder.title ?? "", generationID: generationID)
         }
-        try saveDisplayedReminders(displayed)
+        try saveSnapshot(Snapshot(reminders: reminders, visibleCount: visibleCount))
         return data
     }
 

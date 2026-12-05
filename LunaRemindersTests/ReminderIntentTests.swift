@@ -261,7 +261,7 @@ final class ReminderIntentTests: XCTestCase {
         settings.textSize = .extraLarge
         settings.metadata = [.notes]
         try ReminderWallpaperSettings.save(settings)
-        let reminders = try (1...settings.rowLimit).map { index in
+        let reminders = try (1...53).map { index in
             try fixture.add(String(format: "Reminder %02d", index), to: list, notes: "Notes")
         }
 
@@ -272,6 +272,14 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertLessThan(shown.count, settings.rowLimit)
         XCTAssertEqual(shown.map(\.identifier), reminders.prefix(shown.count).map(\.calendarItemIdentifier))
         XCTAssertEqual(shown.map(\.title), reminders.prefix(shown.count).map { $0.title ?? "" })
+        let snippet = LastWallpaperRemindersSnippetIntent.rows()
+        XCTAssertEqual(snippet.map(\.id), reminders.prefix(50).map(\.calendarItemIdentifier))
+
+        let overflow = try XCTUnwrap(snippet.last)
+        _ = try await SetWallpaperSnippetCompletionIntent(row: overflow).perform()
+        let checkedOverflow = try XCTUnwrap(LastWallpaperRemindersSnippetIntent.rows().last)
+        XCTAssertTrue(checkedOverflow.completed)
+        _ = try await SetWallpaperSnippetCompletionIntent(row: checkedOverflow).perform()
 
         let complete = CompleteWallpaperRemindersIntent()
         complete.reminders = []
@@ -304,6 +312,7 @@ final class ReminderIntentTests: XCTestCase {
         _ = try await GenerateReminderWallpaperIntent().perform()
         let emptySnapshot = try await get.perform()
         XCTAssertEqual(emptySnapshot.value?.count, 0)
+        XCTAssertTrue(LastWallpaperRemindersSnippetIntent.rows().isEmpty)
     }
 
     func testNoteIntentsReturnNativeSizePNGsAndRejectInvalidInput() async throws {

@@ -128,8 +128,11 @@ Lock Screen.
 The Note, Scribble, text, image, and canvas actions work without Reminders access.
 
 **Show Last Wallpaper Reminders** opens an interactive list in Shortcuts with
-the titles in wallpaper order. Tap a circle to complete a reminder. Tap it
-again within four seconds to undo before the row disappears.
+up to 50 reminders from the last successful reminder wallpaper generation.
+It follows the wallpaper order and includes reminders beyond the image's space
+and row limits. Tap a circle to complete a reminder. Tap it again within four
+seconds to undo before the row disappears. Both taps skip Luna's notification
+triggers.
 
 For shortcuts that use the reminders as data, add **Get Last Wallpaper
 Reminders**. Feed its output into **Choose from List** with

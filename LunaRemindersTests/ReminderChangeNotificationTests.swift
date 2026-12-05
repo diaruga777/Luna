@@ -15,12 +15,20 @@ final class ReminderChangeNotificationTests: XCTestCase {
         let completionNotifications = ReminderCompletionNotifications.shared
         let completionWasEnabled = completionNotifications.isEnabled
         let previousSettings = ReminderWallpaperSettings.load()
+        let snapshotKey = "reminders.lastGeneratedWallpaperReminders"
+        let previousSnapshot = UserDefaults.standard.data(forKey: snapshotKey)
         var settings = ReminderWallpaperSettings()
         settings.listID = list.calendarIdentifier
         try ReminderWallpaperSettings.save(settings)
+        let snippetReminder = try fixture.add("Check the weather", to: list)
+        let due = ReminderDue(date: .now.addingTimeInterval(3600), includesTime: true)
+        let repeating = try fixture.add("Water the plants", to: list, due: due.components)
+        repeating.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: nil))
+        try fixture.save(repeating)
         let baseline = Set(await center.deliveredNotifications().map(\.request.identifier))
         defer {
             try? ReminderWallpaperSettings.save(previousSettings)
+            UserDefaults.standard.set(previousSnapshot, forKey: snapshotKey)
             fixture.remove(list)
             fixture.remove(destination)
         }
@@ -82,6 +90,27 @@ final class ReminderChangeNotificationTests: XCTestCase {
             complete.completed = false
             _ = try await complete.perform()
             XCTAssertFalse(try store.reminder(id: movedEntity.id).isCompleted)
+
+            _ = try await GenerateReminderWallpaperIntent().perform()
+            let snippetRows = LastWallpaperRemindersSnippetIntent.rows()
+            let row = try XCTUnwrap(snippetRows.first { $0.id == snippetReminder.calendarItemIdentifier })
+            _ = try await SetWallpaperSnippetCompletionIntent(row: row).perform()
+            let repeatingRow = try XCTUnwrap(snippetRows.first { $0.id == repeating.calendarItemIdentifier })
+            _ = try await SetWallpaperSnippetCompletionIntent(row: repeatingRow).perform()
+            let history = try XCTUnwrap(ReminderWallpaper.lastSnippetReminders.first { $0.id == repeatingRow.id }?
+                .completion?.undo.recurrence?.historyID)
+            let checkedRow = try XCTUnwrap(LastWallpaperRemindersSnippetIntent.rows().first { $0.id == row.id })
+            XCTAssertTrue(checkedRow.completed)
+            await completionNotifications.refresh()
+            try await Task.sleep(for: .milliseconds(500))
+            _ = try await SetWallpaperSnippetCompletionIntent(row: checkedRow).perform()
+            XCTAssertFalse(try store.reminder(id: row.id).isCompleted)
+            let snippetCompletionAlerts = await center.deliveredNotifications().filter {
+                guard let id = $0.request.content.userInfo["itemID"] as? String else { return false }
+                return id == row.id || id == repeatingRow.id || id == history
+            }
+            XCTAssertTrue(snippetCompletionAlerts.isEmpty)
+
             try await Task.sleep(for: .milliseconds(700))
             try store.deleteReminder(movedEntity.id)
             XCTAssertThrowsError(try store.reminder(id: movedEntity.id))

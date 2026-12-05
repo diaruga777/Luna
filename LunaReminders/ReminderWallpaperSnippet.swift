@@ -19,12 +19,16 @@ struct LastWallpaperRemindersSnippetIntent: SnippetIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ShowsSnippetView {
         try await ReminderStore.shared.requireAccess()
-        return .result(view: WallpaperRemindersSnippet(rows: Self.rows()))
+        // Shortcuts can render the remote view with light traits over a dark glass container.
+        let style = ReminderWallpaper.deviceScreen.traitCollection.userInterfaceStyle
+        let view = WallpaperRemindersSnippet(rows: Self.rows())
+            .environment(\.colorScheme, style == .dark ? .dark : .light)
+        return .result(view: view)
     }
 
     @MainActor
     static func rows(now: Date = .now) -> [WallpaperRemindersSnippet.Row] {
-        ReminderWallpaper.lastGeneratedReminders.compactMap { displayed in
+        ReminderWallpaper.lastSnippetReminders.compactMap { displayed in
             guard let reminder = try? ReminderStore.shared.reminder(id: displayed.id) else { return nil }
             let completion = displayed.completion
             let pending = completion.flatMap { $0.expires > now ? $0 : nil }
@@ -63,7 +67,7 @@ struct SetWallpaperSnippetCompletionIntent: AppIntent {
 
         let store = ReminderStore.shared
         try await store.requireAccess()
-        guard let row = ReminderWallpaper.lastGeneratedReminders.first(where: {
+        guard let row = ReminderWallpaper.lastSnippetReminders.first(where: {
             $0.id == id && $0.generationID == generation
         }) else { return .result() }
 
@@ -71,14 +75,22 @@ struct SetWallpaperSnippetCompletionIntent: AppIntent {
             guard let completion = row.completion, completion.token == undoToken, completion.expires > .now else {
                 return .result()
             }
-            if try store.undoCompletion(id, completion: completion.undo) {
+            let undone = try ReminderChangeNotifications.$isIntentMutation.withValue(true) {
+                try store.undoCompletion(id, completion: completion.undo)
+            }
+            if undone {
                 try ReminderWallpaper.recordCompletion(nil, for: id, generationID: generation)
             }
         } else {
             if let completion = row.completion, completion.expires > .now || completion.undo.recurrence != nil {
                 return .result()
             }
-            guard let undo = try await store.completeWithUndo(id) else { return .result() }
+            let undo = try await ReminderChangeNotifications.$isIntentMutation.withValue(true) {
+                try await ReminderCompletionNotifications.shared.completeFromIntent {
+                    try await store.completeWithUndo(id)
+                }
+            }
+            guard let undo else { return .result() }
             let interval = ReminderCompletionPresentation.undoInterval
             let completion = ReminderWallpaper.Completion(token: UUID().uuidString, undo: undo,
                                                           expires: .now.addingTimeInterval(interval))
@@ -86,7 +98,7 @@ struct SetWallpaperSnippetCompletionIntent: AppIntent {
             Task {
                 try? await Task.sleep(for: .seconds(interval))
                 guard !Task.isCancelled,
-                      ReminderWallpaper.lastGeneratedReminders.contains(where: { $0.completion?.token == completion.token }) else {
+                      ReminderWallpaper.lastSnippetReminders.contains(where: { $0.completion?.token == completion.token }) else {
                     return
                 }
                 LastWallpaperRemindersSnippetIntent.reload()
@@ -145,7 +157,6 @@ struct WallpaperRemindersSnippet: View {
         .padding(.leading, 14)
         .padding(.trailing, 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: RemindersStyle.surface))
         .animation(animation(duration: ReminderCompletionPresentation.collapseDuration), value: rows.map(\.id))
     }
 

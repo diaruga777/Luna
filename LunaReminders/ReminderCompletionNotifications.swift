@@ -34,6 +34,7 @@ final class ReminderCompletionNotifications {
     private var state: State?
     private var refreshing = false
     private var needsRefresh = false
+    private var intentCompletionsInProgress = 0
 
     init(store: ReminderStore, defaults: UserDefaults = .standard) {
         self.store = store
@@ -64,10 +65,31 @@ final class ReminderCompletionNotifications {
     }
 
     func recordIntentCompletions(_ reminders: [EKReminder]) {
-        guard var nextState = state else { return }
-        nextState.seen.formUnion(reminders.compactMap { reminder in
+        recordIntentCompletions(reminders.compactMap { reminder in
             reminder.completionDate.map { Completion(itemID: reminder.calendarItemIdentifier, date: $0) }
         })
+    }
+
+    func completeFromIntent(_ complete: () async throws -> ReminderEventKit.CompletionUndo?) async throws
+        -> ReminderEventKit.CompletionUndo? {
+        // The completed occurrence of a repeating reminder gets a separate ID after the commit.
+        // Hold notification scans until EventKit has returned that ID and it has been recorded.
+        intentCompletionsInProgress += 1
+        needsRefresh = true
+        defer {
+            intentCompletionsInProgress -= 1
+            if intentCompletionsInProgress == 0 { Task { await refresh() } }
+        }
+        let undo = try await complete()
+        if let undo, let recurrence = undo.recurrence {
+            recordIntentCompletions([Completion(itemID: recurrence.historyID, date: undo.stamp)])
+        }
+        return undo
+    }
+
+    private func recordIntentCompletions(_ completions: [Completion]) {
+        guard var nextState = state, !completions.isEmpty else { return }
+        nextState.seen.formUnion(completions)
         do { try save(nextState) }
         catch { log.error("Couldn’t record Shortcut completions: \(error.localizedDescription, privacy: .public)") }
     }
@@ -77,7 +99,7 @@ final class ReminderCompletionNotifications {
         guard !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
-        while needsRefresh {
+        while needsRefresh, intentCompletionsInProgress == 0 {
             needsRefresh = false
             guard let state, ReminderStore.authorization == .fullAccess else { continue }
             do { try await notifyNewCompletions(for: state) }
@@ -92,7 +114,7 @@ final class ReminderCompletionNotifications {
         let completions = try await completions(since: initialState.scanStart).sorted { $0.date < $1.date }
 
         for completion in completions {
-            guard let currentState = state, currentState.id == initialState.id else { return }
+            guard intentCompletionsInProgress == 0, let currentState = state, currentState.id == initialState.id else { return }
             guard !currentState.seen.contains(completion) else { continue }
             let content = UNMutableNotificationContent()
             content.title = Self.title

@@ -379,7 +379,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
-    func testWallpaperShortcutCatalogShowsBundledFilesAndPlaceholders() {
+    func testWallpaperShortcutCatalogShowsBundledFiles() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
@@ -399,13 +399,13 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(cells.count, 2)
         XCTAssertTrue(cells.containing(.staticText, identifier: "New Reminder").firstMatch
             .staticTexts["Add a reminder and refresh your Lock Screen."].exists)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "Auto-Update Reminders Wallpaper").firstMatch
-            .staticTexts["Coming Soon"].exists)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "Auto-Update Reminder Wallpaper").firstMatch
+            .staticTexts["Refresh your wallpaper when reminders change."].exists)
 
         modes.buttons["Note"].tap()
         XCTAssertEqual(cells.count, 1)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "New Note").firstMatch
-            .staticTexts["Coming Soon"].exists)
+        XCTAssertTrue(cells.containing(.staticText, identifier: "New Note Wallpaper").firstMatch
+            .staticTexts["Write a note for your Lock Screen."].exists)
 
         modes.buttons["Scribble"].tap()
         XCTAssertEqual(cells.count, 1)
@@ -413,12 +413,11 @@ final class ReminderFlowTests: XCTestCase {
             .staticTexts["Put a new drawing on your Lock Screen."].exists)
 
         modes.buttons["Calendar"].tap()
-        XCTAssertEqual(cells.count, 2)
-        XCTAssertTrue(cells.containing(.staticText, identifier: "Set Calendar Wallpaper").firstMatch
-            .staticTexts["Coming Soon"].exists)
+        XCTAssertEqual(cells.count, 1)
         XCTAssertTrue(cells.containing(.staticText, identifier: "Auto-Update Calendar Wallpaper").firstMatch
             .staticTexts["Refresh your wallpaper as your schedule changes."].exists)
 
+        XCTAssertTrue(app.descendants(matching: .any)["wallpaper-shortcut-install-demo"].exists)
         app.navigationBars["Wallpaper Shortcuts"].buttons["Done"].tap()
         XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
     }

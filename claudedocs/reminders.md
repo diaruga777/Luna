@@ -104,12 +104,17 @@ Drag or pinch to frame a photo.
 ## Shortcuts
 
 Tap the Shortcuts icon at the top of the Wallpaper preview and choose
-**Reminders**, **Note**, **Scribble**, or **Calendar**. Tap an available shortcut
-and choose **Add Shortcut**. **New Reminder** and **New Scribble** create
-something and update your Lock Screen. **Auto-Update Calendar Wallpaper**
-turns on Change Notifications when you open it for installation. In Shortcuts,
-use it with the **Notification** automation on iOS 27 or run it after tapping
-an update notification on earlier versions.
+**Reminders**, **Note**, **Scribble**, or **Calendar**. Select **New Reminder**,
+**Auto-Update Reminder Wallpaper**, **New Note Wallpaper**, **New Scribble**, or
+**Auto-Update Calendar Wallpaper**. Tap **Shortcuts** in the share sheet,
+then tap **Add Shortcut**.
+
+Both Auto-Update shortcuts require notification permission before Luna shares
+the shortcut file. Once allowed, Luna turns on **Change Notifications**. To
+trigger the shortcut automatically on iOS 27, create a **Notification**
+automation in Shortcuts, select Luna Reminders, and filter the title to
+`Luna.reminders.changed`. On earlier versions, tap an update notification to
+open Shortcuts, then run the Auto-Update shortcut.
 
 **Make Wallpaper** returns a portrait PNG at the device’s native resolution.
 Choose **Reminders**, **Note**, **Scribble**, or **Calendar**. Each type uses

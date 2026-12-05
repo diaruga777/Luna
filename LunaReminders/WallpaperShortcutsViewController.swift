@@ -6,17 +6,16 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
     private enum Shortcut: String {
         // Keep these names in sync with the exported files. Shortcuts uses the filename on import.
         case newReminder = "New Reminder"
-        case autoUpdateReminders = "Auto-Update Reminders Wallpaper"
-        case newNote = "New Note"
+        case autoUpdateReminders = "Auto-Update Reminder Wallpaper"
+        case newNote = "New Note Wallpaper"
         case newScribble = "New Scribble"
-        case setCalendar = "Set Calendar Wallpaper"
         case autoUpdateCalendar = "Auto-Update Calendar Wallpaper"
 
         var resource: URL? {
             Bundle.main.url(forResource: rawValue, withExtension: "shortcut")
         }
 
-        var observesNotifications: Bool {
+        var requiresNotifications: Bool {
             self == .autoUpdateReminders || self == .autoUpdateCalendar
         }
 
@@ -25,7 +24,6 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
             case .newReminder: return "checklist"
             case .newNote: return "note.text"
             case .newScribble: return "scribble"
-            case .setCalendar: return "calendar"
             case .autoUpdateReminders, .autoUpdateCalendar: return "bell.badge"
             }
         }
@@ -35,7 +33,6 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
             case .newReminder: return String(localized: "Add a reminder and refresh your Lock Screen.")
             case .newNote: return String(localized: "Write a note for your Lock Screen.")
             case .newScribble: return String(localized: "Put a new drawing on your Lock Screen.")
-            case .setCalendar: return String(localized: "Put your calendar on your Lock Screen.")
             case .autoUpdateReminders: return String(localized: "Refresh your wallpaper when reminders change.")
             case .autoUpdateCalendar: return String(localized: "Refresh your wallpaper as your schedule changes.")
             }
@@ -52,7 +49,7 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
         case .reminders: return [.newReminder, .autoUpdateReminders]
         case .note: return [.newNote]
         case .scribble: return [.newScribble]
-        case .calendar: return [.setCalendar, .autoUpdateCalendar]
+        case .calendar: return [.autoUpdateCalendar]
         }
     }
 
@@ -80,6 +77,8 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
         }, for: .valueChanged)
         table.dataSource = self
         table.delegate = self
+        table.sectionFooterHeight = UITableView.automaticDimension
+        table.estimatedSectionFooterHeight = 240
         table.accessibilityIdentifier = "wallpaper-shortcut-list"
         table.register(UITableViewCell.self, forCellReuseIdentifier: "Shortcut")
 
@@ -102,19 +101,9 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
         shortcuts.count
     }
 
-    func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        let available = shortcuts.filter { $0.resource != nil }
-        guard !available.isEmpty else { return nil }
-
-        let install = String(localized: "Tap a shortcut, then choose Add Shortcut.")
-        guard available.contains(where: \.observesNotifications) else { return install }
-        if #available(iOS 27, *) {
-            let trigger = ReminderChangeNotifications.title
-            let automation = String(localized: "For automatic updates, create a Notification automation in Shortcuts. Choose Luna Reminders, set the title filter to \(trigger), and run the Auto-Update shortcut.")
-            return install + "\n\n" + automation
-        }
-        let automation = String(localized: "Tap an update notification to open Shortcuts, then run the Auto-Update shortcut.")
-        return install + "\n\n" + automation
+    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+        guard let shortcut = shortcuts.first else { return nil }
+        return WallpaperShortcutInstallDemo(shortcutName: shortcut.rawValue)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -123,7 +112,7 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
         let available = shortcut.resource != nil
         var content = UIListContentConfiguration.subtitleCell()
         content.text = shortcut.rawValue
-        content.secondaryText = available ? shortcut.detail : String(localized: "Coming Soon")
+        content.secondaryText = available ? shortcut.detail : String(localized: "Unavailable")
         content.image = UIImage(systemName: shortcut.symbol)
         content.imageProperties.tintColor = available ? .systemIndigo : .tertiaryLabel
         content.textProperties.color = available ? .label : .secondaryLabel
@@ -155,27 +144,43 @@ final class WallpaperShortcutsViewController: UIViewController, UITableViewDataS
             guard let self else { return }
             defer { isInstalling = false }
             do {
+                if shortcut.requiresNotifications {
+                    try await ReminderChangeNotifications.setEnabled(true, requireExplicitPermission: true)
+                }
+                guard canPresentInstaller else { return }
+
                 let temporaryCopy = FileManager.default.temporaryDirectory
                     .appendingPathComponent(resource.lastPathComponent)
                 try Data(contentsOf: resource).write(to: temporaryCopy, options: .atomic)
-                if shortcut.observesNotifications {
-                    try await ReminderChangeNotifications.setEnabled(true)
-                }
-
-                guard view.window != nil, navigationController?.isBeingDismissed != true else { return }
-                // Open the signed file the same way as Luna Reader. If iOS can't open
-                // it directly, offer the file through the system share sheet.
-                if await UIApplication.shared.open(temporaryCopy) { return }
-                guard view.window != nil, navigationController?.isBeingDismissed != true else { return }
                 let share = UIActivityViewController(activityItems: [temporaryCopy], applicationActivities: nil)
                 let source: UIView = (cell?.window != nil ? cell : nil) ?? tableView
                 share.popoverPresentationController?.sourceView = source
                 share.popoverPresentationController?.sourceRect = source.bounds
                 present(share, animated: true)
+            } catch ReminderProblem.notificationsDenied {
+                guard canPresentInstaller else { return }
+                presentNotificationPermissionError()
             } catch {
-                guard view.window != nil, navigationController?.isBeingDismissed != true else { return }
+                guard canPresentInstaller else { return }
                 presentReminderError(error)
             }
         }
+    }
+
+    private var canPresentInstaller: Bool {
+        view.window != nil && !isBeingDismissed && navigationController?.isBeingDismissed != true
+            && presentedViewController == nil
+    }
+
+    private func presentNotificationPermissionError() {
+        let alert = UIAlertController(title: String(localized: "Notifications Needed"),
+                                      message: ReminderProblem.notificationsDenied.localizedDescription,
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Open Settings"), style: .default) { _ in
+            guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        })
+        present(alert, animated: true)
     }
 }

@@ -81,9 +81,11 @@ enum ReminderChangeNotifications {
         return defaults.bool(forKey: key)
     }
 
-    static func setEnabled(_ enabled: Bool) async throws {
+    static func setEnabled(_ enabled: Bool, requireExplicitPermission: Bool = false) async throws {
+        if enabled && (requireExplicitPermission || !isEnabled) {
+            try await requestNotificationAccess(explicit: requireExplicitPermission)
+        }
         guard enabled != isEnabled else { return }
-        if enabled { try await requestNotificationAccess() }
         UserDefaults.standard.set(enabled, forKey: key)
         enablement = UUID()
         if enabled {
@@ -115,13 +117,19 @@ enum ReminderChangeNotifications {
         center.removeDeliveredNotifications(withIdentifiers: ids)
     }
 
-    static func requestNotificationAccess() async throws {
+    private static func requestNotificationAccess(explicit: Bool) async throws {
         let center = UNUserNotificationCenter.current()
         switch await center.notificationSettings().authorizationStatus {
-        case .authorized, .provisional:
+        case .authorized:
             return
-        case .notDetermined:
-            guard try await center.requestAuthorization(options: [.alert, .provisional]) else {
+        case .provisional where !explicit:
+            return
+        case .notDetermined, .provisional:
+            let options: UNAuthorizationOptions = explicit ? [.alert] : [.alert, .provisional]
+            guard try await center.requestAuthorization(options: options) else {
+                throw ReminderProblem.notificationsDenied
+            }
+            if explicit, await center.notificationSettings().authorizationStatus != .authorized {
                 throw ReminderProblem.notificationsDenied
             }
         default:

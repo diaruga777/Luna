@@ -193,7 +193,7 @@ final class WallpaperShortcutsViewController: UIViewController {
                 case .authorized:
                     break
                 default:
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                         await UIApplication.shared.open(url)
                     }
                 }

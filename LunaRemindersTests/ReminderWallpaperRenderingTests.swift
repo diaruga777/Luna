@@ -221,10 +221,41 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
         settings.contentMode = .note
         settings.noteText = "Take a raincoat"
         settings.noteAlignment = .right
-        settings.noteFrame = .init(border: true, fill: true, rounded: false)
+        settings.noteFrame = .init(borderColor: .init(.green), fillColor: .init(.purple))
         settings.gradient = .init(start: CGPoint(x: 0.1, y: 0.5), end: CGPoint(x: 0.9, y: 0.5))
         XCTAssertEqual(try JSONDecoder().decode(ReminderWallpaperSettings.self, from: JSONEncoder().encode(settings)),
                        settings)
+    }
+
+    func testMigratingLegacyFrameColorsKeepsThemIndependentOfWallpaperColors() throws {
+        let suite = "wallpaper-frames-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var settings = ReminderWallpaperSettings()
+        settings.accentColor = .init(.blue)
+        settings.accentOpacity = 0.6
+        settings.textColor = .init(.red)
+        let data = try JSONEncoder().encode(settings)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy["noteFrame"] = ["border": true, "fill": false, "rounded": false]
+        legacy["scribbleFrame"] = ["border": false, "fill": true, "rounded": true]
+        defaults.set(try JSONSerialization.data(withJSONObject: legacy), forKey: "reminders.wallpaper")
+
+        var migrated = try XCTUnwrap(ReminderWallpaperSettings.load(from: defaults))
+        XCTAssertEqual(migrated.noteFrame?.borderColor, .init(.blue.withAlphaComponent(0.6), preservesAlpha: true))
+        XCTAssertNil(migrated.noteFrame?.fillColor)
+        XCTAssertNil(migrated.scribbleFrame?.borderColor)
+        XCTAssertEqual(migrated.scribbleFrame?.fillColor, .init(.red.withAlphaComponent(0.15), preservesAlpha: true))
+        migrated.accentColor = .init(.green)
+        migrated.textColor = .init(.purple)
+        try ReminderWallpaperSettings.save(migrated, to: defaults)
+        XCTAssertEqual(ReminderWallpaperSettings.load(from: defaults), migrated)
+
+        migrated.noteFrame?.borderColor = nil
+        migrated.scribbleFrame?.fillColor = nil
+        try ReminderWallpaperSettings.save(migrated, to: defaults)
+        XCTAssertNil(ReminderWallpaperSettings.load(from: defaults)?.noteFrame?.borderColor)
+        XCTAssertNil(ReminderWallpaperSettings.load(from: defaults)?.scribbleFrame?.fillColor)
     }
 
     func testMigratingLegacyScribbleTintKeepsItIndependentOfText() throws {

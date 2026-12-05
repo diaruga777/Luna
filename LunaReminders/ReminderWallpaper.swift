@@ -154,7 +154,7 @@ enum ReminderWallpaper {
         let frame = CGRect(x: 0, y: 0, width: 400, height: pixels.height / scale)
         let body = contentFrame(in: frame)
         let noteFrame = settings.noteFrame ?? .init()
-        let textBounds = noteFrame.border || noteFrame.fill || noteFrame.rounded ? body.insetBy(dx: 12, dy: 12) : body
+        let textBounds = body.insetBy(dx: 12, dy: 12)
         let text: NSAttributedString?
         if case .text(let note) = content { text = try fittedText(note, in: textBounds, settings: settings) }
         else { text = nil }
@@ -170,18 +170,18 @@ enum ReminderWallpaper {
             case .reminders(let heading, let rows, let total):
                 drawList(heading, rows: rows, total: total, in: body, context: context, settings: settings)
             case .text:
-                drawContentFrame(body, style: noteFrame, settings: settings, context: context) {
+                drawContentFrame(body, style: noteFrame, context: context) {
                     text?.draw(with: textBounds, options: textDrawingOptions, context: nil)
                 }
             case .image(let image):
                 let style = settings.scribbleFrame ?? .init()
-                drawContentFrame(body, style: style, settings: settings, context: context) {
+                drawContentFrame(body, style: style, context: context) {
                     image.draw(in: aspectFit(image.size, in: body, centeredVertically: false))
                 }
             case .scribble(let scribble):
                 let style = settings.scribbleFrame ?? .init()
                 let rect = aspectFit(scribble.image.size, in: body)
-                drawContentFrame(rect, style: style, settings: settings, context: context) {
+                drawContentFrame(rect, style: style, context: context) {
                     scribble.draw(in: rect, ink: settings.scribbleInk, context: context)
                 }
             case .calendar(let calendar):
@@ -382,20 +382,22 @@ enum ReminderWallpaper {
     }
 
     private static func drawContentFrame(_ rect: CGRect, style: ReminderWallpaperSettings.ContentFrame,
-                                         settings: ReminderWallpaperSettings, context: CGContext, draw: () -> Void) {
-        let path = UIBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: style.rounded ? 22 : 0)
+                                         context: CGContext, draw: () -> Void) {
+        let radius: CGFloat = 26
+        let path = UIBezierPath(roundedRect: rect, cornerRadius: radius)
         context.saveGState()
-        if style.rounded { path.addClip() }
-        if style.fill {
-            settings.textColor.uiColor.withAlphaComponent(0.15).setFill()
+        path.addClip()
+        if let fill = style.fillColor {
+            fill.uiColor.setFill()
             path.fill()
         }
         draw()
         context.restoreGState()
-        if style.border {
-            settings.accentInk.setStroke()
-            path.lineWidth = 1
-            path.stroke()
+        if let border = style.borderColor {
+            border.uiColor.setStroke()
+            let outline = UIBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius - 0.5)
+            outline.lineWidth = 1
+            outline.stroke()
         }
     }
 

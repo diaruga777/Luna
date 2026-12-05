@@ -72,13 +72,16 @@ sheet or its checkmark to close it. Edits save as you go.
   puts overdue and today’s reminders first, then items due or alerting in
   the next 24 hours. Each group sorts newest first.
 - **Note** lets you edit multiline text, align it left, center, or right,
-  and add a border, fill, or rounded corners.
+  and choose border and fill colors for the rounded frame. Use the crossed-out
+  swatch to clear either color.
 - **Scribble** lets you draw with **Make New** or choose an image from Photos.
   The thumbnail beside **Make New** shows your current artwork. Use the ink
   swatches while drawing, then tap the close button or outside the canvas to
   save. **Scribble Color** applies a separate tint. Choose the
   crossed-out swatch to keep the artwork’s original colors. Imported artwork
-  keeps its layout, and a solid paper background becomes transparent.
+  keeps its layout, and a solid paper background becomes transparent, including
+  along the edges of strokes. The rounded frame has its own optional border and
+  fill colors.
 - **Calendar** shows event bars on a daily timeline or a seven-day grid. The
   agenda below makes room for longer labels by showing two or three current or
   upcoming events. **Extend Bar Labels** lets titles use nearby open space.

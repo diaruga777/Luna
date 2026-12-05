@@ -286,7 +286,7 @@ final class ReminderIntentTests: XCTestCase {
         settings.contentMode = .calendar
         settings.noteText = "Meet at the picnic table"
         settings.noteAlignment = .center
-        settings.noteFrame = .init(border: true, fill: true, rounded: true)
+        settings.noteFrame = .init(borderColor: .init(.green), fillColor: .init(.purple))
         try ReminderWallpaperSettings.save(settings)
         let action = GenerateConfiguredWallpaperIntent()
         action.wallpaperType = .note

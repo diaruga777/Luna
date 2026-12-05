@@ -67,9 +67,11 @@ final class WallpaperColorRow: UIStackView {
     private let swatches: [Swatch]
     private let palette: Swatch
     private let none: Swatch?
+    private let matchesAlpha: Bool
 
-    init(title: String, colors: [(UIColor, String)], selected: UIColor?, onNone: (() -> Void)? = nil,
+    init(title: String, colors: [(UIColor, String)], selected: UIColor?, matchesAlpha: Bool = false, onNone: (() -> Void)? = nil,
          onSelect: @escaping (UIColor) -> Void) {
+        self.matchesAlpha = matchesAlpha
         swatches = colors.map { color, name in
             Swatch(color: color, label: String(localized: "\(title), \(name)"))
         }
@@ -109,10 +111,10 @@ final class WallpaperColorRow: UIStackView {
     }
 
     func select(_ color: UIColor?) {
-        let selected = color.map(ReminderWallpaperSettings.Color.init)
+        let selected = color.map { ReminderWallpaperSettings.Color($0, preservesAlpha: matchesAlpha) }
         var matched = false
         for swatch in swatches {
-            swatch.isSelected = swatch.color.map(ReminderWallpaperSettings.Color.init) == selected
+            swatch.isSelected = swatch.color.map { ReminderWallpaperSettings.Color($0, preservesAlpha: matchesAlpha) } == selected
             matched = matched || swatch.isSelected
         }
         none?.isSelected = color == nil

@@ -86,9 +86,24 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     }
 
     struct ContentFrame: Codable, Equatable {
-        var border = false
-        var fill = false
-        var rounded = false
+        var borderColor: Color?
+        var fillColor: Color?
+
+        // Older frames stored switches and inherited their colors from the wallpaper.
+        private var border: Bool?
+        private var fill: Bool?
+
+        init(borderColor: Color? = nil, fillColor: Color? = nil) {
+            self.borderColor = borderColor
+            self.fillColor = fillColor
+        }
+
+        mutating func migrateColors(border oldBorder: UIColor, fill oldFill: UIColor) {
+            if border == true, borderColor == nil { borderColor = Color(oldBorder, preservesAlpha: true) }
+            if fill == true, fillColor == nil { fillColor = Color(oldFill, preservesAlpha: true) }
+            border = nil
+            fill = nil
+        }
     }
 
     struct Gradient: Codable, Equatable {
@@ -174,18 +189,25 @@ struct ReminderWallpaperSettings: Codable, Equatable {
         private let red: CGFloat
         private let green: CGFloat
         private let blue: CGFloat
+        private let alpha: CGFloat?
 
         init(_ color: UIColor) {
+            self.init(color, preservesAlpha: false)
+        }
+
+        init(_ color: UIColor, preservesAlpha: Bool) {
             var red: CGFloat = 0
             var green: CGFloat = 0
             var blue: CGFloat = 0
-            color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+            var alpha: CGFloat = 1
+            color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
             self.red = red
             self.green = green
             self.blue = blue
+            self.alpha = preservesAlpha && alpha != 1 ? alpha : nil
         }
 
-        var uiColor: UIColor { UIColor(red: red, green: green, blue: blue, alpha: 1) }
+        var uiColor: UIColor { UIColor(red: red, green: green, blue: blue, alpha: alpha ?? 1) }
     }
 
     struct Crop: Codable, Equatable {
@@ -281,6 +303,10 @@ struct ReminderWallpaperSettings: Codable, Equatable {
             settings.scribbleOpacity = settings.textOpacity
         }
         settings.tintScribble = nil
+        let border = settings.accentInk
+        let fill = settings.textColor.uiColor.withAlphaComponent(0.15)
+        settings.noteFrame?.migrateColors(border: border, fill: fill)
+        settings.scribbleFrame?.migrateColors(border: border, fill: fill)
         return settings
     }
 

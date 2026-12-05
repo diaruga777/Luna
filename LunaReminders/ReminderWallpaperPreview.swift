@@ -763,6 +763,9 @@ final class ReminderWallpaperPreview: UIViewController {
         photo.heightAnchor.constraint(equalTo: photo.widthAnchor).isActive = true
         let thumbnail = UIImageView()
         thumbnail.backgroundColor = .tertiarySystemFill
+        thumbnail.accessibilityIdentifier = "wallpaper-scribble-thumbnail"
+        thumbnail.accessibilityLabel = String(localized: "Current Scribble")
+        thumbnail.isAccessibilityElement = true
         thumbnail.layer.cornerRadius = 6
         thumbnail.layer.cornerCurve = .continuous
         thumbnail.clipsToBounds = true
@@ -771,28 +774,14 @@ final class ReminderWallpaperPreview: UIViewController {
         scribbleThumbnail = thumbnail
         updateScribbleThumbnail()
 
-        let spacer = UIView()
-        let actions = UIStackView(arrangedSubviews: [thumbnail, draw, photo, spacer])
-        spacer.widthAnchor.constraint(equalTo: thumbnail.widthAnchor).isActive = true
+        let actions = UIStackView(arrangedSubviews: [thumbnail, draw, photo])
         actions.alignment = .center
         actions.spacing = 8
         form.add(row: centeredRow(actions))
 
-        let title = String(localized: "Scribble Color")
-        let colorRow = WallpaperColorRow(title: title, colors: WallpaperPalette.suggestions(over: sampledBackground(width: 36)),
-                                         selected: settings.scribbleInk, onNone: { [weak self] in
-            self?.setScribbleColor(nil)
-        }, onSelect: { [weak self] color in
-            self?.setScribbleColor(color)
-        })
-        colorRow.setCustomAction { [weak self, weak colorRow] in
-            guard let self else { return }
-            presentColorPicker(selected: settings.scribbleInk ?? .white) { [weak self, weak colorRow] color in
-                self?.setScribbleColor(color, finish: false)
-                colorRow?.select(color)
-            }
+        addOptionalColor(String(localized: "Scribble Color"), to: form, selected: { $0.scribbleInk }) { editor, color, finish in
+            editor.setScribbleColor(color, finish: finish)
         }
-        form.add(title, colorRow)
         addFrameControls(to: form, setting: \.scribbleFrame)
     }
 
@@ -851,22 +840,41 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func addFrameControls(to form: ReminderForm, setting: WritableKeyPath<Settings, Settings.ContentFrame?>) {
-        let style = settings[keyPath: setting] ?? .init()
-        let choices: [(String, String, WritableKeyPath<Settings.ContentFrame, Bool>)] = [
-            (String(localized: "Border"), "border", \.border),
-            (String(localized: "Fill"), "fill", \.fill),
-            (String(localized: "Rounded Corners"), "rounding", \.rounded)
+        let choices: [(String, WritableKeyPath<Settings.ContentFrame, Settings.Color?>)] = [
+            (String(localized: "Border Color"), \.borderColor),
+            (String(localized: "Fill Color"), \.fillColor)
         ]
-        let toggles = choices.map { title, id, key in
-            toggle(title, id: "wallpaper-frame-\(id)", isOn: style[keyPath: key]) { [weak self] isOn in
-                self?.change {
+        for (title, key) in choices {
+            addOptionalColor(title, to: form, supportsAlpha: true, selected: {
+                $0[keyPath: setting]?[keyPath: key]?.uiColor
+            }) { editor, color, finish in
+                editor.change(finish: finish) {
                     var frame = $0[keyPath: setting] ?? .init()
-                    frame[keyPath: key] = isOn
+                    frame[keyPath: key] = color.map { Settings.Color($0, preservesAlpha: true) }
                     $0[keyPath: setting] = frame
                 }
             }
         }
-        form.add(String(localized: "Frame"), dividedRows(toggles))
+    }
+
+    private func addOptionalColor(_ title: String, to form: ReminderForm, supportsAlpha: Bool = false,
+                                  selected: @escaping (Settings) -> UIColor?,
+                                  apply: @escaping (ReminderWallpaperPreview, UIColor?, Bool) -> Void) {
+        let row = WallpaperColorRow(title: title, colors: WallpaperPalette.suggestions(over: sampledBackground(width: 36)),
+                                    selected: selected(settings), matchesAlpha: supportsAlpha, onNone: { [weak self] in
+            if let self { apply(self, nil, true) }
+        }, onSelect: { [weak self] color in
+            if let self { apply(self, color, true) }
+        })
+        row.setCustomAction { [weak self, weak row] in
+            guard let self else { return }
+            presentColorPicker(selected: selected(settings) ?? .white, supportsAlpha: supportsAlpha) {
+                [weak self, weak row] color in
+                if let self { apply(self, color, false) }
+                row?.select(color)
+            }
+        }
+        form.add(title, row)
     }
 
     private func addListControls(to form: ReminderForm) {
@@ -1301,11 +1309,11 @@ final class ReminderWallpaperPreview: UIViewController {
         return row
     }
 
-    private func presentColorPicker(selected: UIColor, apply: @escaping (UIColor) -> Void) {
+    private func presentColorPicker(selected: UIColor, supportsAlpha: Bool = false, apply: @escaping (UIColor) -> Void) {
         applyPickedColor = apply
         let picker = UIColorPickerViewController()
         picker.delegate = self
-        picker.supportsAlpha = false
+        picker.supportsAlpha = supportsAlpha
         picker.selectedColor = selected
         picker.sheetPresentationController?.detents = [.medium(), .large()]
         picker.presentationController?.delegate = self

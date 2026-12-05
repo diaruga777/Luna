@@ -493,6 +493,8 @@ final class ReminderFlowTests: XCTestCase {
         modes.buttons["Note"].tap()
         let note = app.textViews["wallpaper-note-text"]
         XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Border Color, None"].exists)
+        XCTAssertTrue(app.buttons["Fill Color, Custom Color"].exists)
         note.tap()
         let newText = "Picnic \(UUID().uuidString.prefix(6))"
         note.typeText(newText)
@@ -509,7 +511,11 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
         let photo = app.buttons["wallpaper-scribble-photo"]
         XCTAssertTrue(photo.exists)
-        XCTAssertEqual((draw.frame.minX + photo.frame.maxX) / 2, app.frame.midX, accuracy: 2)
+        let thumbnail = app.descendants(matching: .any)["wallpaper-scribble-thumbnail"].firstMatch
+        XCTAssertTrue(thumbnail.exists)
+        XCTAssertEqual(thumbnail.frame.union(draw.frame).union(photo.frame).midX, app.frame.midX, accuracy: 2)
+        XCTAssertTrue(app.buttons["Border Color, Custom Color"].exists)
+        XCTAssertTrue(app.buttons["Fill Color, None"].exists)
         let none = app.buttons["Scribble Color, None"]
         let mint = app.buttons["Scribble Color, Mint"]
         mint.tap()

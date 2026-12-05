@@ -7,11 +7,11 @@ The overview shows Today, Scheduled, All, Wallpaper, Urgent, and Completed
 as cards, followed by your lists and groups. Lists follow the order EventKit
 returns. Flagged is available in the Lists menu within the workspace. Tap the
 floating add button or blank space to start typing in a row placed according to
-the list’s sort order. Tap an existing reminder to edit its title in place.
-Press Return on a new reminder to save it and start the next one. Dismissing the
-keyboard, leaving the list, or putting the app in the background saves a title
-you’ve entered, discards a blank draft, or deletes an existing reminder whose
-title you cleared.
+the list’s sort order. Tap a reminder’s title or metadata to edit it in place.
+Press Return to save the edit. On a new reminder, Return also opens the next row.
+Dismissing the keyboard, leaving the list, or putting the app in the background
+saves a title you’ve entered, discards a blank draft, or deletes an existing
+reminder whose title you cleared.
 
 The inline row has quick date and time presets, location alerts for arriving
 at or leaving your current or saved location, tags, a flag, and text import.

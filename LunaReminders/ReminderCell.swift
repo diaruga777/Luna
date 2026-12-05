@@ -28,6 +28,7 @@ final class ReminderCell: UITableViewCell {
         subtitle.numberOfLines = 2
         let labels = UIStackView(arrangedSubviews: [heading, subtitle])
         labels.axis = .vertical
+        labels.alignment = .leading
         labels.spacing = 4
         let row = UIStackView(arrangedSubviews: [marker, labels, flag])
         row.alignment = .center
@@ -54,6 +55,12 @@ final class ReminderCell: UITableViewCell {
         flag.isHidden = !flagged
         marker.isEnabled = canComplete
         setCompleted(completed, animated: false)
+    }
+
+    func containsReminderContent(at point: CGPoint) -> Bool {
+        [marker as UIView, heading, subtitle, flag].contains { view in
+            !view.isHidden && view.bounds.insetBy(dx: -4, dy: -4).contains(view.convert(point, from: self))
+        }
     }
 
     func setCompleted(_ completed: Bool, animated: Bool) {

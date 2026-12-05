@@ -65,8 +65,7 @@ final class ReminderFlowTests: XCTestCase {
         row.tap()
         let quickTitle = app.textFields["inline-reminder-title"]
         XCTAssertTrue(quickTitle.waitForExistence(timeout: 5))
-        quickTitle.typeText(" and prints")
-        app.buttons["inline-reminder-save"].tap()
+        quickTitle.typeText(" and prints\n")
         XCTAssertTrue(app.staticTexts[task + " and prints"].waitForExistence(timeout: 5))
         app.buttons["new-reminder"].tap()
         let draft = app.tables.cells["inline-reminder-row"]
@@ -109,7 +108,8 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertLessThan(draft.frame.midY, picnic.frame.midY)
         quickTitle.typeText("Wash towels")
         XCTAssertGreaterThan(draft.frame.midY, picnic.frame.midY)
-        app.buttons["inline-reminder-save"].tap()
+        quickTitle.typeText("\n")
+        app.buttons["cancel-new-reminder"].tap()
         let towels = app.staticTexts["Wash towels"]
         XCTAssertTrue(towels.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(towels.frame.midY, picnic.frame.midY)
@@ -135,7 +135,8 @@ final class ReminderFlowTests: XCTestCase {
         }
         quickTitle.typeText("Zebra")
         XCTAssertLessThanOrEqual(draft.frame.maxY, keyboard.frame.minY + 1)
-        XCTAssertTrue(draft.buttons["inline-reminder-save"].isHittable)
+        XCTAssertTrue(draft.buttons["inline-reminder-capture"].isHittable)
+        XCTAssertFalse(draft.buttons["inline-reminder-save"].exists)
         app.buttons["cancel-new-reminder"].tap()
         app.buttons["reminder-options"].tap()
         app.buttons["Sort By"].tap()
@@ -198,10 +199,17 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(app.switches["reminder-date"].value as? String, "1")
         app.navigationBars["New Reminder"].buttons["Cancel"].tap()
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
-        draft.buttons["inline-reminder-save"].tap()
+        title.typeText("\n")
+        app.buttons["cancel-new-reminder"].tap()
 
         let row = app.staticTexts[task]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.75, dy: row.frame.midY)).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String ?? "", "")
+        app.buttons["cancel-new-reminder"].tap()
+
         row.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String, task)

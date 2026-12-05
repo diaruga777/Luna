@@ -63,6 +63,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     private let store = ReminderStore.shared
     private let detailsStore = ReminderDetailsStore.shared
     private let table = UITableView(frame: .zero, style: .plain)
+    private lazy var tableBottom = table.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
     private let search = UISearchController(searchResultsController: nil)
     private let emptyState = UIContentUnavailableView(configuration: .empty())
     private let heading = UILabel()
@@ -134,8 +135,8 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
                                                name: UIApplication.significantTimeChangeNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(revealInlineEditor),
-                                               name: UIResponder.keyboardDidShowNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChangeFrame),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidHide),
                                                name: UIResponder.keyboardDidHideNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sceneDidEnterBackground),
@@ -211,7 +212,6 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         view.addSubview(emptyState)
         let blankTap = UITapGestureRecognizer(target: self, action: #selector(tappedBlankSpace))
         blankTap.delegate = self
-        blankTap.cancelsTouchesInView = false
         view.addGestureRecognizer(blankTap)
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
@@ -225,7 +225,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             emptyState.bottomAnchor.constraint(equalTo: table.bottomAnchor),
             emptyState.leadingAnchor.constraint(equalTo: table.leadingAnchor),
             emptyState.trailingAnchor.constraint(equalTo: table.trailingAnchor),
-            table.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+            tableBottom
         ])
     }
 
@@ -253,7 +253,6 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         cell.tagField.delegate = self
         cell.titleField.addAction(UIAction { [weak self] _ in self?.inlineTitleChanged() }, for: .editingChanged)
         cell.detailsButton.addAction(UIAction { [weak self] _ in self?.showInlineDetails() }, for: .touchUpInside)
-        cell.saveButton.addAction(UIAction { [weak self] _ in self?.finishInlineEditing() }, for: .touchUpInside)
         cell.flagButton.addAction(UIAction { [weak self] _ in
             guard let self, let edit = inlineEdit else { return }
             edit.isFlagged.toggle()
@@ -275,10 +274,14 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         let point = touch.location(in: table)
-        guard table.bounds.contains(point), table.indexPathForRow(at: point) == nil,
+        guard table.bounds.inset(by: table.adjustedContentInset).contains(point),
               !table.isEditing, !search.isActive, !isUsingInlineTool,
               !addButton.isHidden || inlineEdit != nil else { return false }
         if let listID = scope.listID, (try? store.list(id: listID).allowsContentModifications) != true { return false }
+        if let path = table.indexPathForRow(at: point) {
+            guard let cell = table.cellForRow(at: path) as? ReminderCell,
+                  !cell.containsReminderContent(at: touch.location(in: cell)) else { return false }
+        }
         var touched = touch.view
         while let candidate = touched, candidate !== view {
             if candidate is UIControl || candidate is UITableViewHeaderFooterView { return false }
@@ -325,21 +328,68 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         inlineCell.setCompleted(edit.reminder.isCompleted)
         wantsInlineFocus = true
         updateInlineControls()
-        render(animated: false) { [weak self] in self?.revealInlineEditor() }
+        render(animated: false, revealEditor: true)
     }
 
-    @objc private func revealInlineEditor() {
-        guard inlineEdit != nil, !isUsingInlineTool, let path = dataSource.indexPath(for: inlineID) else { return }
+    private func revealInlineEditor() {
+        guard inlineEdit != nil, !isUsingInlineTool else { return }
         view.layoutIfNeeded()
-        let row = table.rectForRow(at: path)
-        let viewport = table.bounds.inset(by: table.adjustedContentInset)
-        if row.minY < viewport.minY || row.maxY > viewport.maxY {
-            let position: UITableView.ScrollPosition = row.minY < viewport.minY ? .top : .bottom
-            table.scrollToRow(at: path, at: position, animated: false)
-            table.layoutIfNeeded()
+
+        // A cell that is outside the table's bounds has to be mounted before it can take focus.
+        if wantsInlineFocus, inlineCell.window != nil {
+            wantsInlineFocus = !inlineCell.titleField.becomeFirstResponder()
         }
-        guard wantsInlineFocus, inlineCell.window != nil else { return }
-        wantsInlineFocus = !inlineCell.titleField.becomeFirstResponder()
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.25,
+                       delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.scrollInlineEditorIntoView()
+            self.table.layoutIfNeeded()
+        }
+        if wantsInlineFocus, inlineCell.window != nil {
+            wantsInlineFocus = !inlineCell.titleField.becomeFirstResponder()
+        }
+    }
+
+    private func scrollInlineEditorIntoView() {
+        guard let path = dataSource.indexPath(for: inlineID) else { return }
+        let row = table.rectForRow(at: path)
+        let inset = table.adjustedContentInset
+        let viewport = table.bounds.inset(by: inset)
+        let offset: CGFloat
+        if row.minY < viewport.minY {
+            offset = row.minY - inset.top
+        } else if row.maxY > viewport.maxY {
+            offset = row.maxY - table.bounds.height + inset.bottom
+        } else {
+            return
+        }
+        let maximum = max(-inset.top, table.contentSize.height - table.bounds.height + inset.bottom)
+        table.contentOffset.y = min(maximum, max(-inset.top, offset))
+    }
+
+    @objc private func keyboardWillChangeFrame(_ notification: Notification) {
+        guard let window = view.window, let info = notification.userInfo,
+              let frame = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        view.layoutIfNeeded()
+        let keyboard = view.convert(frame, from: window.screen.coordinateSpace)
+        // Measure against the unoccluded table so successive keyboard frames use the same baseline.
+        let unoccludedBottom = view.safeAreaLayoutGuide.layoutFrame.maxY
+        let coversTableBottom = keyboard.maxY >= unoccludedBottom
+            && keyboard.minX < table.frame.maxX && keyboard.maxX > table.frame.minX
+        let visibleBottom = coversTableBottom ? max(table.frame.minY, keyboard.minY) : unoccludedBottom
+        let overlap = max(0, unoccludedBottom - visibleBottom)
+        let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 0
+        let options: UIView.AnimationOptions = [
+            UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState, .allowUserInteraction
+        ]
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : duration,
+                       delay: 0, options: options) {
+            self.tableBottom.constant = -overlap
+            self.view.layoutIfNeeded()
+            if overlap > 0, !self.isUsingInlineTool {
+                self.scrollInlineEditorIntoView()
+            }
+        }
     }
 
     private var inlineTitle: String {
@@ -355,7 +405,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
 
     private func renderDraftOrder() {
         guard hasDraft else { return }
-        render(animated: false, draftOrderChanged: true) { [weak self] in self?.revealInlineEditor() }
+        render(animated: false, draftOrderChanged: true)
     }
 
     private func clearInlineEditor() {
@@ -682,7 +732,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     }
 
     private func render(animated: Bool = true, draftOrderChanged: Bool = false,
-                        completion: (() -> Void)? = nil) {
+                        revealEditor: Bool = false) {
         let calendar = Calendar.current
         let now = Date.now
         let endOfToday = calendar.dateInterval(of: .day, for: now)?.end ?? now
@@ -760,8 +810,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         if movedEditor && inlineCell.titleField.isFirstResponder { wantsInlineFocus = true }
         let animateChanges = animated && view.window != nil && !table.isEditing && !UIAccessibility.isReduceMotionEnabled
         dataSource.apply(snapshot, animatingDifferences: animateChanges) { [weak self] in
-            if movedEditor { self?.revealInlineEditor() }
-            completion?()
+            if movedEditor || revealEditor { self?.revealInlineEditor() }
         }
         if draftOrderChanged { return }
         if table.isEditing {

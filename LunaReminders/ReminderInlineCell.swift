@@ -3,13 +3,12 @@ import UIKit
 final class ReminderInlineCell: UITableViewCell {
     let titleField = ReminderForm.field(placeholder: "", id: "inline-reminder-title")
     let tagField = UITextField()
-    let detailsButton = UIButton(configuration: .plain())
-    let saveButton = UIButton(configuration: .tinted())
-    let timeButton = UIButton(configuration: .plain())
-    let locationButton = UIButton(configuration: .plain())
-    let tagsButton = UIButton(configuration: .plain())
-    let flagButton = UIButton(configuration: .plain())
-    let captureButton = UIButton(configuration: .plain())
+    let detailsButton = UIButton(configuration: .glass())
+    let timeButton = UIButton(configuration: .glass())
+    let locationButton = UIButton(configuration: .glass())
+    let tagsButton = UIButton(configuration: .glass())
+    let flagButton = UIButton(configuration: .glass())
+    let captureButton = UIButton(configuration: .glass())
     private let circle = UIImageView()
 
     init() {
@@ -17,6 +16,18 @@ final class ReminderInlineCell: UITableViewCell {
         selectionStyle = .none
         backgroundColor = RemindersStyle.surface
         accessibilityIdentifier = "inline-reminder-row"
+
+        let highlight = UIView()
+        highlight.isUserInteractionEnabled = false
+        highlight.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(0.08)
+                : UIColor.black.withAlphaComponent(0.06)
+        }
+        highlight.layer.cornerRadius = 20
+        highlight.layer.cornerCurve = .continuous
+        highlight.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(highlight)
 
         circle.tintColor = .tertiaryLabel
         circle.contentMode = .center
@@ -40,9 +51,6 @@ final class ReminderInlineCell: UITableViewCell {
         setTagEntryVisible(false)
 
         configure(detailsButton, symbol: "info.circle", label: String(localized: "Reminder Details"), id: "details")
-        configure(saveButton, symbol: "checkmark", label: String(localized: "Save"), id: "save")
-        detailsButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        saveButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
         configure(timeButton, symbol: "calendar", label: String(localized: "Time Alert"), id: "time")
         configure(locationButton, symbol: "location", label: String(localized: "Location Alert"), id: "location")
         configure(tagsButton, symbol: "number", label: String(localized: "Tags"), id: "tags")
@@ -52,28 +60,30 @@ final class ReminderInlineCell: UITableViewCell {
             button.showsMenuAsPrimaryAction = true
         }
 
-        let titleRow = UIStackView(arrangedSubviews: [titleField, detailsButton, saveButton])
+        let titleRow = UIStackView(arrangedSubviews: [titleField, detailsButton])
         titleRow.alignment = .center
         let tools = UIStackView(arrangedSubviews: [timeButton, locationButton, tagsButton, flagButton, captureButton])
-        tools.spacing = 2
-        tools.distribution = .fillEqually
+        tools.spacing = 5
         let toolRow = UIStackView(arrangedSubviews: [tools, UIView()])
-        toolRow.spacing = 4
 
         let content = UIStackView(arrangedSubviews: [titleRow, tagField, toolRow])
         content.axis = .vertical
-        content.spacing = 2
+        content.spacing = 4
         content.translatesAutoresizingMaskIntoConstraints = false
         circle.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(circle)
         contentView.addSubview(content)
         NSLayoutConstraint.activate([
+            highlight.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6),
+            highlight.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6),
+            highlight.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
+            highlight.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -2),
             circle.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
             circle.centerYAnchor.constraint(equalTo: titleRow.centerYAnchor),
             content.leadingAnchor.constraint(equalTo: circle.trailingAnchor, constant: 10),
             content.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
             content.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5),
-            content.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6)
+            content.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -9)
         ])
     }
 
@@ -89,26 +99,29 @@ final class ReminderInlineCell: UITableViewCell {
     func setTagEntryVisible(_ visible: Bool) {
         tagField.isHidden = !visible
         if !visible { tagField.text = nil }
-        var controls: [UIView] = [titleField, detailsButton, saveButton]
+        var controls: [UIView] = [titleField, detailsButton]
         if visible { controls.append(tagField) }
         accessibilityElements = controls + [timeButton, locationButton, tagsButton, flagButton, captureButton]
     }
 
     func updateAlertSymbols(hasTime: Bool, hasLocation: Bool, hasTags: Bool, isFlagged: Bool) {
-        timeButton.configuration?.baseForegroundColor = hasTime ? RemindersStyle.accent : .secondaryLabel
-        locationButton.configuration?.baseForegroundColor = hasLocation ? RemindersStyle.accent : .secondaryLabel
-        tagsButton.configuration?.baseForegroundColor = hasTags ? RemindersStyle.accent : .secondaryLabel
-        flagButton.configuration?.baseForegroundColor = isFlagged ? .systemOrange : .secondaryLabel
+        timeButton.configuration?.baseForegroundColor = hasTime ? RemindersStyle.accent : .label
+        locationButton.configuration?.baseForegroundColor = hasLocation ? RemindersStyle.accent : .label
+        tagsButton.configuration?.baseForegroundColor = hasTags ? RemindersStyle.accent : .label
+        flagButton.configuration?.baseForegroundColor = isFlagged ? .systemOrange : .label
         flagButton.configuration?.image = UIImage(systemName: isFlagged ? "flag.fill" : "flag")
         flagButton.accessibilityLabel = isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
     }
 
     private func configure(_ button: UIButton, symbol: String, label: String, id: String) {
         button.configuration?.image = UIImage(systemName: symbol)
-        button.configuration?.contentInsets = .init(top: 4, leading: 4, bottom: 4, trailing: 4)
+        button.configuration?.cornerStyle = .capsule
+        button.configuration?.baseForegroundColor = .label
+        button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20)
+        button.configuration?.contentInsets = .zero
         button.accessibilityLabel = label
         button.accessibilityIdentifier = "inline-reminder-" + id
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
     }
 }

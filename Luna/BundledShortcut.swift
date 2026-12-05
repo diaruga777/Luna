@@ -9,8 +9,7 @@ import LunaStorage
 
 /// The signed Action Button shortcut shipped in the app bundle. Single source of
 /// truth for its name (used both to load the resource and in the user-facing
-/// setup copy) and for the share-sheet install flow Settings' Shortcut & Safari
-/// screen invokes.
+/// setup copy) and for the install flow invoked by Settings and onboarding.
 ///
 /// Luna Reader ships one signed shortcut targeting the unchanged app identity.
 enum BundledShortcut {
@@ -29,14 +28,8 @@ enum BundledShortcut {
     /// bundled resource and this constant together, or neither.
     static var displayName: String { resourceName }
 
-    /// Presents the system share sheet to import the bundled shortcut into the
-    /// Shortcuts app. (`shortcuts://import-workflow?url=` rejects local file URLs,
-    /// so import stays share-sheet based.) No-op if the resource is missing.
-    static func presentInstaller(
-        from presenter: UIViewController,
-        sourceView: UIView? = nil,
-        completion: ((Bool) -> Void)? = nil
-    ) {
+    /// Opens the signed file directly in Shortcuts for import confirmation.
+    static func openInstaller(completion: ((Bool) -> Void)? = nil) {
         // The Shortcuts import sheet cannot report whether the user completed
         // Add Shortcut. The tap is the strongest honest signal available, so
         // retain it separately from the later per-app App Intent run evidence.

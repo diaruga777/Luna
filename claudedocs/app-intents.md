@@ -511,10 +511,10 @@ Reader ships one signed resource: `Luna/Resources/Luna Reader.shortcut`, targeti
 the unchanged `com.hsanabria.luna` app identity. `BundledShortcut.resourceName`
 uses the same filename. The retired apps' individual resources no longer ship.
 
-Settings → Install Shortcut opens a temporary copy of that file. The installer
-press and an actual intent run are recorded separately: iOS does not reveal
-whether the user finished Add Shortcut. The audit preserves the capture intent
-identifiers and does not change the signed workflow.
+Settings → Install Shortcut and onboarding open a temporary copy of the signed
+file directly in Shortcuts. The installer press and an actual intent run are
+recorded separately because iOS does not reveal whether the user finished
+Add Shortcut.
 
 If the workflow itself needs changing, author/export the signed shortcut to the
 current shape: Get Current App + on-screen URLs → Provide Context → branch on

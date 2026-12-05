@@ -1464,11 +1464,7 @@ final class AppOnboardingViewController: UIViewController {
         guard externalReturn == .none else { return }
         pauseDemoPresentationPlayback()
         externalReturn = .shortcut
-        BundledShortcut.presentInstaller(
-            from: self,
-            sourceView: sourceController(for: activeDemoSource)?.view
-                ?? safariReplica?.view
-        ) { [weak self] opened in
+        BundledShortcut.openInstaller { [weak self] opened in
             guard !opened else { return }
             Task { @MainActor in self?.externalOpenFailed(.shortcut) }
         }

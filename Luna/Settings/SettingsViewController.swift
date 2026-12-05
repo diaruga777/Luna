@@ -565,8 +565,7 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
         guard visibleSections[indexPath.section] == .shortcut else { return }
         switch Row(rawValue: indexPath.row)! {
         case .install:
-            BundledShortcut.presentInstaller(
-                from: self, sourceView: tableView.cellForRow(at: indexPath))
+            BundledShortcut.openInstaller()
         case .openShortcuts:
             if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
         case .refreshStatus:

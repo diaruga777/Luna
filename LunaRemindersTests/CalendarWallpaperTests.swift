@@ -93,6 +93,48 @@ final class CalendarWallpaperTests: XCTestCase {
                                                          now: date(day: 5, hour: 15), calendar: calendar), date(day: 6))
     }
 
+    func testDayWallpaperLoadsTomorrowFromEventKitWhenTodayIsEmpty() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Run the EventKit integration test on an isolated simulator.")
+        #endif
+        guard CalendarWallpaperStore.authorization == .fullAccess else { throw ReminderProblem.calendarPermission }
+        let store = CalendarWallpaperStore.shared
+        let current = Calendar.current
+        let today = current.startOfDay(for: .now)
+        _ = try store.schedule(settings: .init(), now: today)
+
+        let editor = EKEventStore()
+        let source = try XCTUnwrap(editor.sources.first { $0.sourceType == .local })
+        let events = EKCalendar(for: .event, eventStore: editor)
+        events.source = source
+        events.title = "Luna QA " + UUID().uuidString
+        try editor.saveCalendar(events, commit: true)
+        defer { try? editor.removeCalendar(events, commit: true) }
+
+        let tomorrow = try XCTUnwrap(current.date(byAdding: .day, value: 1, to: today))
+        let event = EKEvent(eventStore: editor)
+        event.calendar = events
+        event.title = "Tomorrow’s event " + UUID().uuidString
+        event.startDate = tomorrow.addingTimeInterval(9 * 3600)
+        event.endDate = tomorrow.addingTimeInterval(10 * 3600)
+        try editor.save(event, span: .thisEvent)
+
+        var options = CalendarWallpaperSettings()
+        options.calendarIDs = [events.calendarIdentifier]
+        let schedule = try store.schedule(settings: options, now: today)
+        XCTAssertTrue(schedule.calendars.contains { $0.id == events.calendarIdentifier })
+        XCTAssertEqual(schedule.wallpaper.agenda.map(\.title), [event.title])
+        XCTAssertTrue(try XCTUnwrap(schedule.wallpaper.agenda.first).time.contains("·"))
+        XCTAssertNil(schedule.wallpaper.timeline)
+        XCTAssertEqual(schedule.nextBoundary, tomorrow)
+
+        // A saved selection can become unavailable when an account is removed.
+        options.calendarIDs = ["removed-calendar"]
+        XCTAssertTrue(try store.load(settings: options, now: today).isEmpty)
+        options.calendarIDs = nil
+        XCTAssertTrue(try store.load(settings: options, now: today).agenda.contains { $0.title == event.title })
+    }
+
     func testBackgroundRefreshCapabilitiesAreInTheAppBundle() throws {
         let bundle = Bundle.main
         let identifier = try XCTUnwrap(bundle.bundleIdentifier) + ".calendar-wallpaper-refresh"
@@ -171,7 +213,7 @@ final class CalendarWallpaperTests: XCTestCase {
             let event = try add("Coffee", to: included)
             let added = try await waitForNotifications(1)
             XCTAssertEqual(added.count, 1)
-            XCTAssertTrue(added.allSatisfy { $0.request.content.body.isEmpty && $0.request.content.sound == nil })
+            XCTAssertTrue(added.allSatisfy { $0.request.content.body == "Update wallpaper" && $0.request.content.sound == nil })
 
             let loaded = try CalendarWallpaperStore.shared.load(settings: options)
             XCTAssertEqual(loaded.agenda.map(\.title), ["Coffee"])
@@ -267,6 +309,13 @@ final class CalendarWallpaperTests: XCTestCase {
 
     func testCalendarDesignPreviewsAndImageSize() throws {
         let pixels = CGSize(width: 804, height: 1748)
+        let now = date(day: 5, hour: 9)
+        let events = [
+            CalendarWallpaper.Event(title: "Studio time", start: date(day: 5, hour: 11),
+                                    end: date(day: 5, hour: 12), isAllDay: false, color: .init(.systemMint)),
+            CalendarWallpaper.Event(title: "Field trip", start: date(day: 4),
+                                    end: date(day: 6), isAllDay: true, color: .init(.systemRed))
+        ]
         for layout in CalendarWallpaperSettings.Layout.allCases {
             var settings = ReminderWallpaperSettings()
             settings.contentMode = .calendar
@@ -275,8 +324,8 @@ final class CalendarWallpaperTests: XCTestCase {
             options.layout = layout
             settings.calendar = options
 
-            let content = ReminderWallpaper.Content.calendar(.sample(settings: options, now: date(day: 5, hour: 9),
-                                                                      calendar: calendar))
+            let content = ReminderWallpaper.Content.calendar(.init(events: events, settings: options, now: now,
+                                                                    calendar: options.calendar(basedOn: calendar)))
             let preview = try XCTUnwrap(ReminderWallpaper.render(content, pixels: pixels, settings: settings,
                                                                  lockScreen: true))
             let png = try ReminderWallpaper.png(content, pixels: pixels, settings: settings)

@@ -29,14 +29,7 @@ final class ReminderWallpaperPreview: UIViewController {
     private var rows: [ReminderWallpaper.Row] = []
     private var calendar: CalendarWallpaper?
     private var calendarAuthorization: EKAuthorizationStatus?
-    private var calendarChoices: [CalendarChoice] = []
-
-    private struct CalendarChoice: Equatable {
-        let id: String
-        let title: String
-        let account: String
-        let color: Settings.Color
-    }
+    private var calendarChoices: [CalendarWallpaperStore.CalendarChoice] = []
     private var loadTask: Task<Void, Never>?
     private var previewTimer: Timer?
 
@@ -336,19 +329,31 @@ final class ReminderWallpaperPreview: UIViewController {
         let authorization = CalendarWallpaperStore.authorization
         let store = CalendarWallpaperStore.shared
         let options = settings.calendar ?? .init()
-        let choices = store.calendars.map { item in
-            let color = item.cgColor.map(UIColor.init(cgColor:)) ?? RemindersStyle.mint
-            return CalendarChoice(id: item.calendarIdentifier, title: item.title, account: item.source.title,
-                                  color: .init(color))
-        }
+        let schedule = try? store.schedule(settings: options)
+        let choices = schedule?.calendars ?? []
         let refresh = calendarAuthorization != authorization || calendarChoices != choices
         calendarAuthorization = authorization
         calendarChoices = choices
-        let schedule = authorization == .fullAccess ? try? store.schedule(settings: options) : nil
-        calendar = authorization == .fullAccess ? schedule?.wallpaper : CalendarWallpaper.sample(settings: options)
+        calendar = schedule?.wallpaper
+        status.text = calendarStatus(authorization: authorization, options: options)
+        status.isHidden = status.text == nil
         schedulePreviewUpdate(at: schedule?.nextBoundary) { $0.reloadCalendar() }
         if refreshControls && refresh && panel == .content { showControls() }
         updatePreview()
+    }
+
+    private func calendarStatus(authorization: EKAuthorizationStatus, options: CalendarWallpaperSettings) -> String? {
+        guard authorization == .fullAccess else {
+            return String(localized: "Allow full Calendar access in Edit to see your events.")
+        }
+        guard calendar?.isEmpty != false else { return nil }
+        if calendarChoices.isEmpty {
+            return String(localized: "No calendars are available from Apple Calendar.")
+        }
+        if let ids = options.calendarIDs, !calendarChoices.contains(where: { ids.contains($0.id) }) {
+            return String(localized: "Choose calendars in Edit to see your events.")
+        }
+        return String(localized: "No calendar events to show.")
     }
 
     private func reloadList() {
@@ -635,6 +640,7 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func addCalendarControls(to form: ReminderForm) {
+        addCalendarSourceControls(to: form)
         let options = settings.calendar ?? .init()
         let layoutTitle = String(localized: "Layout")
         let choices = CalendarWallpaperSettings.WeekStart.allCases.map { ($0, $0.label) }
@@ -651,26 +657,6 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         layouts.accessibilityLabel = layoutTitle
         form.add(layoutTitle, layouts)
-
-        switch CalendarWallpaperStore.authorization {
-        case .fullAccess:
-            if calendarChoices.isEmpty {
-                form.add(row: ReminderForm.label(String(localized: "No calendars are set up on this device.")))
-            } else {
-                let calendars = ReminderForm.MenuButton(String(localized: "Calendars"), id: "wallpaper-calendars")
-                updateCalendarMenu(calendars)
-                form.add(row: ReminderForm.panel([calendars], spacing: 0))
-            }
-        case .notDetermined, .writeOnly:
-            form.add(row: button(String(localized: "Allow Calendar Access"), image: "calendar") { [weak self] in
-                self?.requestCalendarAccess()
-            })
-        default:
-            form.add(row: ReminderForm.label(String(localized: "Calendar access is off.")))
-            form.add(row: button(String(localized: "Open Settings"), image: "gear") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            })
-        }
 
         form.add(row: weekStartRow)
 
@@ -699,6 +685,27 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         control.accessibilityIdentifier = "wallpaper-calendar-transparency"
         form.add(transparency, control)
+    }
+
+    private func addCalendarSourceControls(to form: ReminderForm) {
+        switch CalendarWallpaperStore.authorization {
+        case .fullAccess:
+            if calendarChoices.isEmpty {
+                form.add(row: ReminderForm.label(String(localized: "No calendars are available from Apple Calendar.")))
+            } else {
+                let calendars = ReminderForm.MenuButton(String(localized: "Calendars"), id: "wallpaper-calendars")
+                updateCalendarMenu(calendars)
+                form.add(row: ReminderForm.panel([calendars], spacing: 0))
+            }
+        case .notDetermined:
+            form.add(row: button(String(localized: "Allow Calendar Access"), image: "calendar") { [weak self] in
+                self?.requestCalendarAccess()
+            })
+        default:
+            form.add(row: button(String(localized: "Open Settings"), image: "gear") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            })
+        }
     }
 
     private func updateCalendarMenu(_ button: ReminderForm.MenuButton) {

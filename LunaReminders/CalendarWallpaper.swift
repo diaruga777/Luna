@@ -99,9 +99,16 @@ struct CalendarWallpaper: Codable, Equatable {
     let timeline: Timeline?
     let agenda: [Entry]
 
+    var isEmpty: Bool { agenda.isEmpty && (timeline?.marks.isEmpty ?? true) }
+
     static func interval(for layout: CalendarWallpaperSettings.Layout, now: Date, calendar: Calendar) -> DateInterval {
         let component: Calendar.Component = layout == .day ? .day : .weekOfYear
         return calendar.dateInterval(of: component, for: now) ?? DateInterval(start: now, duration: 0)
+    }
+
+    static func upcomingAgendaEnd(now: Date, calendar: Calendar) -> Date {
+        let tomorrow = interval(for: .day, now: now, calendar: calendar).end
+        return calendar.date(byAdding: .day, value: 7, to: tomorrow) ?? tomorrow
     }
 
     static func nextBoundary(in events: [Event], settings: CalendarWallpaperSettings, now: Date,
@@ -119,6 +126,7 @@ struct CalendarWallpaper: Codable, Equatable {
     init(events: [Event], settings: CalendarWallpaperSettings, now: Date, calendar: Calendar) {
         layout = settings.layout
         let range = Self.interval(for: settings.layout, now: now, calendar: calendar)
+        let today = Self.interval(for: .day, now: now, calendar: calendar)
         let locale = calendar.locale ?? .current
         let formatter = DateFormatter()
         formatter.locale = locale
@@ -137,18 +145,23 @@ struct CalendarWallpaper: Codable, Equatable {
         timeRange.dateTemplate = "jm"
 
         func entry(_ event: Event, showTime: Bool = false) -> Entry {
+            let title = settings.showTitles ? event.title : String(localized: "Busy")
+            let color = settings.useCalendarColors ? event.color : nil
+            guard showTime else { return Entry(title: title, time: "", color: color) }
+
             let time: String
-            if !showTime {
-                time = ""
-            } else if event.isAllDay {
+            if event.isAllDay {
                 time = String(localized: "All day")
             } else if event.end <= event.start {
                 time = label(event.start, "jm")
             } else {
                 time = timeRange.string(from: event.start, to: event.end)
             }
-            return Entry(title: settings.showTitles ? event.title : String(localized: "Busy"),
-                         time: time, color: settings.useCalendarColors ? event.color : nil)
+            if event.start >= today.end {
+                let date = label(event.start, "EEEdMMM")
+                return Entry(title: title, time: String(localized: "\(date) · \(time)"), color: color)
+            }
+            return Entry(title: title, time: time, color: color)
         }
 
         func phase(_ event: Event) -> Phase {
@@ -156,15 +169,21 @@ struct CalendarWallpaper: Codable, Equatable {
             return event.end > now ? .ongoing : .ended
         }
 
-        let today = calendar.dateInterval(of: .day, for: now) ?? range
         let ordered = events.filter { settings.showAllDay || !$0.isAllDay }.sorted {
             if $0.start != $1.start { return $0.start < $1.start }
             if $0.end != $1.end { return $0.end > $1.end }
             return $0.title < $1.title
         }
-        agenda = Array(ordered.lazy.filter { event in
+        let todayAgenda = ordered.lazy.filter { event in
             event.start < today.end && (event.end > now || event.start >= now)
-        }.prefix(Self.agendaLimit).map { entry($0, showTime: true) })
+        }.prefix(Self.agendaLimit)
+        if todayAgenda.isEmpty {
+            let end = Self.upcomingAgendaEnd(now: now, calendar: calendar)
+            agenda = ordered.lazy.filter { $0.start >= today.end && $0.start < end }
+                .prefix(Self.agendaLimit).map { entry($0, showTime: true) }
+        } else {
+            agenda = todayAgenda.map { entry($0, showTime: true) }
+        }
 
         switch settings.layout {
         case .day:
@@ -228,40 +247,6 @@ struct CalendarWallpaper: Codable, Equatable {
         }
     }
 
-    static func sample(settings: CalendarWallpaperSettings, now: Date = .now,
-                       calendar current: Calendar = .current) -> Self {
-        let calendar = settings.calendar(basedOn: current)
-        let today = calendar.startOfDay(for: now)
-        let mint = Color(UIColor(red: 0.39, green: 0.84, blue: 0.72, alpha: 1))
-        let lilac = Color(UIColor(red: 0.73, green: 0.63, blue: 0.99, alpha: 1))
-        let red = Color(UIColor(red: 1, green: 0.26, blue: 0.31, alpha: 1))
-        let yellow = Color(UIColor(red: 1, green: 0.87, blue: 0.20, alpha: 1))
-        let fuchsia = Color(UIColor(red: 0.97, green: 0.32, blue: 0.78, alpha: 1))
-        let blue = Color(UIColor(red: 0.49, green: 0.72, blue: 1, alpha: 1))
-        let schedule: [(Int, Int, Int, String, Color)] = [
-            (-5, 0, 3, String(localized: "Field trip"), red),
-            (-4, 12, 1, String(localized: "Lunch with Ari"), fuchsia),
-            (-2, 16, 1, String(localized: "Studio time"), lilac),
-            (-1, 11, 1, String(localized: "Team catch-up"), mint),
-            (-2, 0, 2, String(localized: "Design offsite"), yellow),
-            (0, 9, 1, String(localized: "Coffee with Maya"), yellow),
-            (0, 11, 1, String(localized: "Project review"), fuchsia),
-            (0, 11, 2, String(localized: "Studio booking"), blue),
-            (0, 14, 2, String(localized: "Pick up prints"), red),
-            (0, 18, 2, String(localized: "Dinner with friends"), blue),
-            (1, 10, 1, String(localized: "Farmers market"), red),
-            (3, 17, 1, String(localized: "Pilates"), blue),
-            (5, 11, 1, String(localized: "Planning"), mint),
-        ]
-        let events = schedule.compactMap { day, hour, duration, title, color -> Event? in
-            guard let date = calendar.date(byAdding: .day, value: day, to: today),
-                  let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date),
-                  let end = calendar.date(byAdding: hour == 0 ? .day : .hour, value: duration, to: start) else { return nil }
-            return Event(title: title, start: start, end: end, isAllDay: hour == 0, color: color)
-        }
-        return Self(events: events, settings: settings, now: now, calendar: calendar)
-    }
-
     var accessibilitySummary: String {
         let agendaTitles = Set(agenda.map(\.title))
         let chartTitles = (timeline?.marks.map(\.entry.title) ?? []).filter { !agendaTitles.contains($0) }
@@ -272,27 +257,36 @@ struct CalendarWallpaper: Codable, Equatable {
 @MainActor
 final class CalendarWallpaperStore {
     static let shared = CalendarWallpaperStore()
-    static var authorization: EKAuthorizationStatus { EKEventStore.authorizationStatus(for: .event) }
-
-    private let eventStore = EKEventStore()
-
-    var calendars: [EKCalendar] {
-        guard Self.authorization == .fullAccess else { return [] }
-        return eventStore.calendars(for: .event).sorted {
-            let order = $0.title.localizedStandardCompare($1.title)
-            return order == .orderedSame ? $0.source.title < $1.source.title : order == .orderedAscending
-        }
+    static var authorization: EKAuthorizationStatus {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        // The status query can still report .notDetermined after the permission prompt returns.
+        if status == .notDetermined, let result = shared.authorizationAfterPrompt { return result }
+        shared.authorizationAfterPrompt = nil
+        return status
     }
+
+    private lazy var eventStore = EKEventStore()
+    private var authorizationAfterPrompt: EKAuthorizationStatus?
 
     func requestAccess() async throws {
         if Self.authorization == .fullAccess { return }
-        guard Self.authorization == .notDetermined || Self.authorization == .writeOnly,
-              try await eventStore.requestFullAccessToEvents() else {
+        guard Self.authorization == .notDetermined else {
             throw ReminderProblem.calendarPermission
         }
+        let granted = try await eventStore.requestFullAccessToEvents()
+        authorizationAfterPrompt = granted ? .fullAccess : .denied
+        guard granted else { throw ReminderProblem.calendarPermission }
+    }
+
+    struct CalendarChoice: Equatable {
+        let id: String
+        let title: String
+        let account: String
+        let color: CalendarWallpaper.Color
     }
 
     struct Schedule {
+        let calendars: [CalendarChoice]
         let wallpaper: CalendarWallpaper
         let nextBoundary: Date?
     }
@@ -303,14 +297,19 @@ final class CalendarWallpaperStore {
 
     func schedule(settings: CalendarWallpaperSettings, now: Date = .now) throws -> Schedule {
         guard Self.authorization == .fullAccess else { throw ReminderProblem.calendarPermission }
+        // This store only reads. Discard cached calendar objects before checking for newly synced calendars.
+        eventStore.reset()
+        let calendars = eventStore.calendars(for: .event)
         let calendar = settings.calendar()
         let range = CalendarWallpaper.interval(for: settings.layout, now: now, calendar: calendar)
-        let selected = calendars.filter { settings.calendarIDs?.contains($0.calendarIdentifier) ?? true }
+        // EventKit interprets nil as all calendars, including newly synced accounts.
+        let selected = settings.calendarIDs.map { ids in calendars.filter { ids.contains($0.calendarIdentifier) } }
         let events: [EKEvent]
-        if selected.isEmpty || range.duration <= 0 {
+        if selected?.isEmpty == true || range.duration <= 0 {
             events = []
         } else {
-            let predicate = eventStore.predicateForEvents(withStart: range.start, end: range.end, calendars: selected)
+            let end = max(range.end, CalendarWallpaper.upcomingAgendaEnd(now: now, calendar: calendar))
+            let predicate = eventStore.predicateForEvents(withStart: range.start, end: end, calendars: selected)
             events = eventStore.events(matching: predicate).filter { $0.status != .canceled }.sorted {
                 $0.calendarItemIdentifier < $1.calendarItemIdentifier
             }
@@ -324,6 +323,14 @@ final class CalendarWallpaperStore {
         }
         let wallpaper = CalendarWallpaper(events: items, settings: settings, now: now, calendar: calendar)
         let boundary = CalendarWallpaper.nextBoundary(in: items, settings: settings, now: now, calendar: calendar)
-        return Schedule(wallpaper: wallpaper, nextBoundary: boundary)
+        let choices = calendars.map { item in
+            let color = item.cgColor.map(UIColor.init(cgColor:)) ?? RemindersStyle.mint
+            return CalendarChoice(id: item.calendarIdentifier, title: item.title, account: item.source.title,
+                                  color: .init(color))
+        }.sorted {
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.account < $1.account : order == .orderedAscending
+        }
+        return Schedule(calendars: choices, wallpaper: wallpaper, nextBoundary: boundary)
     }
 }

@@ -83,14 +83,18 @@ sheet or its checkmark to close it. Edits save as you go.
   along the edges of strokes. The rounded frame has its own optional border and
   fill colors.
 - **Calendar** shows event bars on a daily timeline or a seven-day grid. The
-  agenda below makes room for longer labels by showing two or three current or
-  upcoming events. **Extend Bar Labels** lets titles use nearby open space.
+  agenda below shows two or three current or upcoming events. When there are
+  none left today, it shows dated entries for upcoming events over the next
+  seven days. **Extend Bar Labels** lets titles use nearby open space.
   Choose the calendars, week start, all-day events, and whether titles appear.
   **Calendar Colors** uses each calendar’s color when on and the wallpaper
   accent when off. **Color Transparency** adjusts the event bars and accents.
   Use **Appearance** and **Background** for the font and backdrop.
 
-Luna reads calendars already synced to the device. For Google Calendar, add
+Luna reads calendars already synced to Apple Calendar on the device. In
+**Wallpaper → Edit → Calendar**, allow full Calendar access and choose the
+calendars to display. Use **All Calendars** to include accounts added later.
+For Google Calendar, add
 your Google account under **Settings → Apps → Calendar → Calendar Accounts** and
 turn on **Calendars**. iCloud, local calendars, CalDAV accounts, and subscribed
 iCalendar feeds work through the same Calendar account settings.

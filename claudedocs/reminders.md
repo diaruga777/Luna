@@ -189,14 +189,14 @@ app runs and when it becomes active. iOS does not wake Luna for EventKit
 changes while the app is suspended or closed.
 
 In Calendar mode, Change Notifications checks selected calendars when EventKit
-reports changes and when Luna becomes active. Luna also requests a short
-background refresh at the next event start, event end, or midnight, whichever
-comes first. iOS chooses when to grant background time. When the refresh runs,
-Luna catches up on changes, sends the same quiet notification for Shortcuts,
-and schedules the next refresh. **Daily Refresh** also schedules a repeating
-local update notification when Change Notifications is enabled. It defaults to
-3:00 a.m. local time. Changing the time turns on Change Notifications and
-requests notification permission when needed.
+reports changes and when Luna becomes active. It queues quiet local
+notifications for event starts, event ends, and midnight over the next 24
+hours, up to 32 distinct times. iOS delivers queued notifications even when
+Luna is suspended. Luna requests background refresh to refill the queue, and
+iOS decides when to grant that background time. **Daily Refresh** also
+schedules a repeating local update notification when Change Notifications is
+enabled. It defaults to 3:00 a.m. local time. Changing the time turns on
+Change Notifications and requests notification permission when needed.
 
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.
@@ -213,7 +213,9 @@ The new filter includes all reminder and wallpaper changes.
 
 Install the Debug app on an isolated iOS 26 or newer simulator. The hosted
 EventKit tests create and remove temporary lists using a separate EventKit
-store. Grant Reminders and Calendar permission on that simulator before running the scheme.
+store. Grant Reminders and Calendar access before running the scheme. For
+notification scheduling tests, use **Allow** under Wallpaper Shortcuts to
+grant full notification permission on the simulator.
 
 ```sh
 xcrun simctl privacy "$SIM" grant reminders com.hsanabria.luna.reminders

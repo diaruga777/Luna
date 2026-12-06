@@ -229,6 +229,28 @@ struct CalendarWallpaper: Codable, Equatable {
         return next
     }
 
+    static func notificationBoundaries(in events: [Event], settings: CalendarWallpaperSettings, now: Date,
+                                       before end: Date, calendar: Calendar) -> [Date] {
+        var dates = Set<Date>()
+        func include(_ date: Date) {
+            guard date > now else { return }
+            // Calendar triggers have second precision. Never render before the actual boundary.
+            let rounded = Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.up))
+            if rounded < end { dates.insert(rounded) }
+        }
+
+        for event in events where settings.showAllDay || !event.isAllDay {
+            include(event.start)
+            include(event.end)
+        }
+        var day = now
+        while let midnight = calendar.dateInterval(of: .day, for: day)?.end, midnight > day, midnight < end {
+            include(midnight)
+            day = midnight
+        }
+        return dates.sorted()
+    }
+
     init(events: [Event], settings: CalendarWallpaperSettings, now: Date, calendar: Calendar) {
         layout = settings.layout
         let range = Self.interval(for: settings.layout, now: now, calendar: calendar)
@@ -535,13 +557,15 @@ final class CalendarWallpaperStore {
         let calendars: [CalendarChoice]
         let wallpaper: CalendarWallpaper
         let nextBoundary: Date?
+        let notificationBoundaries: [Date]
     }
 
     func load(settings: CalendarWallpaperSettings, now: Date = .now) throws -> CalendarWallpaper {
         try schedule(settings: settings, now: now).wallpaper
     }
 
-    func schedule(settings: CalendarWallpaperSettings, now: Date = .now) throws -> Schedule {
+    func schedule(settings: CalendarWallpaperSettings, now: Date = .now,
+                  notificationHorizon: Date? = nil) throws -> Schedule {
         guard Self.authorization == .fullAccess else { throw ReminderProblem.calendarPermission }
         // This store only reads. Discard cached calendar objects before checking for newly synced calendars.
         eventStore.reset()
@@ -555,7 +579,8 @@ final class CalendarWallpaperStore {
             events = []
         } else {
             let end = CalendarWallpaper.queryEnd(for: settings.layout, range: range, now: now, calendar: calendar)
-            let predicate = eventStore.predicateForEvents(withStart: range.start, end: end, calendars: selected)
+            let predicate = eventStore.predicateForEvents(withStart: range.start, end: max(end, notificationHorizon ?? end),
+                                                         calendars: selected)
             events = eventStore.events(matching: predicate).filter { $0.status != .canceled }.sorted {
                 $0.calendarItemIdentifier < $1.calendarItemIdentifier
             }
@@ -577,6 +602,10 @@ final class CalendarWallpaperStore {
             let order = $0.title.localizedStandardCompare($1.title)
             return order == .orderedSame ? $0.account < $1.account : order == .orderedAscending
         }
-        return Schedule(calendars: choices, wallpaper: wallpaper, nextBoundary: boundary)
+        let notificationBoundaries = notificationHorizon.map {
+            CalendarWallpaper.notificationBoundaries(in: items, settings: settings, now: now, before: $0, calendar: calendar)
+        } ?? []
+        return Schedule(calendars: choices, wallpaper: wallpaper, nextBoundary: boundary,
+                        notificationBoundaries: notificationBoundaries)
     }
 }

@@ -99,6 +99,28 @@ final class CalendarWallpaperTests: XCTestCase {
                                                          now: date(day: 5, hour: 15), calendar: calendar), date(day: 6))
     }
 
+    func testNotificationBoundariesDeduplicateOverlapsAndIncludeMidnightAndTomorrow() {
+        let now = date(day: 5, hour: 22)
+        let midnight = date(day: 6)
+        let sharedEnd = date(day: 6, hour: 1)
+        let color = CalendarWallpaper.Color(.blue)
+        let events = [
+            CalendarWallpaper.Event(title: "First", start: date(day: 5, hour: 23),
+                                    end: sharedEnd, isAllDay: false, color: color),
+            .init(title: "Second", start: now, end: sharedEnd, isAllDay: false, color: color),
+            .init(title: "All day", start: midnight, end: date(day: 7), isAllDay: true, color: color),
+            .init(title: "Tomorrow", start: sharedEnd, end: date(day: 6, hour: 2), isAllDay: false, color: color),
+            .init(title: "Outside the horizon", start: date(day: 6, hour: 22), end: date(day: 7),
+                  isAllDay: false, color: color)
+        ]
+        var settings = CalendarWallpaperSettings()
+        settings.showAllDay = false
+        let boundaries = CalendarWallpaper.notificationBoundaries(in: events, settings: settings, now: now,
+                                                                 before: now.addingTimeInterval(24 * 3600),
+                                                                 calendar: calendar)
+        XCTAssertEqual(boundaries, [date(day: 5, hour: 23), midnight, sharedEnd, date(day: 6, hour: 2)])
+    }
+
     func testDayKeepsPastEventsWhenTodayFitsAndGivesTodayPriorityOverTomorrow() throws {
         let events = [
             event("Late tomorrow", day: 6, start: 14, end: 15),
@@ -258,6 +280,10 @@ final class CalendarWallpaperTests: XCTestCase {
             return event
         }
 
+        func boundaryRequests() async -> [UNNotificationRequest] {
+            await center.pendingNotificationRequests().filter { CalendarWallpaperRefresh.isBoundaryNotification($0) }
+        }
+
         func notifications() async -> [UNNotification] {
             await center.deliveredNotifications().filter {
                 !baseline.contains($0.request.identifier) && $0.request.content.title == ReminderChangeNotifications.title
@@ -303,18 +329,35 @@ final class CalendarWallpaperTests: XCTestCase {
             let edited = try await waitForNotifications(2)
             XCTAssertEqual(edited.count, 2)
             let atStart = try XCTUnwrap(event.startDate)
+            let atEnd = try XCTUnwrap(event.endDate)
+            func rounded(_ date: Date) -> Date {
+                Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.up))
+            }
+            func fireDates(_ requests: [UNNotificationRequest]) -> Set<Date> {
+                Set(requests.compactMap { ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() })
+            }
+            let queued = await boundaryRequests()
+            XCTAssertTrue(fireDates(queued).isSuperset(of: [rounded(atStart), rounded(atEnd)]))
+            XCTAssertTrue(queued.allSatisfy {
+                $0.content.title == ReminderChangeNotifications.title && $0.content.body == "Update wallpaper"
+                    && $0.content.sound == nil && $0.content.interruptionLevel == .passive
+                    && ($0.trigger as? UNCalendarNotificationTrigger)?.repeats == false
+            })
+
             let ranAtStart = await ReminderChangeNotifications.refreshCalendar(now: atStart)
             XCTAssertTrue(ranAtStart)
-            let started = try await waitForNotifications(3)
-            XCTAssertEqual(started.count, 3)
-            let ranAgain = await ReminderChangeNotifications.refreshCalendar(now: atStart)
-            XCTAssertTrue(ranAgain)
+            try await Task.sleep(for: .milliseconds(250))
             let unchanged = await notifications()
-            XCTAssertEqual(unchanged.count, 3)
+            XCTAssertEqual(unchanged.count, 2, "The scheduled local notification handles the boundary.")
 
             try editor.remove(event, span: .thisEvent)
-            let removed = try await waitForNotifications(4)
-            XCTAssertEqual(removed.count, 4)
+            let removed = try await waitForNotifications(3)
+            XCTAssertEqual(removed.count, 3)
+            let afterRemoval = await boundaryRequests()
+            XCTAssertTrue(fireDates(afterRemoval).isDisjoint(with: [rounded(atStart), rounded(atEnd)]))
+            try await ReminderChangeNotifications.setEnabled(false)
+            let afterDisabling = await boundaryRequests()
+            XCTAssertTrue(afterDisabling.isEmpty)
             center.removeDeliveredNotifications(withIdentifiers: removed.map(\.request.identifier))
         } catch {
             try? await ReminderChangeNotifications.setEnabled(wasEnabled)

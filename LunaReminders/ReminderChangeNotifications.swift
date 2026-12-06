@@ -21,6 +21,7 @@ enum ReminderChangeNotifications {
     private static var wallpaperUpdate: Task<Void, Never>?
     private static var externalCheck: Task<Void, Never>?
     private static var calendarCheck: Task<Void, Never>?
+    private static var calendarRefresh: Task<Bool, Never>?
     private static var dailySchedule: Task<Void, Never>?
     static let dailyCalendarIdentifier = "luna.reminders.changed.calendar-daily"
     private static let reminderSnapshotKey = "reminders.changeSnapshot"
@@ -31,11 +32,9 @@ enum ReminderChangeNotifications {
         let presentation: Data
         let nextBoundary: Date?
 
-        func shouldNotify(after previous: CalendarSnapshot?, now: Date) -> Bool {
-            guard let previous, configuration == previous.configuration else { return false }
-            let reachedBoundary = previous.nextBoundary.map { $0 <= now } ?? false
-            return presentation != previous.presentation || reachedBoundary
-        }
+        // Optional to read snapshots written before boundary notifications were queued.
+        let capturedAt: Date?
+        let coveredUntil: Date?
     }
     private static var needsBaseline = false
 
@@ -97,11 +96,10 @@ enum ReminderChangeNotifications {
             wallpaperUpdate?.cancel()
             externalCheck?.cancel()
             calendarCheck?.cancel()
-            CalendarWallpaperRefresh.schedule(at: nil)
-            UserDefaults.standard.removeObject(forKey: calendarSnapshotKey)
             UserDefaults.standard.removeObject(forKey: reminderSnapshotKey)
             needsBaseline = false
             let disabledSession = enablement
+            await refreshCalendar()
             let center = UNUserNotificationCenter.current()
             let delivered = await center.deliveredNotifications()
             guard enablement == disabledSession else { return }
@@ -194,19 +192,43 @@ enum ReminderChangeNotifications {
     }
 
     @discardableResult
-    static func refreshCalendar(now: Date = .now) async -> Bool {
-        guard !Task.isCancelled else { return false }
+    static func refreshCalendar(now: Date? = nil) async -> Bool {
+        // A background refresh, an EventKit change and an app activation can overlap.
+        let previous = calendarRefresh
+        let refresh = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return false }
+            return await updateCalendar(now: now ?? .now)
+        }
+        calendarRefresh = refresh
+        return await withTaskCancellationHandler {
+            await refresh.value
+        } onCancel: {
+            refresh.cancel()
+        }
+    }
+
+    private static func updateCalendar(now: Date) async -> Bool {
         let defaults = UserDefaults.standard
         let settings = ReminderWallpaperSettings.load() ?? .init()
         guard isEnabled, settings.mode == .calendar, CalendarWallpaperStore.authorization == .fullAccess else {
-            CalendarWallpaperRefresh.schedule(at: nil)
+            CalendarWallpaperRefresh.scheduleRefill(at: nil)
+            await CalendarWallpaperRefresh.cancelNotifications()
             defaults.removeObject(forKey: calendarSnapshotKey)
             return true
         }
+
         do {
+            let session = enablement
             let options = settings.calendar ?? .init()
-            let schedule = try CalendarWallpaperStore.shared.schedule(settings: options, now: now)
-            CalendarWallpaperRefresh.schedule(at: schedule.nextBoundary)
+            let horizon = now.addingTimeInterval(CalendarWallpaperRefresh.lookahead)
+            let store = CalendarWallpaperStore.shared
+            let schedule = try store.schedule(settings: options, now: now, notificationHorizon: horizon)
+            let coverage = await CalendarWallpaperRefresh.reconcileNotifications(
+                at: schedule.notificationBoundaries, now: now, horizon: horizon, content: content(for: .calendarChanged)
+            )
+            guard session == enablement, !Task.isCancelled else { return false }
+            CalendarWallpaperRefresh.scheduleRefill(at: coverage.refill)
 
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
@@ -214,19 +236,42 @@ enum ReminderChangeNotifications {
             style.calendarIDs = nil
             style.colorTransparency = nil
             style.dailyRefresh = nil
-            // Keep fingerprints and the next wake date without storing event titles.
+            // Keep fingerprints and schedule metadata without storing event titles.
             let configData = try encoder.encode(style) + encoder.encode(options.calendarIDs?.sorted())
+            func fingerprint(_ wallpaper: CalendarWallpaper) throws -> Data {
+                Data(SHA256.hash(data: try encoder.encode(wallpaper)))
+            }
+
             let snapshot = CalendarSnapshot(configuration: Data(SHA256.hash(data: configData)),
-                                            presentation: Data(SHA256.hash(data: try encoder.encode(schedule.wallpaper))),
-                                            nextBoundary: schedule.nextBoundary)
+                                            presentation: try fingerprint(schedule.wallpaper),
+                                            nextBoundary: schedule.nextBoundary, capturedAt: now,
+                                            coveredUntil: coverage.expires)
             let previous = defaults.data(forKey: calendarSnapshotKey).flatMap {
                 try? JSONDecoder().decode(CalendarSnapshot.self, from: $0)
             }
             defaults.set(try encoder.encode(snapshot), forKey: calendarSnapshotKey)
-            if snapshot.shouldNotify(after: previous, now: now) {
-                return await deliver(.calendarChanged)
+            guard let previous, previous.configuration == snapshot.configuration else { return coverage.complete }
+
+            let reachedBoundary = previous.nextBoundary.map { $0 <= now } ?? false
+            let changed = previous.presentation != snapshot.presentation
+            var shouldNotify = changed
+            if reachedBoundary {
+                if let coveredUntil = previous.coveredUntil, now < coveredUntil,
+                   let capturedAt = previous.capturedAt {
+                    // A queued notification handles the time change. Compare at the same time
+                    // to detect concurrent EventKit edits without posting a second trigger.
+                    shouldNotify = changed
+                        ? try fingerprint(store.load(settings: options, now: capturedAt)) != previous.presentation
+                        : false
+                } else {
+                    shouldNotify = true
+                }
             }
-            return true
+            if shouldNotify {
+                let delivered = await deliver(.calendarChanged)
+                return delivered && coverage.complete
+            }
+            return coverage.complete
         } catch {
             log.error("Couldn’t check for calendar wallpaper changes.")
             return false

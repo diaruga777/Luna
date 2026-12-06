@@ -82,18 +82,23 @@ sheet or its checkmark to close it. Edits save as you go.
   keeps its layout, and a solid paper background becomes transparent, including
   along the edges of strokes. The rounded frame has its own optional border and
   fill colors.
-- **Calendar** shows event bars on a daily timeline or a seven-day grid. The
-  agenda below shows two or three current or upcoming events. When there are
-  none left today, it shows dated entries for upcoming events over the next
-  seven days. **Extend Bar Labels** lets titles use nearby open space.
-  Choose the calendars, week start, all-day events, and whether titles appear.
-  **Calendar Colors** uses each calendar’s color when on and the wallpaper
-  accent when off. **Color Transparency** adjusts the event bars and accents.
-  Use **Appearance** and **Background** for the font and backdrop.
+- **Calendar** offers a **Day** timeline, a **3 Days** grid starting today, and a
+  **Week** grid. Day shows event times and a **Tomorrow** section when tomorrow
+  has events and there is room. With no events today or tomorrow, the calendar
+  area is blank. The two grids
+  have a single smaller next-event row and can lay days out across or down.
+  Event titles fit inside their shaded bars. Choose the week start, whether to
+  include all-day events, and whether to show titles.
+- **Calendar Colors** is off by default. Tap a palette color to change or remove
+  it, or tap **Add Color** to add one. At least one palette color is required.
+  Turning on **Calendar Colors** uses the colors from Apple Calendar.
+  **Color Transparency** adjusts the event bars and accents. Use
+  **Appearance** and **Background** for the font and backdrop.
 
 Luna reads calendars already synced to Apple Calendar on the device. In
-**Wallpaper → Edit → Calendar**, allow full Calendar access and choose the
-calendars to display. Use **All Calendars** to include accounts added later.
+**Wallpaper → Edit → Calendar**, allow full Calendar access, then open
+**Calendars**, check the calendars you want, and tap **Done**. Use
+**All Calendars** to include accounts added later.
 For Google Calendar, add
 your Google account under **Settings → Apps → Calendar → Calendar Accounts** and
 turn on **Calendars**. iCloud, local calendars, CalDAV accounts, and subscribed
@@ -177,7 +182,10 @@ reports changes and when Luna becomes active. Luna also requests a short
 background refresh at the next event start, event end, or midnight, whichever
 comes first. iOS chooses when to grant background time. When the refresh runs,
 Luna catches up on changes, sends the same quiet notification for Shortcuts,
-and schedules the next refresh.
+and schedules the next refresh. **Daily Refresh** also schedules a repeating
+local update notification when Change Notifications is enabled. It defaults to
+3:00 a.m. local time. Changing the time turns on Change Notifications and
+requests notification permission when needed.
 
 On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
 Reminders**, and filter the notification title for `Luna.reminders.changed`.

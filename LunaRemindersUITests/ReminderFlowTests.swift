@@ -696,18 +696,18 @@ final class ReminderFlowTests: XCTestCase {
         modes.buttons["Calendar"].tap()
         let layout = app.segmentedControls["wallpaper-calendar-layout"]
         XCTAssertTrue(layout.buttons["Day"].waitForExistence(timeout: 5))
-        XCTAssertEqual(layout.buttons.count, 2)
+        XCTAssertEqual(layout.buttons.count, 3)
         layout.buttons["Day"].tap()
         XCTAssertTrue(layout.buttons["Day"].isSelected)
         layout.buttons["Week"].tap()
         XCTAssertTrue(layout.buttons["Week"].isSelected)
-        let extendLabels = app.switches["wallpaper-calendar-extend-labels"]
-        XCTAssertTrue(extendLabels.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !extendLabels.isHittable { app.swipeUp() }
-        let isExtended = extendLabels.value as? String == "1"
-        let updatedExtendLabels = isExtended ? "0" : "1"
-        extendLabels.tap()
-        XCTAssertEqual(extendLabels.value as? String, updatedExtendLabels)
+        layout.buttons["3 Days"].tap()
+        XCTAssertTrue(layout.buttons["3 Days"].isSelected)
+        let orientation = app.segmentedControls["wallpaper-calendar-orientation"]
+        XCTAssertTrue(orientation.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !orientation.isHittable { app.swipeUp() }
+        orientation.buttons["Vertical"].tap()
+        XCTAssertTrue(orientation.buttons["Vertical"].isSelected)
         let transparency = app.sliders["wallpaper-calendar-transparency"]
         XCTAssertTrue(transparency.waitForExistence(timeout: 5))
         for _ in 0..<4 where !transparency.isHittable { app.swipeUp() }
@@ -726,10 +726,68 @@ final class ReminderFlowTests: XCTestCase {
         app.buttons["wallpaper-edit-content"].tap()
         XCTAssertTrue(layout.waitForExistence(timeout: 5))
         XCTAssertTrue(modes.buttons["Calendar"].isSelected)
-        XCTAssertTrue(layout.buttons["Week"].isSelected)
+        XCTAssertTrue(layout.buttons["3 Days"].isSelected)
         XCTAssertEqual(transparency.value as? String, savedTransparency)
-        XCTAssertEqual(extendLabels.value as? String, updatedExtendLabels)
+        XCTAssertTrue(orientation.buttons["Vertical"].isSelected)
         modes.buttons["Reminders"].tap()
+    }
+
+    func testCalendarWallpaperEditsPaletteAndSelectsMultipleCalendars() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let wallpaper = app.tabBars.buttons["home-wallpaper"]
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        wallpaper.tap()
+        app.buttons["wallpaper-edit-content"].tap()
+        app.segmentedControls["wallpaper-content-mode"].buttons["Calendar"].tap()
+
+        let calendars = app.buttons["wallpaper-calendars"]
+        XCTAssertTrue(calendars.waitForExistence(timeout: 5))
+        let before = calendars.value as? String
+        calendars.tap()
+        let picker = app.navigationBars["Calendars"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        let all = app.cells.containing(.staticText, identifier: "All Calendars").firstMatch
+        let choices = app.tables.cells
+        XCTAssertGreaterThanOrEqual(choices.count, 3)
+        all.tap()
+        choices.element(boundBy: 1).tap()
+        choices.element(boundBy: 2).tap()
+        XCTAssertTrue(picker.exists)
+        picker.buttons["Done"].tap()
+        XCTAssertNotEqual(calendars.value as? String, "All Calendars")
+        if before == "All Calendars" {
+            calendars.tap()
+            all.tap()
+            picker.buttons["Done"].tap()
+        }
+
+        let calendarColors = app.switches["wallpaper-calendar-colors"]
+        for _ in 0..<5 where !calendarColors.isHittable { app.swipeUp() }
+        XCTAssertTrue(calendarColors.isHittable)
+        let colorsWereEnabled = calendarColors.value as? String == "1"
+        if colorsWereEnabled { calendarColors.tap() }
+        let add = app.buttons["Add Color"]
+        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+        XCTAssertTrue(add.isHittable)
+        let colorCount = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Edit Color ")).count
+        add.tap()
+        let adding = app.navigationBars["Add Color"]
+        XCTAssertTrue(adding.waitForExistence(timeout: 5))
+        adding.buttons["Done"].tap()
+
+        let added = app.buttons["Edit Color \(colorCount + 1)"]
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        if !added.isHittable { app.scrollViews["wallpaper-calendar-palette"].swipeLeft() }
+        added.tap()
+        let editing = app.navigationBars["Edit Color"]
+        XCTAssertTrue(editing.waitForExistence(timeout: 5))
+        editing.buttons["Delete Color"].tap()
+        XCTAssertFalse(added.exists)
+        if colorsWereEnabled { calendarColors.tap() }
+        app.segmentedControls["wallpaper-content-mode"].buttons["Reminders"].tap()
+        app.navigationBars["Content"].buttons["Done"].tap()
     }
 
     func testShortcutsPublishesWallpaperActionsAndRunsText() throws {

@@ -51,6 +51,10 @@ final class ReminderWallpaperPreview: UIViewController {
     private var gradientSwapsFingers = false
     private weak var backgroundButton: UIButton?
     private let contentRegion = UIControl()
+    private var contentSides: [NSLayoutConstraint] = []
+    private weak var editContentButton: UIButton?
+    private var emptyCalendarEditItem: UIBarButtonItem?
+    private var dailyRefreshAccess: Task<Void, Never>?
     private var thumbnailSettings: Settings?
     private weak var panelController: UIViewController?
     private var panel: Panel?
@@ -203,6 +207,10 @@ final class ReminderWallpaperPreview: UIViewController {
         editContent.accessibilityHint = String(localized: "Opens content settings")
         editContent.accessibilityIdentifier = "wallpaper-edit-content"
         editRegions.addSubview(editContent)
+        editContentButton = editContent
+        let emptyEdit = UIBarButtonItem(title: String(localized: "Edit"), primaryAction: UIAction(handler: openContent))
+        emptyEdit.accessibilityIdentifier = "wallpaper-edit-content"
+        emptyCalendarEditItem = emptyEdit
 
         let appearance = editButton(.appearance, id: "wallpaper-edit-appearance")
         appearance.configuration?.attributedTitle = AttributedString("Aa", attributes: AttributeContainer([
@@ -248,6 +256,11 @@ final class ReminderWallpaperPreview: UIViewController {
         compactPreview.priority = .defaultHigh
         let bodyStart = UILayoutGuide()
         editRegions.addLayoutGuide(bodyStart)
+        contentSides = [
+            contentRegion.leadingAnchor.constraint(equalTo: editRegions.leadingAnchor, constant: 12),
+            editRegions.trailingAnchor.constraint(equalTo: contentRegion.trailingAnchor, constant: 12)
+        ]
+        NSLayoutConstraint.activate(contentSides)
         NSLayoutConstraint.activate([
             stage.topAnchor.constraint(equalTo: guide.topAnchor, constant: 10),
             stage.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
@@ -270,8 +283,6 @@ final class ReminderWallpaperPreview: UIViewController {
             bodyStart.heightAnchor.constraint(equalTo: editRegions.heightAnchor, multiplier: 0.33),
             contentRegion.topAnchor.constraint(equalTo: bodyStart.bottomAnchor),
             contentRegion.heightAnchor.constraint(equalTo: editRegions.heightAnchor, multiplier: 0.42),
-            contentRegion.leadingAnchor.constraint(equalTo: editRegions.leadingAnchor, constant: 12),
-            contentRegion.trailingAnchor.constraint(equalTo: editRegions.trailingAnchor, constant: -12),
             editContent.centerXAnchor.constraint(equalTo: contentRegion.centerXAnchor),
             editContent.bottomAnchor.constraint(equalTo: contentRegion.bottomAnchor, constant: -9),
             actions.bottomAnchor.constraint(equalTo: contentRegion.topAnchor, constant: -7),
@@ -346,7 +357,7 @@ final class ReminderWallpaperPreview: UIViewController {
         guard authorization == .fullAccess else {
             return String(localized: "Allow full Calendar access in Edit to see your events.")
         }
-        guard calendar?.isEmpty != false else { return nil }
+        guard options.layout != .day, calendar?.isEmpty != false else { return nil }
         if calendarChoices.isEmpty {
             return String(localized: "No calendars are available from Apple Calendar.")
         }
@@ -423,6 +434,12 @@ final class ReminderWallpaperPreview: UIViewController {
         let canCrop = settings.background == .photo && photo != nil
         let content = wallpaperContent
         let image = ReminderWallpaper.render(content, pixels: previewPixels, settings: settings, photo: photo, lockScreen: true)
+        let isCalendar = settings.mode == .calendar
+        for side in contentSides { side.constant = isCalendar ? 3 : 12 }
+        let emptyDay = isCalendar && calendar?.layout == .day && calendar?.isEmpty == true
+        contentRegion.isHidden = emptyDay
+        editContentButton?.isHidden = emptyDay
+        navigationItem.leftBarButtonItem = emptyDay ? emptyCalendarEditItem : nil
         imageView.image = image ?? ReminderWallpaper.render(nil, pixels: previewPixels, settings: settings,
                                                              photo: photo, lockScreen: true)
         cropGestures.forEach { $0.isEnabled = canCrop }
@@ -470,20 +487,20 @@ final class ReminderWallpaperPreview: UIViewController {
         contentRegion.layer.borderColor = ink.withAlphaComponent(0.52).cgColor
     }
 
-    private func change(updateRows: Bool = false, fileChanged: Bool = false, finish: Bool = true,
+    private func change(updateRows: Bool = false, fileChanged: Bool = false, finish: Bool = true, notify: Bool = true,
                         _ update: (inout Settings) -> Void) {
         update(&settings)
-        saveSettings(fileChanged: fileChanged, finish: finish)
+        saveSettings(fileChanged: fileChanged, finish: finish, notify: notify)
         if updateRows { self.updateRows() }
         else { updatePreview() }
     }
 
-    private func saveSettings(fileChanged: Bool = false, finish: Bool = true) {
+    private func saveSettings(fileChanged: Bool = false, finish: Bool = true, notify: Bool = true) {
         if fileChanged || persistedSettings != settings {
             do {
                 try Settings.save(settings)
                 persistedSettings = settings
-                pendingTrigger = ReminderChangeNotifications.isEnabled
+                if notify { pendingTrigger = ReminderChangeNotifications.isEnabled }
             } catch { showError(error) }
         }
         if finish { finishPendingEdits() }
@@ -650,31 +667,49 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         let weekStartRow = ReminderForm.panel([weekStart], spacing: 0)
         weekStartRow.isHidden = options.layout != .week
+        let orientationTitle = String(localized: "Orientation")
+        let orientation = segments("wallpaper-calendar-orientation", choices: CalendarWallpaperSettings.Orientation.allCases,
+                                   selected: options.orientation ?? .horizontal, label: { $0.label }) { [weak self] value in
+            self?.changeCalendar { $0.orientation = value }
+        }
+        orientation.accessibilityLabel = orientationTitle
+        let orientationRow = UIStackView(arrangedSubviews: [ReminderForm.label(orientationTitle), orientation])
+        orientationRow.axis = .vertical
+        orientationRow.spacing = 8
+        orientationRow.isHidden = options.layout == .day
+
         let layouts = segments("wallpaper-calendar-layout", choices: CalendarWallpaperSettings.Layout.allCases,
-                               selected: options.layout, label: { $0.label }) { [weak self, weak form, weak weekStartRow] layout in
+                               selected: options.layout, label: { $0.label }) {
+            [weak self, weak form, weak weekStartRow, weak orientationRow] layout in
             self?.changeCalendar { $0.layout = layout }
-            form?.updateLayout(animated: true) { weekStartRow?.isHidden = layout != .week }
+            form?.updateLayout(animated: true) {
+                weekStartRow?.isHidden = layout != .week
+                orientationRow?.isHidden = layout == .day
+            }
         }
         layouts.accessibilityLabel = layoutTitle
         form.add(layoutTitle, layouts)
-
+        form.add(row: orientationRow)
         form.add(row: weekStartRow)
 
-        let items: [(String, String, WritableKeyPath<CalendarWallpaperSettings, Bool>)] = [
-            (String(localized: "All-Day Events"), "all-day", \.showAllDay),
-            (String(localized: "Event Titles"), "titles", \.showTitles),
-            (String(localized: "Calendar Colors"), "colors", \.useCalendarColors)
-        ]
-        form.add(row: dividedRows(items.map { title, id, key in
-            toggle(title, id: "wallpaper-calendar-\(id)", isOn: options[keyPath: key]) { [weak self] value in
-                self?.changeCalendar { $0[keyPath: key] = value }
-            }
-        }))
-        let extend = String(localized: "Extend Bar Labels")
-        form.add(row: toggle(extend, id: "wallpaper-calendar-extend-labels",
-                             isOn: options.prefersExtendedBarLabels) { [weak self] value in
-            self?.changeCalendar { $0.extendBarLabels = value }
-        })
+        let allDay = toggle(String(localized: "All-Day Events"), id: "wallpaper-calendar-all-day",
+                            isOn: options.showAllDay) { [weak self] value in
+            self?.changeCalendar { $0.showAllDay = value }
+        }
+        let titles = toggle(String(localized: "Event Titles"), id: "wallpaper-calendar-titles",
+                            isOn: options.showTitles) { [weak self] value in
+            self?.changeCalendar { $0.showTitles = value }
+        }
+        let palette = CalendarWallpaperPaletteRow()
+        updateCalendarPalette(palette)
+        palette.isHidden = options.useCalendarColors
+        let colors = toggle(String(localized: "Calendar Colors"), id: "wallpaper-calendar-colors",
+                            isOn: options.useCalendarColors) { [weak self, weak form, weak palette] value in
+            self?.changeCalendar { $0.useCalendarColors = value }
+            form?.updateLayout(animated: true) { palette?.isHidden = value }
+        }
+        form.add(row: dividedRows([allDay, titles, colors]))
+        form.add(row: palette)
         let transparency = String(localized: "Color Transparency")
         let control = slider(transparency, range: 0...1, initial: 1 - options.eventOpacity) { [weak self] value, finish in
             self?.change(finish: finish) {
@@ -685,6 +720,107 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         control.accessibilityIdentifier = "wallpaper-calendar-transparency"
         form.add(transparency, control)
+        addDailyRefreshControls(to: form, refresh: options.dailyRefresh ?? .init())
+    }
+
+    private func addDailyRefreshControls(to form: ReminderForm, refresh: CalendarWallpaperSettings.DailyRefresh) {
+        let picker = UIDatePicker()
+        picker.datePickerMode = .time
+        picker.preferredDatePickerStyle = .compact
+        picker.calendar = .autoupdatingCurrent
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = .gmt
+        picker.timeZone = clock.timeZone
+        picker.date = clock.date(bySettingHour: refresh.hour, minute: refresh.minute, second: 0, of: .now) ?? .now
+        picker.accessibilityIdentifier = "wallpaper-calendar-refresh-time"
+        picker.accessibilityLabel = String(localized: "Refresh Time")
+        picker.isEnabled = refresh.enabled
+        picker.addAction(UIAction { [weak self, weak picker] _ in
+            guard let self, let picker else { return }
+            let time = clock.dateComponents([.hour, .minute], from: picker.date)
+            updateDailyRefresh(requestAccess: true) {
+                $0.hour = time.hour ?? 3
+                $0.minute = time.minute ?? 0
+            }
+        }, for: .valueChanged)
+
+        let daily = toggle(String(localized: "Daily Refresh"), id: "wallpaper-calendar-daily-refresh",
+                           isOn: refresh.enabled) { [weak self, weak picker] enabled in
+            picker?.isEnabled = enabled
+            self?.updateDailyRefresh(requestAccess: enabled) { $0.enabled = enabled }
+        }
+        let timeRow = UIStackView(arrangedSubviews: [ReminderForm.label(String(localized: "Refresh Time")), picker])
+        timeRow.alignment = .center
+        timeRow.spacing = 10
+        timeRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        form.add(row: dividedRows([daily, timeRow]))
+    }
+
+    private func updateDailyRefresh(requestAccess: Bool, update: (inout CalendarWallpaperSettings.DailyRefresh) -> Void) {
+        var refresh = settings.calendar?.dailyRefresh ?? .init()
+        update(&refresh)
+        change(notify: false) {
+            var options = $0.calendar ?? .init()
+            options.dailyRefresh = refresh
+            $0.calendar = options
+        }
+        ReminderChangeNotifications.scheduleDailyCalendarUpdate()
+        guard requestAccess, dailyRefreshAccess == nil else { return }
+        dailyRefreshAccess = Task { [weak self] in
+            defer { self?.dailyRefreshAccess = nil }
+            do {
+                try await ReminderChangeNotifications.requestNotificationAccess(explicit: true)
+                guard self?.settings.mode == .calendar, self?.settings.calendar?.dailyRefresh?.enabled == true else { return }
+                try await ReminderChangeNotifications.setEnabled(true)
+                ReminderChangeNotifications.scheduleDailyCalendarUpdate()
+            } catch {
+                if self?.settings.mode == .calendar, self?.settings.calendar?.dailyRefresh?.enabled == true {
+                    self?.showError(error)
+                }
+            }
+        }
+    }
+
+    private func updateCalendarPalette(_ row: CalendarWallpaperPaletteRow) {
+        let palette = (settings.calendar ?? .init()).palette
+        row.update(colors: palette) { [weak self, weak row] index in
+            guard let self, let row else { return }
+            editCalendarColor(at: index, in: palette, row: row)
+        }
+    }
+
+    private func editCalendarColor(at index: Int?, in palette: [Settings.Color], row: CalendarWallpaperPaletteRow) {
+        guard let navigation = panelController?.navigationController else { return }
+        let picker = UIColorPickerViewController()
+        picker.title = index == nil ? String(localized: "Add Color") : String(localized: "Edit Color")
+        picker.supportsAlpha = false
+        picker.selectedColor = index.map { palette[$0].uiColor } ?? CalendarWallpaperSettings.defaultColors[0].uiColor
+
+        let save: ([Settings.Color]) -> Void = { [weak self, weak row, weak navigation] colors in
+            guard let self else { return }
+            changeCalendar { $0.customColors = colors }
+            if let row { updateCalendarPalette(row) }
+            navigation?.popViewController(animated: true)
+        }
+        picker.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak picker] _ in
+            guard let picker else { return }
+            var colors = palette
+            let color = Settings.Color(picker.selectedColor)
+            if let index { colors[index] = color }
+            else { colors.append(color) }
+            save(colors)
+        })
+        if let index, palette.count > 1 {
+            let delete = UIBarButtonItem(image: UIImage(systemName: "trash"), primaryAction: UIAction { _ in
+                var colors = palette
+                colors.remove(at: index)
+                save(colors)
+            })
+            delete.accessibilityLabel = String(localized: "Delete Color")
+            delete.tintColor = .systemRed
+            picker.navigationItem.rightBarButtonItems?.append(delete)
+        }
+        navigation.pushViewController(picker, animated: true)
     }
 
     private func addCalendarSourceControls(to form: ReminderForm) {
@@ -693,8 +829,20 @@ final class ReminderWallpaperPreview: UIViewController {
             if calendarChoices.isEmpty {
                 form.add(row: ReminderForm.label(String(localized: "No calendars are available from Apple Calendar.")))
             } else {
-                let calendars = ReminderForm.MenuButton(String(localized: "Calendars"), id: "wallpaper-calendars")
-                updateCalendarMenu(calendars)
+                let calendars = ReminderForm.MenuButton(String(localized: "Calendars"), id: "wallpaper-calendars",
+                                                        symbol: "chevron.forward")
+                calendars.showsMenuAsPrimaryAction = false
+                updateCalendarSelectionLabel(calendars)
+                calendars.addAction(UIAction { [weak self, weak calendars] _ in
+                    guard let self, let navigation = panelController?.navigationController else { return }
+                    let picker = CalendarWallpaperPicker(calendars: calendarChoices, selection: settings.calendar?.calendarIDs) {
+                        [weak self, weak calendars] selection in
+                        guard let self else { return }
+                        changeCalendar { $0.calendarIDs = selection }
+                        if let calendars { updateCalendarSelectionLabel(calendars) }
+                    }
+                    navigation.pushViewController(picker, animated: true)
+                }, for: .touchUpInside)
                 form.add(row: ReminderForm.panel([calendars], spacing: 0))
             }
         case .notDetermined:
@@ -708,7 +856,7 @@ final class ReminderWallpaperPreview: UIViewController {
         }
     }
 
-    private func updateCalendarMenu(_ button: ReminderForm.MenuButton) {
+    private func updateCalendarSelectionLabel(_ button: ReminderForm.MenuButton) {
         let selected = settings.calendar?.calendarIDs
         let allIDs = Set(calendarChoices.map(\.id))
         if let selected {
@@ -718,26 +866,6 @@ final class ReminderWallpaperPreview: UIViewController {
         } else {
             button.value = String(localized: "All Calendars")
         }
-        let showAll = UIAction(title: String(localized: "All Calendars"), state: selected == nil ? .on : .off) {
-            [weak self, weak button] _ in
-            self?.changeCalendar { $0.calendarIDs = nil }
-            if let button { self?.updateCalendarMenu(button) }
-        }
-        let actions = calendarChoices.map { calendar in
-            let icon = UIImage(systemName: "circle.fill")?.withTintColor(calendar.color.uiColor, renderingMode: .alwaysOriginal)
-            let included = selected?.contains(calendar.id) ?? true
-            return UIAction(title: calendar.title, subtitle: calendar.account, image: icon, state: included ? .on : .off) {
-                [weak self, weak button] _ in
-                self?.changeCalendar {
-                    var ids = $0.calendarIDs ?? allIDs
-                    if included { ids.remove(calendar.id) }
-                    else { ids.insert(calendar.id) }
-                    $0.calendarIDs = ids
-                }
-                if let button { self?.updateCalendarMenu(button) }
-            }
-        }
-        button.menu = UIMenu(children: [showAll, UIMenu(options: .displayInline, children: actions)])
     }
 
     private func changeCalendar(_ update: (inout CalendarWallpaperSettings) -> Void) {

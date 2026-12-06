@@ -9,7 +9,7 @@ enum ReminderChangeNotifications {
     enum Operation: String {
         case created, edited, completed, reopened, moved, deleted
         case listCreated, listEdited, listDeleted, defaultListChanged, sectionChanged, groupChanged, smartListChanged
-        case wallpaperChanged, sortOrderChanged, externalChange, calendarChanged
+        case wallpaperChanged, sortOrderChanged, externalChange, calendarChanged, calendarDailyRefresh
     }
 
     nonisolated static let title = "Luna.reminders.changed"
@@ -21,6 +21,8 @@ enum ReminderChangeNotifications {
     private static var wallpaperUpdate: Task<Void, Never>?
     private static var externalCheck: Task<Void, Never>?
     private static var calendarCheck: Task<Void, Never>?
+    private static var dailySchedule: Task<Void, Never>?
+    static let dailyCalendarIdentifier = "luna.reminders.changed.calendar-daily"
     private static let reminderSnapshotKey = "reminders.changeSnapshot"
     private static let calendarSnapshotKey = "reminders.calendarWallpaperSnapshot"
 
@@ -88,6 +90,7 @@ enum ReminderChangeNotifications {
         guard enabled != isEnabled else { return }
         UserDefaults.standard.set(enabled, forKey: key)
         enablement = UUID()
+        scheduleDailyCalendarUpdate()
         if enabled {
             checkForExternalChanges()
         } else {
@@ -147,6 +150,7 @@ enum ReminderChangeNotifications {
 
     static func wallpaperDidChange() {
         guard isEnabled else { return }
+        scheduleDailyCalendarUpdate()
         checkForCalendarChanges()
         wallpaperUpdate?.cancel()
         wallpaperUpdate = Task {
@@ -209,7 +213,7 @@ enum ReminderChangeNotifications {
             var style = options
             style.calendarIDs = nil
             style.colorTransparency = nil
-            style.extendBarLabels = nil
+            style.dailyRefresh = nil
             // Keep fingerprints and the next wake date without storing event titles.
             let configData = try encoder.encode(style) + encoder.encode(options.calendarIDs?.sorted())
             let snapshot = CalendarSnapshot(configuration: Data(SHA256.hash(data: configData)),
@@ -229,6 +233,42 @@ enum ReminderChangeNotifications {
         }
     }
 
+    @discardableResult
+    static func scheduleDailyCalendarUpdate() -> Task<Void, Never> {
+        // Serialize changes so a request in flight can’t overwrite a newer time or re-enable a cancelled schedule.
+        let previous = dailySchedule
+        let task = Task {
+            await previous?.value
+            let settings = ReminderWallpaperSettings.load() ?? .init()
+            let refresh = settings.calendar?.dailyRefresh ?? .init()
+            let center = UNUserNotificationCenter.current()
+            guard isEnabled, settings.mode == .calendar, refresh.enabled else {
+                center.removePendingNotificationRequests(withIdentifiers: [dailyCalendarIdentifier])
+                return
+            }
+            let authorization = await center.notificationSettings().authorizationStatus
+            guard authorization == .authorized || authorization == .provisional else {
+                center.removePendingNotificationRequests(withIdentifiers: [dailyCalendarIdentifier])
+                return
+            }
+
+            let pending = await center.pendingNotificationRequests()
+            if let request = pending.first(where: { $0.identifier == dailyCalendarIdentifier }),
+               let trigger = request.trigger as? UNCalendarNotificationTrigger,
+               trigger.repeats, trigger.dateComponents.hour == refresh.hour,
+               trigger.dateComponents.minute == refresh.minute { return }
+            let request = UNNotificationRequest(identifier: dailyCalendarIdentifier,
+                                                content: content(for: .calendarDailyRefresh),
+                                                trigger: UNCalendarNotificationTrigger(dateMatching: refresh.time, repeats: true))
+            do { try await center.add(request) }
+            catch {
+                log.error("Couldn’t schedule the daily calendar wallpaper update: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        dailySchedule = task
+        return task
+    }
+
     private static func post(_ operation: Operation) {
         let session = enablement
         Task {
@@ -237,15 +277,20 @@ enum ReminderChangeNotifications {
         }
     }
 
-    @discardableResult
-    private static func deliver(_ operation: Operation) async -> Bool {
+    private static func content(for operation: Operation) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = "Update wallpaper"
         content.interruptionLevel = .passive
         content.threadIdentifier = threadIdentifier
         content.userInfo = ["app": "reminders", "operation": operation.rawValue]
-        let request = UNNotificationRequest(identifier: identifierPrefix + UUID().uuidString, content: content, trigger: nil)
+        return content
+    }
+
+    @discardableResult
+    private static func deliver(_ operation: Operation) async -> Bool {
+        let request = UNNotificationRequest(identifier: identifierPrefix + UUID().uuidString,
+                                            content: content(for: operation), trigger: nil)
         let center = UNUserNotificationCenter.current()
         let session = enablement
         do {

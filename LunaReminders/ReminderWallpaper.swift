@@ -101,8 +101,8 @@ enum ReminderWallpaper {
         return try make(.calendar(calendar), settings: settings)
     }
 
-    static func contentFrame(in frame: CGRect) -> CGRect {
-        let margin = frame.width * 31 / 400
+    static func contentFrame(in frame: CGRect, horizontalInset: CGFloat = 31) -> CGRect {
+        let margin = frame.width * horizontalInset / 400
         return CGRect(x: frame.minX + margin, y: frame.minY + frame.height * 0.34,
                       width: frame.width - 2 * margin, height: frame.height * 0.40)
     }
@@ -185,7 +185,8 @@ enum ReminderWallpaper {
                     scribble.draw(in: rect, ink: settings.scribbleInk, context: context)
                 }
             case .calendar(let calendar):
-                CalendarWallpaperDrawing.draw(calendar, in: body, settings: settings, context: context)
+                let calendarBody = contentFrame(in: frame, horizontalInset: 8)
+                CalendarWallpaperDrawing.draw(calendar, in: calendarBody, settings: settings, context: context)
             case nil:
                 break
             }

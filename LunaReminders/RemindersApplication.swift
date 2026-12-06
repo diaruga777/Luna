@@ -12,9 +12,12 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         CalendarWallpaperRefresh.register()
+        ReminderChangeNotifications.scheduleDailyCalendarUpdate()
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(scheduleDailyCalendarUpdate),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(openShortcutsIfActive),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -39,6 +42,10 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
 
     @objc private nonisolated func checkCalendarChanges() {
         Task { @MainActor in ReminderChangeNotifications.checkForCalendarChanges() }
+    }
+
+    @objc private func scheduleDailyCalendarUpdate() {
+        ReminderChangeNotifications.scheduleDailyCalendarUpdate()
     }
 
     @objc private func scheduleCalendarBackgroundRefresh() {

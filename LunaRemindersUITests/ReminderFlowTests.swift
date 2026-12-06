@@ -698,17 +698,32 @@ final class ReminderFlowTests: XCTestCase {
         let layout = app.segmentedControls["wallpaper-calendar-layout"]
         XCTAssertTrue(layout.buttons["Day"].waitForExistence(timeout: 5))
         XCTAssertEqual(layout.buttons.count, 3)
+        let weekStart = app.buttons["wallpaper-calendar-week-start"]
+        let orientation = app.segmentedControls["wallpaper-calendar-orientation"]
         layout.buttons["Day"].tap()
         XCTAssertTrue(layout.buttons["Day"].isSelected)
+        XCTAssertFalse(weekStart.exists)
         layout.buttons["Week"].tap()
         XCTAssertTrue(layout.buttons["Week"].isSelected)
+        XCTAssertTrue(weekStart.exists)
         layout.buttons["3 Days"].tap()
         XCTAssertTrue(layout.buttons["3 Days"].isSelected)
-        let orientation = app.segmentedControls["wallpaper-calendar-orientation"]
+        XCTAssertFalse(weekStart.exists)
+        layout.buttons["Week"].tap()
+        XCTAssertTrue(weekStart.exists)
+        layout.buttons["Day"].tap()
+        XCTAssertFalse(weekStart.exists)
+        XCTAssertFalse(orientation.exists)
+        let dayControls = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        dayControls.name = "Calendar controls after switching from Week to Day"
+        dayControls.lifetime = .keepAlways
+        add(dayControls)
+        layout.buttons["3 Days"].tap()
         XCTAssertTrue(orientation.waitForExistence(timeout: 5))
+        XCTAssertTrue(orientation.buttons["Bars"].exists)
         for _ in 0..<4 where !orientation.isHittable { app.swipeUp() }
-        orientation.buttons["Vertical"].tap()
-        XCTAssertTrue(orientation.buttons["Vertical"].isSelected)
+        orientation.buttons["Stacks"].tap()
+        XCTAssertTrue(orientation.buttons["Stacks"].isSelected)
         let transparency = app.sliders["wallpaper-calendar-transparency"]
         XCTAssertTrue(transparency.waitForExistence(timeout: 5))
         for _ in 0..<4 where !transparency.isHittable { app.swipeUp() }
@@ -735,7 +750,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(modes.buttons["Calendar"].isSelected)
         XCTAssertTrue(layout.buttons["3 Days"].isSelected)
         XCTAssertEqual(transparency.value as? String, savedTransparency)
-        XCTAssertTrue(orientation.buttons["Vertical"].isSelected)
+        XCTAssertTrue(orientation.buttons["Stacks"].isSelected)
         modes.buttons["Reminders"].tap()
     }
 

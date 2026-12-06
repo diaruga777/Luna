@@ -30,13 +30,13 @@ struct CalendarWallpaperSettings: Codable, Equatable {
 
     enum Orientation: String, CaseIterable, Codable {
         // Keep the stored values so saved wallpapers retain their layout.
-        case horizontal = "vertical"
-        case vertical = "horizontal"
+        case bars = "vertical"
+        case stacks = "horizontal"
 
         var label: String {
             switch self {
-            case .horizontal: return String(localized: "Horizontal")
-            case .vertical: return String(localized: "Vertical")
+            case .bars: return String(localized: "Bars")
+            case .stacks: return String(localized: "Stacks")
             }
         }
     }
@@ -67,7 +67,7 @@ struct CalendarWallpaperSettings: Codable, Equatable {
     var customColors: [Color]?
     var dailyRefresh: DailyRefresh?
 
-    var resolvedOrientation: Orientation { orientation ?? .horizontal }
+    var resolvedOrientation: Orientation { orientation ?? .bars }
 
     var useCustomColors: Bool {
         get { !useCalendarColors }
@@ -111,10 +111,16 @@ struct CalendarWallpaper: Codable, Equatable {
         case upcoming, ongoing, ended
     }
 
+    struct Times: Codable, Equatable {
+        let start: String
+        let end: String
+    }
+
     struct Entry: Codable, Equatable {
         let title: String
         let time: String
         let color: Color?
+        var times: Times?
     }
 
     struct Timeline: Codable, Equatable {
@@ -142,11 +148,13 @@ struct CalendarWallpaper: Codable, Equatable {
 
     static let agendaLimit = 3
     static let laneCount = 3
+    static let barHourLabelInterval = 4
 
     let layout: CalendarWallpaperSettings.Layout
     let timeline: Timeline?
     let agenda: [Entry]
     let tomorrow: [Entry]
+    let legend: [Entry]?
 
     var isEmpty: Bool { agenda.isEmpty && tomorrow.isEmpty && (timeline?.marks.isEmpty ?? true) }
 
@@ -213,10 +221,38 @@ struct CalendarWallpaper: Codable, Equatable {
         timeRange.timeZone = calendar.timeZone
         timeRange.dateTemplate = "jm"
 
+        func shortTime(_ date: Date, showPeriod: Bool) -> String {
+            var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+                .hour(.defaultDigits(amPM: .narrow))
+            if calendar.component(.minute, from: date) != 0 {
+                style = style.minute(.twoDigits)
+            }
+            let text = style.format(date)
+            guard locale.language.languageCode == .english else { return text }
+            for suffix in ["a.m.", "p.m.", "am", "pm", "a", "p"] where text.lowercased().hasSuffix(suffix) {
+                let time = text.dropLast(suffix.count).trimmingCharacters(in: .whitespaces)
+                let digits = time.hasPrefix("0") && time.count > 1 ? String(time.dropFirst()) : time
+                return showPeriod ? digits + String(suffix.prefix(1)) : digits
+            }
+            return text
+        }
+
         func entry(_ event: Event, showTime: Bool = false) -> Entry {
             let title = settings.showTitles ? event.title : String(localized: "Busy")
             let color = event.color
-            guard showTime else { return Entry(title: title, time: "", color: color) }
+            guard showTime else {
+                let times: Times?
+                if settings.layout != .day, settings.resolvedOrientation == .stacks, !event.isAllDay {
+                    let start = shortTime(event.start, showPeriod: true)
+                    let samePeriod = calendar.isDate(event.start, inSameDayAs: event.end)
+                        && calendar.component(.hour, from: event.start) / 12 == calendar.component(.hour, from: event.end) / 12
+                    let end = event.end > event.start ? shortTime(event.end, showPeriod: !samePeriod) : ""
+                    times = Times(start: start, end: end)
+                } else {
+                    times = nil
+                }
+                return Entry(title: title, time: "", color: color, times: times)
+            }
 
             let time: String
             if event.isAllDay {
@@ -242,6 +278,7 @@ struct CalendarWallpaper: Codable, Equatable {
             return event.end > now ? .ongoing : .ended
         }
 
+        let usesBars = layout != .day && settings.resolvedOrientation == .bars
         let palette = settings.palette
         let queryEnd = Self.queryEnd(for: layout, range: range, now: now, calendar: calendar)
         let queryRange = DateInterval(start: range.start, end: queryEnd)
@@ -249,25 +286,28 @@ struct CalendarWallpaper: Codable, Equatable {
             if $0.start != $1.start { return $0.start < $1.start }
             if $0.end != $1.end { return $0.end > $1.end }
             return $0.title < $1.title
-        }.enumerated().map { index, event in
-            Event(title: event.title, start: event.start, end: event.end, isAllDay: event.isAllDay,
-                  color: settings.useCustomColors ? palette[index % palette.count] : event.color)
+        }
+        let colors = usesBars ? Self.barColors(for: ordered, settings: settings) : []
+        let colored = ordered.enumerated().map { index, event in
+            let color = usesBars ? colors[index] : (settings.useCustomColors ? palette[index % palette.count] : event.color)
+            return Event(title: event.title, start: event.start, end: event.end, isAllDay: event.isAllDay, color: color)
         }
 
         switch settings.layout {
         case .day:
-            agenda = ordered.lazy.filter { event in
+            legend = nil
+            agenda = colored.lazy.filter { event in
                 event.start < today.end && (event.end > now || event.start >= now)
             }.prefix(Self.agendaLimit).map { entry($0, showTime: true) }
-            tomorrow = ordered.lazy.filter { $0.start >= today.end }
+            tomorrow = colored.lazy.filter { $0.start >= today.end }
                 .prefix(Self.agendaLimit).map { entry($0, showTime: true) }
-            let timed = ordered.filter { !$0.isAllDay && $0.overlaps(today) }
+            let timed = colored.filter { !$0.isAllDay && $0.overlaps(today) }
             timeline = Self.dayTimeline(timed, in: today, calendar: calendar, entry: { entry($0) },
                                         phase: phase, label: { label($0, "jm") })
         case .threeDays, .week:
             tomorrow = []
-            let upcoming = ordered.first { $0.start > now }
-            agenda = upcoming.map { [entry($0, showTime: true)] } ?? []
+            let upcoming = colored.first { $0.start > now }
+            let next = upcoming.map { [entry($0, showTime: true)] } ?? []
             var days: [DateInterval] = []
             var date = range.start
             while date < range.end, let day = calendar.dateInterval(of: .day, for: date), day.end > date {
@@ -276,13 +316,18 @@ struct CalendarWallpaper: Codable, Equatable {
             }
             let dayLabels = days.map { label($0.start, "EEE") }
             let todayIndex = days.firstIndex { $0.start == today.start }
-            if settings.resolvedOrientation == .horizontal {
-                timeline = Self.horizontalTimeline(ordered, days: days, dayLabels: dayLabels, todayIndex: todayIndex,
-                                                   calendar: calendar, entry: { entry($0) }, phase: phase,
-                                                   label: { label($0, "j") })
+            if usesBars {
+                let visible = colored.filter { $0.overlaps(range) }
+                legend = visible.map { entry($0, showTime: true) }
+                agenda = visible.isEmpty ? next : []
+                timeline = Self.barsTimeline(visible, days: days, dayLabels: dayLabels, todayIndex: todayIndex,
+                                             calendar: calendar, entry: { entry($0) }, phase: phase,
+                                             label: { label($0, "j") })
                 return
             }
-            let blocks = ordered.compactMap { event -> Block? in
+            legend = nil
+            agenda = next
+            let blocks = colored.compactMap { event -> Block? in
                 guard let first = days.firstIndex(where: { event.overlaps($0) }) else { return nil }
                 let last = days.lastIndex { event.end > $0.start && event.start < $0.end } ?? first
                 return Block(start: Double(first) / Double(days.count), end: Double(last + 1) / Double(days.count),
@@ -292,9 +337,30 @@ struct CalendarWallpaper: Codable, Equatable {
         }
     }
 
-    private static func horizontalTimeline(_ events: [Event], days: [DateInterval], dayLabels: [String],
-                                           todayIndex: Int?, calendar: Calendar, entry: (Event) -> Entry,
-                                           phase: (Event) -> Phase, label: (Date) -> String) -> Timeline? {
+    private static func barColors(for events: [Event], settings: CalendarWallpaperSettings) -> [Color] {
+        let palette = settings.palette
+        let preferred = settings.useCustomColors ? palette : events.map(\.color)
+        var used = Set<Color>()
+        var generatedIndex = 0
+        let reserved = Set(preferred)
+
+        return events.indices.map { index in
+            if index < preferred.count, used.insert(preferred[index]).inserted {
+                return preferred[index]
+            }
+            while true {
+                // Step around the color wheel so adjacent events get different hues.
+                let hue = (0.08 + Double(generatedIndex) * 0.61803398875).truncatingRemainder(dividingBy: 1)
+                generatedIndex += 1
+                let color = Color(UIColor(hue: hue, saturation: 0.70, brightness: 0.98, alpha: 1))
+                if !reserved.contains(color), used.insert(color).inserted { return color }
+            }
+        }
+    }
+
+    private static func barsTimeline(_ events: [Event], days: [DateInterval], dayLabels: [String],
+                                     todayIndex: Int?, calendar: Calendar, entry: (Event) -> Entry,
+                                     phase: (Event) -> Phase, label: (Date) -> String) -> Timeline? {
         guard let firstDay = days.first else { return nil }
 
         func hour(_ date: Date, on day: DateInterval) -> Double {
@@ -305,7 +371,7 @@ struct CalendarWallpaper: Codable, Equatable {
         }
 
         let dailyEvents = days.map { day in events.filter { $0.overlaps(day) } }
-        let tickInterval = 4
+        let tickInterval = barHourLabelInterval
         var firstTick = 8
         var lastTick = 20
         for (day, events) in zip(days, dailyEvents) {
@@ -319,14 +385,13 @@ struct CalendarWallpaper: Codable, Equatable {
         let duration = Double(lastTick - firstTick)
         let marks = days.indices.flatMap { index in
             let day = days[index]
-            let blocks = dailyEvents[index].map { event -> Block in
+            return dailyEvents[index].map { event in
                 let start = event.isAllDay ? 0 : (hour(event.start, on: day) - Double(firstTick)) / duration
                 let end = event.isAllDay ? 1 : (hour(event.end, on: day) - Double(firstTick)) / duration
                 let visibleStart = min(0.99, start)
-                return Block(start: visibleStart, end: max(visibleStart + 0.01, end),
-                             entry: entry(event), phase: phase(event))
+                return Timeline.Mark(start: visibleStart, end: max(visibleStart + 0.01, end),
+                                     lane: 0, entry: entry(event), phase: phase(event), dayRow: index)
             }
-            return pack(blocks, dayRow: index)
         }
         let hours = stride(from: firstTick, through: lastTick, by: tickInterval).map { hour in
             let date = calendar.date(bySettingHour: hour % 24, minute: 0, second: 0, of: firstDay.start) ?? firstDay.start
@@ -359,22 +424,22 @@ struct CalendarWallpaper: Codable, Equatable {
         return Timeline(marks: pack(blocks), labels: [label(start), label(midpoint), label(end)], todayColumn: nil)
     }
 
-    private static func pack(_ blocks: [Block], dayRow: Int? = nil) -> [Timeline.Mark] {
+    private static func pack(_ blocks: [Block]) -> [Timeline.Mark] {
         var laneEnds = Array(repeating: 0.0, count: laneCount)
         return blocks.sorted {
             $0.start == $1.start ? $0.end > $1.end : $0.start < $1.start
         }.compactMap { block in
             guard let lane = laneEnds.firstIndex(where: { $0 <= block.start }) else { return nil }
             laneEnds[lane] = block.end
-            return Timeline.Mark(start: block.start, end: block.end, lane: lane, entry: block.entry, phase: block.phase,
-                                 dayRow: dayRow)
+            return Timeline.Mark(start: block.start, end: block.end, lane: lane, entry: block.entry, phase: block.phase)
         }
     }
 
     var accessibilitySummary: String {
-        var announcedTitles = Set((agenda + tomorrow).map(\.title))
+        let entries = legend.flatMap { $0.isEmpty ? nil : $0 } ?? agenda
+        var announcedTitles = Set((entries + tomorrow).map(\.title))
         let chartTitles = (timeline?.marks.map(\.entry.title) ?? []).filter { announcedTitles.insert($0).inserted }
-        let upcoming = agenda.map { "\($0.title), \($0.time)" }
+        let upcoming = entries.map { "\($0.title), \($0.time)" }
         let following = tomorrow.isEmpty ? [] : [String(localized: "Tomorrow")] + tomorrow.map { "\($0.title), \($0.time)" }
         return (upcoming + following + chartTitles).joined(separator: ". ")
     }

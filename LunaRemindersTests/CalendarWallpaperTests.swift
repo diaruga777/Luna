@@ -48,7 +48,7 @@ final class CalendarWallpaperTests: XCTestCase {
         let now = date(day: 5)
         var options = CalendarWallpaperSettings()
         options.layout = .week
-        options.orientation = .vertical
+        options.orientation = .stacks
         options.weekStart = .monday
         let overnight = CalendarWallpaper.Event(title: "Overnight", start: date(day: 5, hour: 22),
                                                 end: date(day: 6, hour: 1), isAllDay: false, color: .init(.purple))
@@ -307,13 +307,13 @@ final class CalendarWallpaperTests: XCTestCase {
         XCTAssertLessThan(heading.bounds.maxY, try XCTUnwrap(both.tomorrow.first).bounds.minY)
     }
 
-    func testMultiDayChartsHaveOneSmallNextEventAndRotateTheDayAxis() throws {
+    func testStacksTimesAndUpNextFitAlongsideEventTitles() throws {
         let now = date(day: 5, hour: 10)
         let color = ReminderWallpaperSettings.Color(.red)
         let events: [CalendarWallpaper.Event] = [
             .init(title: "Ongoing", start: date(day: 5, hour: 9), end: date(day: 5, hour: 11), isAllDay: false, color: color),
-            .init(title: "Tomorrow", start: date(day: 6, hour: 8), end: date(day: 6, hour: 9), isAllDay: false, color: color),
-            .init(title: "Last", start: date(day: 7, hour: 8), end: date(day: 7, hour: 9), isAllDay: false, color: color)
+            .init(title: "Tomorrow", start: date(day: 6, hour: 8), end: date(day: 6, hour: 9).addingTimeInterval(30 * 60), isAllDay: false, color: color),
+            .init(title: "Last", start: date(day: 7, hour: 11), end: date(day: 7, hour: 13), isAllDay: false, color: color)
         ]
         let body = CGRect(x: 8, y: 300, width: 384, height: 340)
         let settings = ReminderWallpaperSettings()
@@ -324,27 +324,60 @@ final class CalendarWallpaperTests: XCTestCase {
         let dayFont = try XCTUnwrap(dayPlan.agenda.first).title.font
 
         options.layout = .threeDays
-        options.orientation = .vertical
+        options.orientation = .stacks
         let three = CalendarWallpaper(events: events, settings: options, now: now, calendar: calendar)
         XCTAssertEqual(three.timeline?.labels.count, 3)
         XCTAssertEqual(three.timeline?.todayColumn, 0)
         XCTAssertEqual(three.agenda.map(\.title), ["Tomorrow"])
         let threePlan = CalendarWallpaperDrawing.layout(three, in: body, settings: settings)
         let threeBar = try XCTUnwrap(threePlan.chart?.bars.first)
+        let preview = try XCTUnwrap(ReminderWallpaper.render(.calendar(three), pixels: CGSize(width: 804, height: 1748),
+                                                             settings: settings, lockScreen: true))
+        let attachment = XCTAttachment(image: preview)
+        attachment.name = "Calendar-Stacks"
+        attachment.lifetime = .keepAlways
+        add(attachment)
 
         options.layout = .week
         let week = CalendarWallpaper(events: events, settings: options, now: now,
                                      calendar: options.calendar(basedOn: calendar))
         XCTAssertEqual(week.agenda.map(\.title), ["Tomorrow"])
-        let vertical = CalendarWallpaperDrawing.layout(week, in: body, settings: settings)
-        let weekBar = try XCTUnwrap(vertical.chart?.bars.first)
+        let weekPlan = CalendarWallpaperDrawing.layout(week, in: body, settings: settings)
+        let weekBar = try XCTUnwrap(weekPlan.chart?.bars.first)
         XCTAssertGreaterThan(threeBar.bounds.width, weekBar.bounds.width)
-        XCTAssertLessThan(try XCTUnwrap(vertical.agenda.first).title.font.pointSize, dayFont.pointSize)
+        XCTAssertLessThan(try XCTUnwrap(weekPlan.agenda.first).title.font.pointSize, dayFont.pointSize)
 
+        let upNext = try XCTUnwrap(threePlan.heading)
+        let agendaRow = try XCTUnwrap(threePlan.agenda.first)
+        XCTAssertEqual(upNext.text, "Up next")
+        XCTAssertLessThan(upNext.font.pointSize, agendaRow.title.font.pointSize)
+        XCTAssertLessThan(upNext.bounds.maxY, agendaRow.bounds.minY)
+        let morning = try XCTUnwrap(threePlan.chart?.bars.first { $0.mark.entry.title == "Tomorrow" })
+        XCTAssertEqual(morning.times.map(\.text), ["8a", "9:30"])
+        XCTAssertEqual(threePlan.chart?.bars.first { $0.mark.entry.title == "Last" }?.times.map(\.text), ["11a", "1p"])
+        XCTAssertLessThan(try XCTUnwrap(morning.times.first).bounds.minY, morning.times[1].bounds.minY)
+        for time in morning.times {
+            XCTAssertTrue(morning.bounds.contains(time.bounds))
+            XCTAssertEqual(time.alignment, .right)
+            XCTAssertLessThan(try XCTUnwrap(morning.label).bounds.maxX, time.bounds.minX)
+        }
+    }
+
+    func testBarsAreCompactAndHaveHourlyTicksAndMatchingLegend() throws {
+        let now = date(day: 5, hour: 8)
+        let color = ReminderWallpaperSettings.Color(.red)
+        let events: [CalendarWallpaper.Event] = [
+            .init(title: "First", start: date(day: 5, hour: 9), end: date(day: 5, hour: 11), isAllDay: false, color: color),
+            .init(title: "Second", start: date(day: 6, hour: 8), end: date(day: 6, hour: 9), isAllDay: false, color: color),
+            .init(title: "Third", start: date(day: 7, hour: 8), end: date(day: 7, hour: 9), isAllDay: false, color: color)
+        ]
+        let body = CGRect(x: 8, y: 300, width: 384, height: 340)
+        let settings = ReminderWallpaperSettings()
+        var options = CalendarWallpaperSettings()
         options.layout = .threeDays
         options.orientation = nil
-        let horizontal = CalendarWallpaper(events: events, settings: options, now: now, calendar: calendar)
-        let layout = CalendarWallpaperDrawing.layout(horizontal, in: body, settings: settings)
+        let wallpaper = CalendarWallpaper(events: events, settings: options, now: now, calendar: calendar)
+        let layout = CalendarWallpaperDrawing.layout(wallpaper, in: body, settings: settings)
         let chart = try XCTUnwrap(layout.chart)
         XCTAssertEqual(chart.dayRows.count, 3)
         XCTAssertEqual(chart.bars.count, 3)
@@ -356,12 +389,19 @@ final class CalendarWallpaperTests: XCTestCase {
         XCTAssertLessThan(second.bounds.minY, third.bounds.minY)
         for bar in chart.bars {
             XCTAssertTrue(body.contains(bar.bounds))
-            if let label = bar.label { XCTAssertTrue(bar.bounds.contains(label.bounds)) }
+            XCTAssertNil(bar.label)
+            XCTAssertTrue(bar.times.isEmpty)
+            XCTAssertLessThan(bar.bounds.height, 15)
         }
-        XCTAssertEqual(layout.agenda.count, 1)
+        XCTAssertNil(layout.heading)
+        XCTAssertEqual(layout.agenda.map(\.entry.title), ["First", "Second", "Third"])
+        XCTAssertEqual(layout.agenda.map(\.entry.color), chart.bars.map(\.mark.entry.color))
+        XCTAssertEqual(chart.hourTicks.count, 13)
+        XCTAssertEqual(chart.hourTicks.compactMap(\.label), wallpaper.timeline?.hourLabels)
+        XCTAssertEqual(chart.hourTicks[1].x - chart.hourTicks[0].x, chart.plot.width / 12, accuracy: 0.001)
     }
 
-    func testHorizontalHoursAlignAcrossDaysAndSplitOvernightEvents() throws {
+    func testBarsSplitOvernightEventsAndKeepColorsUniqueWhenEventsOverlap() throws {
         let now = date(day: 5, hour: 8)
         let color = ReminderWallpaperSettings.Color(.blue)
         let events: [CalendarWallpaper.Event] = [
@@ -372,18 +412,42 @@ final class CalendarWallpaperTests: XCTestCase {
         ]
         var options = CalendarWallpaperSettings()
         options.layout = .threeDays
-        XCTAssertEqual(options.resolvedOrientation, .horizontal)
+        XCTAssertEqual(options.resolvedOrientation, .bars)
         let wallpaper = CalendarWallpaper(events: events, settings: options, now: now, calendar: calendar)
         let timeline = try XCTUnwrap(wallpaper.timeline)
         XCTAssertEqual(timeline.hourLabels?.count, 7)
         XCTAssertEqual(timeline.marks.map(\.dayRow), [0, 0, 0, 1, 1])
-        XCTAssertEqual(timeline.marks.map(\.lane), [0, 1, 2, 0, 0])
+        XCTAssertTrue(timeline.marks.allSatisfy { $0.lane == 0 })
         XCTAssertEqual(timeline.marks[0].end, 1)
         XCTAssertEqual(timeline.marks[1].start, 22.0 / 24, accuracy: 0.001)
         XCTAssertEqual(timeline.marks[1].end, 1)
         XCTAssertEqual(timeline.marks[3].start, 0)
         XCTAssertEqual(timeline.marks[3].end, 1.0 / 24, accuracy: 0.001)
         XCTAssertEqual(timeline.marks[1].start, timeline.marks[4].start)
+
+        let copies = (0..<15).map { index in
+            CalendarWallpaper.Event(title: "Overlap \(index)", start: date(day: 5, hour: 23), end: date(day: 6),
+                                    isAllDay: false, color: color)
+        }
+        options.layout = .week
+        options.weekStart = .monday
+        for customColors in [false, true] {
+            options.useCustomColors = customColors
+            let dense = CalendarWallpaper(events: events + copies, settings: options, now: now,
+                                          calendar: options.calendar(basedOn: calendar))
+            let legend = try XCTUnwrap(dense.legend)
+            let marks = try XCTUnwrap(dense.timeline?.marks)
+            XCTAssertEqual(legend.count, 19)
+            XCTAssertEqual(Set(legend.compactMap(\.color)).count, legend.count)
+            let segments = marks.filter { $0.entry.title == "Overnight" }
+            XCTAssertEqual(segments.count, 2)
+            XCTAssertEqual(segments[0].entry.color, segments[1].entry.color)
+            XCTAssertEqual(segments[0].entry.color, legend.first { $0.title == "Overnight" }?.color)
+            XCTAssertEqual(marks.filter { $0.dayRow == 5 }.count, 18)
+            let body = CGRect(x: 8, y: 300, width: 384, height: 340)
+            let rows = CalendarWallpaperDrawing.layout(dense, in: body, settings: .init()).agenda
+            XCTAssertEqual(rows.map(\.entry), legend)
+        }
     }
 
     func testExistingSettingsDecodeAndNewOptionsRoundTrip() throws {
@@ -394,14 +458,14 @@ final class CalendarWallpaperTests: XCTestCase {
         var settings = try JSONDecoder().decode(CalendarWallpaperSettings.self, from: old)
         XCTAssertFalse(settings.useCustomColors)
         XCTAssertEqual(settings.layout, .week)
-        XCTAssertEqual(settings.resolvedOrientation, .horizontal)
+        XCTAssertEqual(settings.resolvedOrientation, .bars)
         XCTAssertEqual(settings.palette.count, 5)
         let refresh = settings.dailyRefresh ?? .init()
         XCTAssertTrue(refresh.enabled)
         XCTAssertEqual(refresh.time, DateComponents(hour: 3, minute: 0))
 
         settings.layout = .threeDays
-        settings.orientation = .vertical
+        settings.orientation = .stacks
         settings.customColors = [.init(.red)]
         settings.dailyRefresh = .init(hour: 9, minute: 15)
         XCTAssertEqual(try JSONDecoder().decode(CalendarWallpaperSettings.self,

@@ -690,7 +690,8 @@ final class ReminderFlowTests: XCTestCase {
 
         let preview = app.images["Reminder wallpaper preview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
-        app.buttons["wallpaper-edit-content"].tap()
+        let edit = app.buttons["wallpaper-edit-content"]
+        edit.tap()
         let modes = app.segmentedControls["wallpaper-content-mode"]
         XCTAssertTrue(modes.buttons["Calendar"].waitForExistence(timeout: 5))
         modes.buttons["Calendar"].tap()
@@ -716,7 +717,13 @@ final class ReminderFlowTests: XCTestCase {
         transparency.adjust(toNormalizedSliderPosition: percent > 50 ? 0.2 : 0.8)
         let savedTransparency = transparency.value as? String
         XCTAssertNotEqual(savedTransparency, before)
-        app.navigationBars["Content"].buttons["Done"].tap()
+        let content = app.navigationBars["Content"]
+        content.buttons["Done"].tap()
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertTrue(edit.isEnabled)
+        edit.tap()
+        XCTAssertTrue(content.waitForExistence(timeout: 5))
+        content.buttons["Done"].tap()
 
         app.terminate()
         app.launch()
@@ -763,12 +770,15 @@ final class ReminderFlowTests: XCTestCase {
             picker.buttons["Done"].tap()
         }
 
-        let calendarColors = app.switches["wallpaper-calendar-colors"]
-        for _ in 0..<5 where !calendarColors.isHittable { app.swipeUp() }
-        XCTAssertTrue(calendarColors.isHittable)
-        let colorsWereEnabled = calendarColors.value as? String == "1"
-        if colorsWereEnabled { calendarColors.tap() }
+        let customColors = app.switches["wallpaper-calendar-colors"]
+        for _ in 0..<5 where !customColors.isHittable { app.swipeUp() }
+        XCTAssertTrue(customColors.isHittable)
+        XCTAssertEqual(customColors.label, "Custom Colors")
+        let colorsWereEnabled = customColors.value as? String == "1"
+        if colorsWereEnabled { customColors.tap() }
         let add = app.buttons["Add Color"]
+        XCTAssertFalse(add.exists)
+        customColors.tap()
         for _ in 0..<4 where !add.isHittable { app.swipeUp() }
         XCTAssertTrue(add.isHittable)
         let colorCount = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Edit Color ")).count
@@ -785,7 +795,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(editing.waitForExistence(timeout: 5))
         editing.buttons["Delete Color"].tap()
         XCTAssertFalse(added.exists)
-        if colorsWereEnabled { calendarColors.tap() }
+        if !colorsWereEnabled { customColors.tap() }
         app.segmentedControls["wallpaper-content-mode"].buttons["Reminders"].tap()
         app.navigationBars["Content"].buttons["Done"].tap()
     }

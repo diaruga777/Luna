@@ -107,7 +107,7 @@ final class ReminderSmartListEditor: UIViewController {
         urgent.isOn = list.urgent
         priority.isOn = list.highPriority
         form.add(String(localized: "Name"), name)
-        form.add(row: ReminderForm.panel([schedule]))
+        form.add(row: ReminderForm.selectorPanel(schedule))
         form.add(String(localized: "Tag"), tag)
         form.add(row: ReminderForm.toggle(String(localized: "Flagged"), control: flagged, id: "smart-list-flagged"))
         form.add(row: ReminderForm.toggle(String(localized: "Urgent"), control: urgent, id: "smart-list-urgent"))

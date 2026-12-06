@@ -194,7 +194,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
         } else {
             form.add(row: ReminderForm.panel([text, notesLabel, notes]))
             form.add(String(localized: "Schedule"), dateControls)
-            form.add(row: ReminderForm.panel([listButton, sectionButton], spacing: 0))
+            form.add(row: ReminderForm.selectorPanel(listButton, sectionButton))
             buildFullOptions(locationControls)
         }
 

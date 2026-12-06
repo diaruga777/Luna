@@ -58,7 +58,7 @@ final class ReminderRepeatEditorViewController: UIViewController {
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "save-reminder-repeat"
 
         interval.keyboardType = .numberPad
-        form.add(String(localized: "Repeat Every"), interval, ReminderForm.panel([frequencyButton]))
+        form.add(String(localized: "Repeat Every"), interval, ReminderForm.selectorPanel(frequencyButton))
         form.add(row: weekdaySection)
 
         monthlySection.axis = .vertical

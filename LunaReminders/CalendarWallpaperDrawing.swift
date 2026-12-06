@@ -34,7 +34,7 @@ enum CalendarWallpaperDrawing {
         let plot: CGRect
         let bounds: CGRect
         let bars: [Bar]
-        let vertical: Bool
+        let dayRows: [CGRect]
     }
 
     struct AgendaRow {
@@ -53,7 +53,6 @@ enum CalendarWallpaperDrawing {
 
     static func layout(_ calendar: CalendarWallpaper, in body: CGRect, settings: ReminderWallpaperSettings) -> Layout {
         let day = calendar.layout == .day
-        let vertical = !day && settings.calendar?.orientation == .vertical
         let gap: CGFloat = body.height < 245 ? 8 : 15
         let agendaScale: CGFloat = day ? 1 : 0.68
         var result = Layout(chart: nil, heading: nil, agenda: [], tomorrow: [])
@@ -69,7 +68,7 @@ enum CalendarWallpaperDrawing {
                                      height: max(0, body.height - reserve))
             let chart = calendar.timeline.flatMap { timeline in
                 timeline.marks.isEmpty ? nil : chartLayout(timeline, in: chartBounds, settings: settings,
-                                                           lines: barLines, scale: fontScale, vertical: vertical)
+                                                           lines: barLines, scale: fontScale)
             }
             let top = chart.map { $0.bounds.maxY + gap } ?? body.minY
             let bounds = CGRect(x: body.minX, y: top, width: body.width, height: max(0, body.maxY - top))
@@ -148,8 +147,7 @@ enum CalendarWallpaperDrawing {
     }
 
     private static func chartLayout(_ timeline: CalendarWallpaper.Timeline, in body: CGRect,
-                                    settings: ReminderWallpaperSettings, lines: Int, scale: CGFloat,
-                                    vertical: Bool) -> Chart? {
+                                    settings: ReminderWallpaperSettings, lines: Int, scale: CGFloat) -> Chart? {
         let axisFont = settings.typeface.font(min(15, max(10, settings.fontSize * 0.68)) * scale, weight: .medium)
         let titleSize = min(17, max(12, settings.fontSize * 0.74)) * scale
         let axisHeight = ceil(axisFont.lineHeight) + 7
@@ -158,21 +156,30 @@ enum CalendarWallpaperDrawing {
         let plot: CGRect
         var bars: [Bar] = []
 
-        if vertical {
+        var dayRows: [CGRect] = []
+        if timeline.hourLabels != nil {
             let axisWidth = min(body.width * 0.22, (timeline.labels.map { textWidth($0, font: axisFont) }.max() ?? 0) + 10)
-            let dayHeight = min(38, body.height / CGFloat(timeline.labels.count))
-            plot = CGRect(x: body.minX + axisWidth, y: body.minY, width: body.width - axisWidth,
-                          height: dayHeight * CGFloat(timeline.labels.count))
-            guard plot.width > 0, dayHeight > 4 else { return nil }
-            let laneWidth = plot.width / CGFloat(lanes)
-            for mark in timeline.marks {
-                let tile = CGRect(x: plot.minX + laneWidth * CGFloat(mark.lane) + 1,
-                                  y: plot.minY + plot.height * mark.start + 1,
-                                  width: max(0, laneWidth - spacing),
-                                  height: max(0, plot.height * (mark.end - mark.start) - 2))
-                bars.append(Bar(mark: mark, bounds: tile, label: barLabel(mark.entry.title, in: tile,
-                                typeface: settings.typeface, size: titleSize, lines: lines)))
+            let marksByDay = Dictionary(grouping: timeline.marks) { $0.dayRow ?? 0 }
+            let lanesPerDay = timeline.labels.indices.map { (marksByDay[$0]?.map(\.lane).max() ?? 0) + 1 }
+            let laneHeight = min(38, (body.height - axisHeight) / CGFloat(lanesPerDay.reduce(0, +)))
+            let width = body.width - axisWidth
+            guard width > 0, laneHeight > 4 else { return nil }
+            var y = body.minY + axisHeight
+            for (index, lanes) in lanesPerDay.enumerated() {
+                let row = CGRect(x: body.minX + axisWidth, y: y, width: width, height: laneHeight * CGFloat(lanes))
+                dayRows.append(row)
+                for mark in marksByDay[index, default: []] {
+                    let start = row.minX + row.width * mark.start
+                    let end = row.minX + row.width * mark.end
+                    let tile = CGRect(x: start + 1, y: y + laneHeight * CGFloat(mark.lane) + 1,
+                                      width: max(1, end - start - 2), height: laneHeight - 2)
+                    bars.append(Bar(mark: mark, bounds: tile, label: barLabel(mark.entry.title, in: tile,
+                                    typeface: settings.typeface, size: titleSize, lines: lines)))
+                }
+                y = row.maxY
             }
+            plot = CGRect(x: body.minX + axisWidth, y: body.minY + axisHeight, width: width,
+                          height: y - body.minY - axisHeight)
         } else {
             let laneHeight = (body.height - axisHeight - spacing * CGFloat(lanes - 1)) / CGFloat(lanes)
             guard body.width > 0, laneHeight > 4 else { return nil }
@@ -201,7 +208,7 @@ enum CalendarWallpaperDrawing {
                           height: y - body.minY - axisHeight - spacing)
         }
         let bounds = CGRect(x: body.minX, y: body.minY, width: body.width, height: plot.maxY - body.minY)
-        return Chart(axisFont: axisFont, plot: plot, bounds: bounds, bars: bars, vertical: vertical)
+        return Chart(axisFont: axisFont, plot: plot, bounds: bounds, bars: bars, dayRows: dayRows)
     }
 
     private static func barLabel(_ text: String, in bar: CGRect, typeface: ReminderWallpaperSettings.Typeface,
@@ -270,15 +277,15 @@ enum CalendarWallpaperDrawing {
         let plot = chart.plot
         let axisInk = settings.textInk.multipliedAlpha(0.72)
         let width = bounds.width / CGFloat(timeline.labels.count)
-        let height = plot.height / CGFloat(timeline.labels.count)
         let labelHeight = ceil(chart.axisFont.lineHeight)
 
         for (index, text) in timeline.labels.enumerated() {
             let label: CGRect
             let alignment: NSTextAlignment
-            if chart.vertical {
-                label = CGRect(x: bounds.minX, y: plot.minY + CGFloat(index) * height + max(0, height - labelHeight) / 2,
-                               width: plot.minX - bounds.minX - 4, height: min(height, labelHeight))
+            if !chart.dayRows.isEmpty {
+                let row = chart.dayRows[index]
+                label = CGRect(x: bounds.minX, y: row.midY - min(row.height, labelHeight) / 2,
+                               width: plot.minX - bounds.minX - 4, height: min(row.height, labelHeight))
                 alignment = .left
             } else {
                 let y = bounds.minY + (plot.minY - bounds.minY - labelHeight) / 2
@@ -291,14 +298,24 @@ enum CalendarWallpaperDrawing {
                 .draw(color: isToday ? settings.textInk : axisInk)
         }
 
-        let fractions: [CGFloat] = day ? [0, 0.25, 0.5, 0.75, 1]
-            : (1..<timeline.labels.count).map { CGFloat($0) / CGFloat(timeline.labels.count) }
         context.setFillColor(axisInk.multipliedAlpha(0.30).cgColor)
-        for fraction in fractions {
-            if chart.vertical {
-                let y = plot.minY + plot.height * fraction
-                context.fill(CGRect(x: plot.minX, y: y, width: plot.width, height: 1))
-            } else {
+        if let labels = timeline.hourLabels {
+            for row in chart.dayRows {
+                context.fill(CGRect(x: plot.minX, y: row.minY, width: plot.width, height: 1))
+            }
+            for (index, text) in labels.enumerated() {
+                let x = plot.minX + plot.width * CGFloat(index) / CGFloat(labels.count - 1)
+                let width = textWidth(text, font: chart.axisFont) + 2
+                let left = min(plot.maxX - width, max(plot.minX, x - width / 2))
+                let y = bounds.minY + (plot.minY - bounds.minY - labelHeight) / 2
+                Label(text: text, bounds: CGRect(x: left, y: y, width: width, height: labelHeight),
+                      font: chart.axisFont, alignment: .center).draw(color: axisInk)
+                context.fill(CGRect(x: min(x, plot.maxX - 1), y: plot.minY, width: 1, height: plot.height))
+            }
+        } else {
+            let fractions: [CGFloat] = day ? [0, 0.25, 0.5, 0.75, 1]
+                : (1..<timeline.labels.count).map { CGFloat($0) / CGFloat(timeline.labels.count) }
+            for fraction in fractions {
                 let x = min(plot.maxX - 1, plot.minX + plot.width * fraction)
                 context.fill(CGRect(x: x, y: plot.minY, width: 1, height: plot.height))
             }

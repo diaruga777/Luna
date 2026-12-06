@@ -107,13 +107,17 @@ final class ReminderForm: UIView {
         }
     }
 
-    static func panel(_ rows: [UIView], spacing: CGFloat = 8) -> UIStackView {
+    static func selectorPanel(_ rows: MenuButton...) -> UIStackView {
+        panel(rows, spacing: 0, fill: .tertiarySystemFill)
+    }
+
+    static func panel(_ rows: [UIView], spacing: CGFloat = 8, fill: UIColor = RemindersStyle.surface) -> UIStackView {
         let panel = UIStackView(arrangedSubviews: rows)
         panel.axis = .vertical
         panel.spacing = spacing
         panel.isLayoutMarginsRelativeArrangement = true
         panel.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-        panel.backgroundColor = RemindersStyle.surface
+        panel.backgroundColor = fill
         panel.layer.cornerRadius = 16
         panel.layer.cornerCurve = .continuous
         return panel

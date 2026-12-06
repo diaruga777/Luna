@@ -85,13 +85,14 @@ sheet or its checkmark to close it. Edits save as you go.
 - **Calendar** offers a **Day** timeline, a **3 Days** grid starting today, and a
   **Week** grid. Day shows event times and a **Tomorrow** section when tomorrow
   has events and there is room. With no events today or tomorrow, the calendar
-  area is blank. The two grids
-  have a single smaller next-event row and can lay days out across or down.
-  Event titles fit inside their shaded bars. Choose the week start, whether to
-  include all-day events, and whether to show titles.
-- **Calendar Colors** is off by default. Tap a palette color to change or remove
+  area is blank. The two grids have a single smaller next-event row. The default
+  **Horizontal** orientation puts days in rows with hour labels across the top.
+  **Vertical** puts days in columns. Event titles appear inside their shaded
+  bars when space allows. Choose the week start, whether to include all-day
+  events, and whether to show titles.
+- **Custom Colors** is on by default. Tap a palette color to change or remove
   it, or tap **Add Color** to add one. At least one palette color is required.
-  Turning on **Calendar Colors** uses the colors from Apple Calendar.
+  Turn off **Custom Colors** to use the colors from Apple Calendar.
   **Color Transparency** adjusts the event bars and accents. Use
   **Appearance** and **Background** for the font and backdrop.
 

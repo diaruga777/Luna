@@ -191,6 +191,7 @@ final class ReminderWallpaperPreview: UIViewController {
         dismissTap.isEnabled = false
 
         editRegions.translatesAutoresizingMaskIntoConstraints = false
+        editRegions.tintAdjustmentMode = .normal
         stage.addSubview(editRegions)
         let openContent: UIActionHandler = { [weak self] _ in self?.openPanel(.content) }
         contentRegion.translatesAutoresizingMaskIntoConstraints = false
@@ -204,6 +205,7 @@ final class ReminderWallpaperPreview: UIViewController {
         var edit = UIButton.Configuration.glass()
         edit.cornerStyle = .capsule
         edit.title = String(localized: "Edit")
+        edit.baseForegroundColor = .white
         edit.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 22, bottom: 5, trailing: 22)
         edit.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
@@ -564,6 +566,7 @@ final class ReminderWallpaperPreview: UIViewController {
         editRegions.accessibilityElementsHidden = false
         dismissTap.isEnabled = false
         layoutPreview(compact: false)
+        editContentButton?.setNeedsUpdateConfiguration()
         updatePreview()
     }
 
@@ -673,11 +676,11 @@ final class ReminderWallpaperPreview: UIViewController {
                              choices: choices, selected: options.weekStart) { [weak self] start in
             self?.changeCalendar { $0.weekStart = start }
         }
-        let weekStartRow = ReminderForm.panel([weekStart], spacing: 0)
+        let weekStartRow = ReminderForm.selectorPanel(weekStart)
         weekStartRow.isHidden = options.layout != .week
         let orientationTitle = String(localized: "Orientation")
         let orientation = segments("wallpaper-calendar-orientation", choices: CalendarWallpaperSettings.Orientation.allCases,
-                                   selected: options.orientation ?? .horizontal, label: { $0.label }) { [weak self] value in
+                                   selected: options.resolvedOrientation, label: { $0.label }) { [weak self] value in
             self?.changeCalendar { $0.orientation = value }
         }
         orientation.accessibilityLabel = orientationTitle
@@ -710,11 +713,11 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         let palette = CalendarWallpaperPaletteRow()
         updateCalendarPalette(palette)
-        palette.isHidden = options.useCalendarColors
-        let colors = toggle(String(localized: "Calendar Colors"), id: "wallpaper-calendar-colors",
-                            isOn: options.useCalendarColors) { [weak self, weak form, weak palette] value in
-            self?.changeCalendar { $0.useCalendarColors = value }
-            form?.updateLayout(animated: true) { palette?.isHidden = value }
+        palette.isHidden = !options.useCustomColors
+        let colors = toggle(String(localized: "Custom Colors"), id: "wallpaper-calendar-colors",
+                            isOn: options.useCustomColors) { [weak self, weak form, weak palette] value in
+            self?.changeCalendar { $0.useCustomColors = value }
+            form?.updateLayout(animated: true) { palette?.isHidden = !value }
         }
         form.add(row: dividedRows([allDay, titles, colors]))
         form.add(row: palette)
@@ -849,9 +852,12 @@ final class ReminderWallpaperPreview: UIViewController {
                         changeCalendar { $0.calendarIDs = selection }
                         if let calendars { updateCalendarSelectionLabel(calendars) }
                     }
+                    if calendarChoices.count > 3, let sheet = navigation.sheetPresentationController {
+                        sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
+                    }
                     navigation.pushViewController(picker, animated: true)
                 }, for: .touchUpInside)
-                form.add(row: ReminderForm.panel([calendars], spacing: 0))
+                form.add(row: ReminderForm.selectorPanel(calendars))
             }
         case .notDetermined:
             form.add(row: button(String(localized: "Allow Calendar Access"), image: "calendar") { [weak self] in

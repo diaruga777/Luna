@@ -78,7 +78,7 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
                 self?.browseTemplates()
             }))
         }
-        form.add(row: ReminderForm.panel([kindButton]))
+        form.add(row: ReminderForm.selectorPanel(kindButton))
         form.add(String(localized: "Color"), makeSwatches())
         form.add(String(localized: "Icon"), makeIcons())
         form.add(String(localized: "Emoji"), emojiField)

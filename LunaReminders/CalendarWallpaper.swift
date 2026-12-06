@@ -41,6 +41,18 @@ struct CalendarWallpaperSettings: Codable, Equatable {
         }
     }
 
+    enum TimeIndicator: String, CaseIterable, Codable {
+        case startToEnd, miniClock, none
+
+        var label: String {
+            switch self {
+            case .startToEnd: return String(localized: "Start to End")
+            case .miniClock: return String(localized: "Mini Clock")
+            case .none: return String(localized: "None")
+            }
+        }
+    }
+
     struct DailyRefresh: Codable, Equatable {
         var enabled = true
         var hour = 3
@@ -64,10 +76,12 @@ struct CalendarWallpaperSettings: Codable, Equatable {
     private var useCalendarColors = false // Keep the original Codable key for saved settings.
     var colorTransparency: CGFloat?
     var orientation: Orientation?
+    var timeIndicator: TimeIndicator?
     var customColors: [Color]?
     var dailyRefresh: DailyRefresh?
 
     var resolvedOrientation: Orientation { orientation ?? .bars }
+    var resolvedTimeIndicator: TimeIndicator { timeIndicator ?? .startToEnd }
 
     var useCustomColors: Bool {
         get { !useCalendarColors }
@@ -116,11 +130,18 @@ struct CalendarWallpaper: Codable, Equatable {
         let end: String
     }
 
+    struct ClockRange: Codable, Equatable {
+        // Fractions of a 12-hour dial, starting at 12 o’clock and increasing clockwise.
+        let start: Double
+        let duration: Double
+    }
+
     struct Entry: Codable, Equatable {
         let title: String
         let time: String
         let color: Color?
         var times: Times?
+        var clockRange: ClockRange?
     }
 
     struct Timeline: Codable, Equatable {
@@ -221,37 +242,53 @@ struct CalendarWallpaper: Codable, Equatable {
         timeRange.timeZone = calendar.timeZone
         timeRange.dateTemplate = "jm"
 
-        func shortTime(_ date: Date, showPeriod: Bool) -> String {
+        func shortTime(_ date: Date) -> String {
+            let components = calendar.dateComponents([.hour, .minute], from: date)
+            let minute = components.minute ?? 0
+            if locale.language.languageCode == .english {
+                let hour = components.hour ?? 0
+                let clockHour = (hour + 11) % 12 + 1
+                let minutes = minute == 0 ? "" : String(format: ":%02d", minute)
+                return "\(clockHour)\(minutes)\(hour < 12 ? "a" : "p")"
+            }
             var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
                 .hour(.defaultDigits(amPM: .narrow))
-            if calendar.component(.minute, from: date) != 0 {
-                style = style.minute(.twoDigits)
-            }
-            let text = style.format(date)
-            guard locale.language.languageCode == .english else { return text }
-            for suffix in ["a.m.", "p.m.", "am", "pm", "a", "p"] where text.lowercased().hasSuffix(suffix) {
-                let time = text.dropLast(suffix.count).trimmingCharacters(in: .whitespaces)
-                let digits = time.hasPrefix("0") && time.count > 1 ? String(time.dropFirst()) : time
-                return showPeriod ? digits + String(suffix.prefix(1)) : digits
-            }
-            return text
+            if minute != 0 { style = style.minute(.twoDigits) }
+            return style.format(date)
+        }
+
+        func dialPosition(_ date: Date) -> Double {
+            let parts = calendar.dateComponents([.hour, .minute, .second], from: date)
+            let seconds = (parts.hour ?? 0) % 12 * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0)
+            return Double(seconds) / (12 * 3600)
+        }
+
+        func clockRange(_ event: Event) -> ClockRange {
+            let elapsed = event.end.timeIntervalSince(event.start)
+            let offsetChange = calendar.timeZone.secondsFromGMT(for: event.end) - calendar.timeZone.secondsFromGMT(for: event.start)
+            let civilDuration = elapsed + Double(offsetChange)
+            // Across a repeated hour, a later event end may have an earlier clock reading.
+            let duration = elapsed > 0 ? min(1, (civilDuration > 0 ? civilDuration : elapsed) / (12 * 3600)) : 0
+            return ClockRange(start: dialPosition(event.start), duration: duration)
         }
 
         func entry(_ event: Event, showTime: Bool = false) -> Entry {
             let title = settings.showTitles ? event.title : String(localized: "Busy")
             let color = event.color
             guard showTime else {
-                let times: Times?
+                var entry = Entry(title: title, time: "", color: color)
                 if settings.layout != .day, settings.resolvedOrientation == .stacks, !event.isAllDay {
-                    let start = shortTime(event.start, showPeriod: true)
-                    let samePeriod = calendar.isDate(event.start, inSameDayAs: event.end)
-                        && calendar.component(.hour, from: event.start) / 12 == calendar.component(.hour, from: event.end) / 12
-                    let end = event.end > event.start ? shortTime(event.end, showPeriod: !samePeriod) : ""
-                    times = Times(start: start, end: end)
-                } else {
-                    times = nil
+                    switch settings.resolvedTimeIndicator {
+                    case .startToEnd:
+                        entry.times = Times(start: shortTime(event.start),
+                                            end: event.end > event.start ? shortTime(event.end) : "")
+                    case .miniClock:
+                        entry.clockRange = clockRange(event)
+                    case .none:
+                        break
+                    }
                 }
-                return Entry(title: title, time: "", color: color, times: times)
+                return entry
             }
 
             let time: String

@@ -28,7 +28,7 @@ final class ReminderInlineEditor: UIView {
     let tagsButton = UIButton(configuration: .glass())
     let flagButton = UIButton(configuration: .glass())
     let captureButton = UIButton(configuration: .glass())
-    private let circle = UIImageView()
+    let completionButton = UIButton(type: .system)
     private let highlight = UIView()
     private let toolRow = UIStackView()
 
@@ -47,9 +47,10 @@ final class ReminderInlineEditor: UIView {
         highlight.translatesAutoresizingMaskIntoConstraints = false
         addSubview(highlight)
 
-        circle.contentMode = .center
-        circle.isAccessibilityElement = false
-        circle.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        completionButton.accessibilityIdentifier = "inline-reminder-completion"
+        completionButton.tintColor = RemindersStyle.accent
+        completionButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        completionButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         titleField.borderStyle = .none
         titleField.clearButtonMode = .never
         titleField.accessibilityLabel = String(localized: "Reminder title")
@@ -88,17 +89,17 @@ final class ReminderInlineEditor: UIView {
         content.axis = .vertical
         content.spacing = 4
         content.translatesAutoresizingMaskIntoConstraints = false
-        circle.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(circle)
+        completionButton.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(completionButton)
         addSubview(content)
         NSLayoutConstraint.activate([
             highlight.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             highlight.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             highlight.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             highlight.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
-            circle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            circle.centerYAnchor.constraint(equalTo: titleRow.centerYAnchor),
-            content.leadingAnchor.constraint(equalTo: circle.trailingAnchor, constant: 9),
+            completionButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            completionButton.centerYAnchor.constraint(equalTo: titleRow.centerYAnchor),
+            content.leadingAnchor.constraint(equalTo: completionButton.trailingAnchor, constant: 9),
             content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             content.topAnchor.constraint(equalTo: topAnchor, constant: 5),
             content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9)
@@ -109,13 +110,13 @@ final class ReminderInlineEditor: UIView {
     required init?(coder: NSCoder) { fatalError("Use init()") }
 
     func setCompleted(_ completed: Bool) {
-        circle.image = ReminderCell.markerImage(completed)
-        circle.tintColor = RemindersStyle.accent
+        completionButton.setImage(ReminderCell.markerImage(completed), for: .normal)
+        completionButton.accessibilityLabel = completed ? String(localized: "Mark Incomplete") : String(localized: "Mark Complete")
     }
 
     func setTitleVisible(_ visible: Bool) {
         titleField.alpha = visible ? 1 : 0
-        circle.alpha = titleField.alpha
+        completionButton.alpha = titleField.alpha
     }
 
     func setControlsVisible(_ visible: Bool) {
@@ -129,7 +130,7 @@ final class ReminderInlineEditor: UIView {
     func setTagEntryVisible(_ visible: Bool) {
         tagField.isHidden = !visible
         if !visible { tagField.text = nil }
-        var controls: [UIView] = [titleField, detailsButton]
+        var controls: [UIView] = [completionButton, titleField, detailsButton]
         if visible { controls.append(tagField) }
         accessibilityElements = controls + [timeButton, locationButton, tagsButton, flagButton, captureButton]
     }

@@ -350,6 +350,51 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
     }
 
+    func testCompletionSavesAnInlineTitleEditAndCanBeUndone() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let listName = "Completion " + UUID().uuidString.prefix(5)
+        app.launch()
+
+        let more = app.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        app.buttons["New List"].tap()
+        let name = app.textFields["list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["save-list"].tap()
+        let heading = app.staticTexts["reminder-heading"]
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: String(listName), timeout: 5))
+
+        let title = app.textFields["inline-reminder-title"]
+        app.buttons["new-reminder"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.typeText("Buy tea\n")
+        app.buttons["cancel-new-reminder"].tap()
+
+        let reminder = app.staticTexts["Buy tea"]
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        reminder.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.typeText(" today")
+
+        let toggle = app.buttons["inline-reminder-completion"]
+        XCTAssertTrue(toggle.isHittable)
+        toggle.tap()
+        let reopen = app.buttons["Mark Incomplete, Buy tea today"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: 3))
+        XCTAssertFalse(title.exists)
+        reopen.tap()
+        XCTAssertTrue(app.buttons["Mark Complete, Buy tea today"].waitForExistence(timeout: 3))
+
+        app.buttons["reminder-options"].tap()
+        app.buttons["Delete List"].tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
+    }
+
     func testChangeNotificationSwitchPersistsAcrossLaunches() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -700,6 +745,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(layout.buttons.count, 3)
         let weekStart = app.buttons["wallpaper-calendar-week-start"]
         let orientation = app.segmentedControls["wallpaper-calendar-orientation"]
+        let timeIndicator = app.segmentedControls["wallpaper-calendar-time-indicator"]
         layout.buttons["Day"].tap()
         XCTAssertTrue(layout.buttons["Day"].isSelected)
         XCTAssertFalse(weekStart.exists)
@@ -714,6 +760,7 @@ final class ReminderFlowTests: XCTestCase {
         layout.buttons["Day"].tap()
         XCTAssertFalse(weekStart.exists)
         XCTAssertFalse(orientation.exists)
+        XCTAssertFalse(timeIndicator.exists)
         let dayControls = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         dayControls.name = "Calendar controls after switching from Week to Day"
         dayControls.lifetime = .keepAlways
@@ -724,6 +771,12 @@ final class ReminderFlowTests: XCTestCase {
         for _ in 0..<4 where !orientation.isHittable { app.swipeUp() }
         orientation.buttons["Stacks"].tap()
         XCTAssertTrue(orientation.buttons["Stacks"].isSelected)
+        XCTAssertTrue(timeIndicator.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !timeIndicator.isHittable { app.swipeUp() }
+        for choice in ["None", "Start to End", "Mini Clock"] {
+            timeIndicator.buttons[choice].tap()
+            XCTAssertTrue(timeIndicator.buttons[choice].isSelected)
+        }
         let transparency = app.sliders["wallpaper-calendar-transparency"]
         XCTAssertTrue(transparency.waitForExistence(timeout: 5))
         for _ in 0..<4 where !transparency.isHittable { app.swipeUp() }
@@ -751,6 +804,9 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(layout.buttons["3 Days"].isSelected)
         XCTAssertEqual(transparency.value as? String, savedTransparency)
         XCTAssertTrue(orientation.buttons["Stacks"].isSelected)
+        XCTAssertTrue(timeIndicator.buttons["Mini Clock"].isSelected)
+        orientation.buttons["Bars"].tap()
+        XCTAssertFalse(timeIndicator.exists)
         modes.buttons["Reminders"].tap()
     }
 

@@ -28,6 +28,7 @@ enum CalendarWallpaperDrawing {
         let bounds: CGRect
         let label: Label?
         var times: [Label] = []
+        var clock: CGRect?
     }
 
     struct HourTick {
@@ -58,11 +59,12 @@ enum CalendarWallpaperDrawing {
         let tomorrow: [AgendaRow]
     }
 
-    static func layout(_ calendar: CalendarWallpaper, in body: CGRect, settings: ReminderWallpaperSettings) -> Layout {
+    static func layout(_ calendar: CalendarWallpaper, in body: CGRect, settings: ReminderWallpaperSettings,
+                       displayScale: CGFloat = 1) -> Layout {
         let day = calendar.layout == .day
         let gap: CGFloat = body.height < 245 ? 8 : 15
-        if let legend = calendar.legend, !legend.isEmpty, let timeline = calendar.timeline {
-            return barsLayout(timeline, legend: legend, in: body, settings: settings, gap: gap)
+        if !day, let legend = calendar.legend, !legend.isEmpty, let timeline = calendar.timeline {
+            return barsLayout(timeline, legend: legend, in: body, settings: settings, gap: gap, displayScale: displayScale)
         }
         let agendaScale: CGFloat = day ? 1 : 0.68
         var result = Layout(chart: nil, heading: nil, agenda: [], tomorrow: [])
@@ -127,12 +129,12 @@ enum CalendarWallpaperDrawing {
     }
 
     static func draw(_ calendar: CalendarWallpaper, in body: CGRect, settings: ReminderWallpaperSettings,
-                     context: CGContext) {
+                     displayScale: CGFloat, context: CGContext) {
         context.saveGState()
         context.clip(to: body)
         defer { context.restoreGState() }
 
-        let plan = layout(calendar, in: body, settings: settings)
+        let plan = layout(calendar, in: body, settings: settings, displayScale: displayScale)
         let opacity = settings.calendar?.eventOpacity ?? 1
         if let chart = plan.chart, let timeline = calendar.timeline {
             drawAxis(timeline, day: calendar.layout == .day, chart: chart, settings: settings, context: context)
@@ -156,6 +158,10 @@ enum CalendarWallpaperDrawing {
                     drawRail(in: bar.bounds, color: color)
                     bar.label?.draw(color: settings.textInk)
                     for time in bar.times { time.draw(color: settings.textInk) }
+                    if let clock = bar.clock, let range = bar.mark.entry.clockRange {
+                        drawClock(range, in: clock, face: settings.textInk, event: ink.multipliedAlpha(opacity),
+                                  context: context)
+                    }
                     context.restoreGState()
                 }
             }
@@ -177,18 +183,29 @@ enum CalendarWallpaperDrawing {
         }
     }
 
+    private static let legendSpacing: CGFloat = 3
+    private static let legendColumnGap: CGFloat = 8
+
     private static func barsLayout(_ timeline: CalendarWallpaper.Timeline, legend: [CalendarWallpaper.Entry],
-                                   in body: CGRect, settings: ReminderWallpaperSettings, gap: CGFloat) -> Layout {
+                                   in body: CGRect, settings: ReminderWallpaperSettings, gap: CGFloat,
+                                   displayScale: CGFloat) -> Layout {
         let axisFont = settings.typeface.font(min(13, settings.fontSize * 0.7), weight: .medium)
         let axisHeight = ceil(axisFont.lineHeight) + 5
         let axisWidth = min(body.width * 0.22, (timeline.labels.map { textWidth($0, font: axisFont) }.max() ?? 0) + 8)
         let fonts = agendaFonts(settings, scale: 0.60)
+        let columnTextWidth = (body.width - legendColumnGap) / 2 - 15
+        let columns = legend.count > 1 && columnTextWidth * displayScale >= fonts.title.pointSize * 11.5 ? 2 : 1
+        let rowsNeeded = CGFloat((legend.count + columns - 1) / columns)
+        let compactHeight = rowsNeeded * (ceil(fonts.title.lineHeight) + 4 + legendSpacing) - legendSpacing
         let rowHeight = agendaRowHeight(title: fonts.title, time: fonts.time)
-        let available = body.height - axisHeight - gap - rowHeight
-        let dayHeight = min(17, available / CGFloat(timeline.labels.count))
+        let available = body.height - axisHeight - gap
+        let daysCount = CGFloat(timeline.labels.count)
+        // Shorten the chart for a busy calendar to leave room for more legend entries.
+        let idealDayHeight = max(8, (available - compactHeight) / daysCount)
+        let dayHeight = min(17, idealDayHeight, (available - rowHeight) / daysCount)
         let width = body.width - axisWidth
         guard let hours = timeline.hourLabels, hours.count > 1, width > 1, dayHeight >= 5 else {
-            let rows = legendLayout(legend, in: body, fonts: fonts)
+            let rows = legendLayout(legend, in: body, fonts: fonts, columns: columns)
             return Layout(chart: nil, heading: nil, agenda: rows, tomorrow: [])
         }
 
@@ -216,26 +233,24 @@ enum CalendarWallpaperDrawing {
         let chart = Chart(axisFont: axisFont, plot: plot, bounds: bounds, bars: bars, dayRows: days, hourTicks: ticks)
         let rowsTop = bounds.maxY + gap
         let rowsBounds = CGRect(x: body.minX, y: rowsTop, width: body.width, height: body.maxY - rowsTop)
-        let rows = legendLayout(legend, in: rowsBounds, fonts: fonts)
+        let rows = legendLayout(legend, in: rowsBounds, fonts: fonts, columns: columns)
         return Layout(chart: chart, heading: nil, agenda: rows, tomorrow: [])
     }
 
     private static func legendLayout(_ entries: [CalendarWallpaper.Entry], in bounds: CGRect,
-                                     fonts: (title: UIFont, time: UIFont)) -> [AgendaRow] {
-        let spacing: CGFloat = 3
-        let maxColumns = max(1, min(3, Int(bounds.width / 112)))
+                                     fonts: (title: UIFont, time: UIFont), columns: Int) -> [AgendaRow] {
         let detailedHeight = agendaRowHeight(title: fonts.title, time: fonts.time)
-        let showTime = entries.count <= Int((bounds.height + spacing) / (detailedHeight + spacing)) * maxColumns
+        let showTime = entries.count <= Int((bounds.height + legendSpacing) / (detailedHeight + legendSpacing)) * columns
         let rowHeight = showTime ? detailedHeight : ceil(fonts.title.lineHeight) + 4
-        let capacity = max(1, Int((bounds.height + spacing) / (rowHeight + spacing)))
-        let columns = min(maxColumns, (entries.count + capacity - 1) / capacity)
+        let capacity = max(0, Int((bounds.height + legendSpacing) / (rowHeight + legendSpacing)))
         let rows = min(capacity, (entries.count + columns - 1) / columns)
-        let columnWidth = bounds.width / CGFloat(columns)
+        let columnWidth = (bounds.width - CGFloat(columns - 1) * legendColumnGap) / CGFloat(columns)
         return (0..<columns).flatMap { column in
             let columnEntries = entries.dropFirst(column * rows).prefix(rows)
-            let columnBounds = CGRect(x: bounds.minX + CGFloat(column) * columnWidth, y: bounds.minY,
-                                      width: columnWidth - (column < columns - 1 ? 8 : 0), height: bounds.height)
-            return agendaLayout(columnEntries, in: columnBounds, fonts: fonts, lines: 1, spacing: spacing, showTime: showTime)
+            let columnBounds = CGRect(x: bounds.minX + CGFloat(column) * (columnWidth + legendColumnGap),
+                                      y: bounds.minY, width: columnWidth, height: bounds.height)
+            return agendaLayout(columnEntries, in: columnBounds, fonts: fonts, lines: 1,
+                                spacing: legendSpacing, showTime: showTime)
         }
     }
 
@@ -262,18 +277,19 @@ enum CalendarWallpaperDrawing {
                                       width: max(0, body.width * (mark.end - mark.start) - 2), height: height)
                     guard tile.width > 0 else { return nil }
                     let times = timeLabels(mark.entry.times, in: tile, font: timeFont, typeface: settings.typeface)
-                    let timeWidth = times.first.map { $0.bounds.width + 6 } ?? 0
+                    let clock = mark.entry.clockRange == nil ? nil : clockBounds(in: tile, size: timeSize * 1.65)
+                    let timeWidth = clock.map { $0.width + 7 } ?? times.first.map { $0.bounds.width + 6 } ?? 0
                     let titleBounds = CGRect(x: tile.minX, y: tile.minY,
                                              width: max(0, tile.width - timeWidth), height: tile.height)
                     let title = barLabel(mark.entry.title, in: titleBounds, typeface: settings.typeface,
                                          size: titleSize, lines: lines)
-                    return Bar(mark: mark, bounds: tile, label: title, times: times)
+                    return Bar(mark: mark, bounds: tile, label: title, times: times, clock: clock)
                 }
             }
             let contentHeight = tiles(height: laneHeight).map { bar in
                 let titleHeight = (bar.label?.bounds.height ?? 0) + 5
                 let timesHeight = bar.times.reduce(4) { $0 + $1.bounds.height }
-                return max(titleHeight, timesHeight)
+                return max(titleHeight, timesHeight, (bar.clock?.height ?? 0) + 6)
             }.max() ?? 0
             let height = min(laneHeight, max(22 * scale, contentHeight))
             bars.append(contentsOf: tiles(height: height))
@@ -288,23 +304,81 @@ enum CalendarWallpaperDrawing {
     private static func timeLabels(_ times: CalendarWallpaper.Times?, in tile: CGRect, font: UIFont,
                                    typeface: ReminderWallpaperSettings.Typeface) -> [Label] {
         guard let times else { return [] }
-        let labels = times.end.isEmpty ? [times.start] : [times.start, times.end]
-        let width = labels.map { textWidth($0, font: font) }.max() ?? 0
+        let connector = String(localized: "to", comment: "Between the two times in a calendar wallpaper event")
+        func lines(_ font: UIFont) -> [(text: String, font: UIFont)] {
+            guard !times.end.isEmpty else { return [(times.start, font)] }
+            return [(times.start, font), (connector, typeface.font(font.pointSize * 0.62, weight: .medium)),
+                    (times.end, font)]
+        }
+        func dimensions(_ labels: [(text: String, font: UIFont)]) -> (width: CGFloat, height: CGFloat) {
+            (labels.map { textWidth($0.text, font: $0.font) }.max() ?? 0,
+             labels.reduce(0) { $0 + ceil($1.font.lineHeight) })
+        }
+
         let availableWidth = tile.width - 5
-        let availableHeight = (tile.height - 4) / CGFloat(labels.count)
+        let availableHeight = tile.height - 4
         guard availableWidth > 0, availableHeight > 0 else { return [] }
-        let scale = min(1, availableWidth / width, floor(availableHeight) / ceil(font.lineHeight))
+        let preferred = dimensions(lines(font))
+        let scale = min(1, availableWidth / preferred.width, availableHeight / preferred.height)
         let size = scale == 1 ? font.pointSize : floor(font.pointSize * scale)
         guard size >= 7 else { return [] }
-        let fitted = scale == 1 ? font : typeface.font(size, weight: .medium)
-        let height = ceil(fitted.lineHeight)
-        let fittedWidth = labels.map { textWidth($0, font: fitted) }.max() ?? 0
-        guard fittedWidth <= availableWidth, height <= availableHeight else { return [] }
-        return labels.enumerated().map { index, text in
-            let y = index == 0 ? tile.minY + 2 : tile.maxY - height - 2
-            let bounds = CGRect(x: tile.maxX - fittedWidth - 3, y: y, width: fittedWidth, height: height)
-            return Label(text: text, bounds: bounds, font: fitted, alignment: .right)
+        let fitted = lines(scale == 1 ? font : typeface.font(size, weight: .medium))
+        let measured = dimensions(fitted)
+        guard measured.width <= availableWidth, measured.height <= availableHeight else { return [] }
+        var y = tile.minY + 2
+        return fitted.map { text, font in
+            let height = ceil(font.lineHeight)
+            defer { y += height }
+            let bounds = CGRect(x: tile.maxX - measured.width - 3, y: y, width: measured.width, height: height)
+            return Label(text: text, bounds: bounds, font: font, alignment: .right)
         }
+    }
+
+    private static func clockBounds(in tile: CGRect, size: CGFloat) -> CGRect? {
+        let side = min(size, tile.height - 6, tile.width - 7)
+        guard side >= 10 else { return nil }
+        return CGRect(x: tile.maxX - side - 3, y: tile.minY + 3, width: side, height: side)
+    }
+
+    private static func drawClock(_ range: CalendarWallpaper.ClockRange, in bounds: CGRect, face: UIColor,
+                                  event: UIColor, context: CGContext) {
+        let pixel = 1 / abs(context.convertToDeviceSpace(CGSize(width: 1, height: 0)).width)
+        let dial = UIBezierPath(ovalIn: bounds.insetBy(dx: pixel / 2, dy: pixel / 2))
+        face.setFill()
+        dial.fill()
+
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let radius = bounds.width / 2 - pixel
+        let turn = CGFloat.pi * 2
+        let start = CGFloat(range.start) * turn - .pi / 2
+        if range.duration > 0, radius > 0 {
+            let arc = range.duration >= 1
+                ? UIBezierPath(ovalIn: bounds.insetBy(dx: pixel, dy: pixel))
+                : UIBezierPath(arcCenter: center, radius: radius, startAngle: start,
+                               endAngle: start + CGFloat(range.duration) * turn, clockwise: true)
+            if range.duration < 1 {
+                arc.addLine(to: center)
+                arc.close()
+            }
+            event.setFill()
+            arc.fill()
+        }
+
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        face.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let markerColor: UIColor = red * 0.299 + green * 0.587 + blue * 0.114 > 0.55 ? .black : .white
+        markerColor.setFill()
+        for hour in 0..<12 {
+            let angle = CGFloat(hour) * turn / 12 - .pi / 2
+            let distance = radius * 0.77
+            let diameter = max(pixel, bounds.width * (hour.isMultiple(of: 3) ? 0.078 : 0.046))
+            let x = center.x + cos(angle) * distance - diameter / 2
+            let y = center.y + sin(angle) * distance - diameter / 2
+            UIBezierPath(ovalIn: CGRect(x: x, y: y, width: diameter, height: diameter)).fill()
+        }
+        UIColor.white.setStroke()
+        dial.lineWidth = pixel
+        dial.stroke()
     }
 
     private static func barLabel(_ text: String, in bar: CGRect, typeface: ReminderWallpaperSettings.Typeface,
@@ -403,8 +477,9 @@ enum CalendarWallpaperDrawing {
             }
             for tick in chart.hourTicks {
                 let x = min(tick.x, plot.maxX - 1)
-                let height = tick.label == nil ? 4 : plot.height
-                context.fill(CGRect(x: x, y: plot.minY, width: 1, height: height))
+                let alpha: CGFloat = tick.label == nil ? 0.15 : 0.30
+                context.setFillColor(axisInk.multipliedAlpha(alpha).cgColor)
+                context.fill(CGRect(x: x, y: plot.minY, width: 1, height: plot.height))
                 if let text = tick.label {
                     let width = textWidth(text, font: chart.axisFont) + 2
                     let left = min(plot.maxX - width, max(plot.minX, tick.x - width / 2))

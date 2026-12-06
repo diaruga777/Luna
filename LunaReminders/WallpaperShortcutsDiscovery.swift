@@ -32,11 +32,9 @@ final class WallpaperShortcutsGlow: UIView {
         accessibilityElementsHidden = true
         isHidden = true
         alpha = 0.42
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 1.5
         layer.shadowOffset = .zero
-        layer.shadowOpacity = 0.9
-        layer.shadowRadius = 9
+        layer.shadowOpacity = 1
+        layer.shadowRadius = 5
         updateColor()
         registerForTraitChanges(UITraitCollection.systemTraitsAffectingColorAppearance) {
             (glow: WallpaperShortcutsGlow, _) in glow.updateColor()
@@ -55,17 +53,20 @@ final class WallpaperShortcutsGlow: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
-        let rim = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius)
-        rim.append(UIBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2),
-                                 cornerRadius: max(0, layer.cornerRadius - 2)).reversing())
+        let thickness: CGFloat = 3
+        guard min(bounds.width, bounds.height) > 2 * thickness else {
+            layer.shadowPath = nil
+            return
+        }
+        let radius = min(bounds.width, bounds.height) / 2
+        let rim = UIBezierPath(roundedRect: bounds, cornerRadius: radius)
+        rim.append(UIBezierPath(roundedRect: bounds.insetBy(dx: thickness, dy: thickness),
+                                 cornerRadius: radius - thickness).reversing())
         layer.shadowPath = rim.cgPath
     }
 
     private func updateColor() {
-        let color = UIColor.systemRed.resolvedColor(with: traitCollection)
-        layer.borderColor = color.cgColor
-        layer.shadowColor = color.cgColor
+        layer.shadowColor = UIColor.systemGreen.resolvedColor(with: traitCollection).cgColor
     }
 
     @objc private func updatePulse() {
@@ -75,26 +76,22 @@ final class WallpaperShortcutsGlow: UIView {
             return
         }
         guard layer.animation(forKey: "discoveryGlow") == nil else { return }
-        layer.add(Self.pulse(keyPath: "opacity", values: [0.28, 0.95, 0.28, 0.28]), forKey: "discoveryGlow")
-    }
-
-    static func pulse(keyPath: String, values: [Double]) -> CAKeyframeAnimation {
-        let animation = CAKeyframeAnimation(keyPath: keyPath)
-        animation.values = values
-        animation.keyTimes = [0, 0.18, 0.36, 1]
-        animation.timingFunctions = [.init(name: .easeInEaseOut), .init(name: .easeInEaseOut), .init(name: .linear)]
-        animation.duration = 2
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0.12
+        animation.toValue = 0.95
+        animation.duration = 1.25
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.autoreverses = true
         animation.repeatCount = .infinity
-        return animation
+        layer.add(animation, forKey: "discoveryGlow")
     }
 }
 
 final class WallpaperShortcutsIndicator: UIImageView {
     private let badge = UIView()
-    private let glow = WallpaperShortcutsGlow()
 
     var showsBadge = false {
-        didSet { updateBadge() }
+        didSet { badge.isHidden = !showsBadge }
     }
 
     override init(image: UIImage?) {
@@ -103,44 +100,19 @@ final class WallpaperShortcutsIndicator: UIImageView {
         isUserInteractionEnabled = false
         isAccessibilityElement = false
 
-        glow.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(glow)
         badge.isHidden = true
         badge.backgroundColor = .systemRed
         badge.layer.cornerRadius = 4.5
         badge.translatesAutoresizingMaskIntoConstraints = false
         addSubview(badge)
         NSLayoutConstraint.activate([
-            glow.widthAnchor.constraint(equalTo: widthAnchor, constant: 8),
-            glow.heightAnchor.constraint(equalTo: heightAnchor, constant: 8),
-            glow.centerXAnchor.constraint(equalTo: centerXAnchor),
-            glow.centerYAnchor.constraint(equalTo: centerYAnchor),
             badge.widthAnchor.constraint(equalToConstant: 9),
             badge.heightAnchor.constraint(equalTo: badge.widthAnchor),
             badge.centerXAnchor.constraint(equalTo: trailingAnchor),
             badge.centerYAnchor.constraint(equalTo: topAnchor, constant: 1)
         ])
-        NotificationCenter.default.addObserver(self, selector: #selector(updateBadge),
-                                               name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(image:)") }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        updateBadge()
-    }
-
-    @objc private func updateBadge() {
-        badge.isHidden = !showsBadge
-        glow.isHighlighted = showsBadge
-        guard showsBadge, window != nil, !UIAccessibility.isReduceMotionEnabled else {
-            layer.removeAnimation(forKey: "discoveryPulse")
-            return
-        }
-        guard layer.animation(forKey: "discoveryPulse") == nil else { return }
-        layer.add(WallpaperShortcutsGlow.pulse(keyPath: "transform.scale", values: [1, 1.10, 1, 1]),
-                  forKey: "discoveryPulse")
-    }
 }

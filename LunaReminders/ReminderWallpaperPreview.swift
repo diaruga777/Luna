@@ -35,6 +35,7 @@ final class ReminderWallpaperPreview: UIViewController {
 
     private let imageView = UIImageView()
     private let shortcutsIcon = WallpaperShortcutsIndicator(image: nil)
+    private let shortcutsGlow = WallpaperShortcutsGlow()
     private let status = UILabel()
     private enum ImageChoice { case background, scribble }
     private var imageChoice: ImageChoice?
@@ -124,10 +125,16 @@ final class ReminderWallpaperPreview: UIViewController {
         }, for: .primaryActionTriggered)
         button.accessibilityLabel = String(localized: "Wallpaper Shortcuts")
         button.accessibilityIdentifier = "wallpaper-shortcuts"
+        shortcutsGlow.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(shortcutsGlow)
         button.addSubview(shortcutsIcon)
         NSLayoutConstraint.activate([
             button.widthAnchor.constraint(equalToConstant: 44),
             button.heightAnchor.constraint(equalToConstant: 44),
+            shortcutsGlow.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+            shortcutsGlow.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+            shortcutsGlow.topAnchor.constraint(equalTo: button.topAnchor),
+            shortcutsGlow.bottomAnchor.constraint(equalTo: button.bottomAnchor),
             shortcutsIcon.widthAnchor.constraint(equalToConstant: 26),
             shortcutsIcon.heightAnchor.constraint(equalTo: shortcutsIcon.widthAnchor),
             shortcutsIcon.centerXAnchor.constraint(equalTo: button.centerXAnchor),
@@ -142,6 +149,7 @@ final class ReminderWallpaperPreview: UIViewController {
     @objc private func updateShortcutsDiscovery() {
         let hasNewShortcuts = !WallpaperShortcutsDiscovery.hasSeen
         shortcutsIcon.showsBadge = hasNewShortcuts
+        shortcutsGlow.isHighlighted = hasNewShortcuts
         navigationItem.rightBarButtonItem?.customView?.accessibilityValue =
             hasNewShortcuts ? String(localized: "New") : nil
     }

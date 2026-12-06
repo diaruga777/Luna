@@ -107,10 +107,9 @@ enum CalendarWallpaperDrawing {
 
     private static func dayLayout(_ calendar: CalendarWallpaper, in body: CGRect,
                                   settings: ReminderWallpaperSettings, gap: CGFloat) -> Layout {
-        let upcoming = calendar.agenda.filter { $0.phase != .ended }
-        let hasPast = upcoming.count < calendar.agenda.count
+        let hasPast = calendar.timeline?.marks.contains { $0.phase == .ended } ?? false
         for includePast in hasPast ? [true, false] : [true] {
-            let entries = includePast ? calendar.agenda : upcoming
+            let entries = calendar.agenda
             var best: Layout?
             for (barLines, agendaLines, scale) in textFittingOptions {
                 let fonts = agendaFonts(settings, scale: scale)

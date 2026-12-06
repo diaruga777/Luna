@@ -149,7 +149,9 @@ PNG to Apple’s wallpaper action to set it on the Lock Screen.
 wallpaper’s content area. It defaults to white and accepts a six-digit hex
 color. Draw on the canvas and choose the image under **Content → Scribble**.
 Note, Scribble, and the canvas action work without Reminders access. Allow
-Calendar access in Luna Reminders before making a Calendar wallpaper.
+Calendar access in Luna Reminders before making a Calendar wallpaper. The calendar
+legend and Up next list show ongoing and upcoming events; past events can still
+appear on the calendar when space allows.
 
 **Quick Show Reminders** opens an interactive checklist in Shortcuts with up
 to 50 incomplete reminders. Pick a list or leave the picker blank to use your

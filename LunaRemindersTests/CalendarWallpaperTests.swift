@@ -92,8 +92,8 @@ final class CalendarWallpaperTests: XCTestCase {
 
         let firstEnd = date(day: 5, hour: 10)
         let ended = CalendarWallpaper(events: events, settings: options, now: firstEnd, calendar: calendar)
-        XCTAssertEqual(ended.agenda.map(\.title), ["Event 10", "Event 9", "Event 11", "Event 12", "Event 13"])
-        XCTAssertEqual(ended.agenda.map(\.phase), [.ongoing, .ended, .upcoming, .upcoming, .upcoming])
+        XCTAssertEqual(ended.agenda.map(\.title), ["Event 10", "Event 11", "Event 12", "Event 13"])
+        XCTAssertEqual(ended.agenda.map(\.phase), [.ongoing, .upcoming, .upcoming, .upcoming])
         XCTAssertEqual(ended.timeline?.marks.first?.phase, .ended)
         XCTAssertEqual(CalendarWallpaper.nextBoundary(in: events, settings: options,
                                                          now: date(day: 5, hour: 15), calendar: calendar), date(day: 6))
@@ -121,7 +121,7 @@ final class CalendarWallpaperTests: XCTestCase {
         XCTAssertEqual(boundaries, [date(day: 5, hour: 23), midnight, sharedEnd, date(day: 6, hour: 2)])
     }
 
-    func testDayKeepsPastEventsWhenTodayFitsAndGivesTodayPriorityOverTomorrow() throws {
+    func testDayExcludesPastEventsFromAgendaButKeepsThemOnTimeline() throws {
         let events = [
             event("Late tomorrow", day: 6, start: 14, end: 15),
             event("Afternoon", day: 5, start: 14, end: 15),
@@ -135,20 +135,12 @@ final class CalendarWallpaperTests: XCTestCase {
                                             settings: .init())
         }
         let generous = plan(height: 420)
-        XCTAssertEqual(generous.agenda.map(\.entry.title), ["Ongoing", "Morning", "Afternoon"])
+        XCTAssertEqual(generous.agenda.map(\.entry.title), ["Ongoing", "Afternoon"])
         XCTAssertEqual(generous.tomorrow.map(\.entry.title), ["Early tomorrow", "Late tomorrow"])
 
-        let constrainedPlans = (130...240).lazy.map { plan(height: CGFloat($0)) }
-        let todayFits = try XCTUnwrap(constrainedPlans.first { $0.agenda.count == 3 })
-        XCTAssertEqual(todayFits.agenda.map(\.entry.title), ["Ongoing", "Morning", "Afternoon"])
-        XCTAssertTrue(todayFits.tomorrow.isEmpty)
-
-        let todayOverflows = try XCTUnwrap(constrainedPlans.first { $0.agenda.count == 2 })
-        XCTAssertEqual(todayOverflows.agenda.map(\.entry.title), ["Ongoing", "Afternoon"])
-        XCTAssertEqual(todayOverflows.chart?.bars.map(\.mark.phase), [.ongoing, .upcoming])
-        XCTAssertTrue(todayOverflows.tomorrow.isEmpty)
-        XCTAssertFalse(todayOverflows.accessibilitySummary.contains("Morning"))
-        XCTAssertFalse(todayOverflows.accessibilitySummary.contains("tomorrow"))
+        XCTAssertTrue(try XCTUnwrap(wallpaper.timeline).marks.contains { $0.entry.title == "Morning" && $0.phase == .ended })
+        let tight = plan(height: 140)
+        XCTAssertFalse(tight.agenda.contains { $0.entry.title == "Morning" })
     }
 
     func testMultiDayLegendOrdersPhasesAndStacksKeepOngoingAndUpcomingWhenFull() throws {
@@ -169,8 +161,9 @@ final class CalendarWallpaperTests: XCTestCase {
             let bars = CalendarWallpaper(events: events, settings: options, now: now,
                                          calendar: options.calendar(basedOn: calendar))
             let plan = CalendarWallpaperDrawing.layout(bars, in: body, settings: .init())
-            XCTAssertEqual(plan.agenda.map(\.entry.title), ["Ongoing", "Next", "Late", "Tomorrow", "Past first", "Past second"])
-            XCTAssertEqual(plan.agenda.map(\.entry.phase), [.ongoing, .upcoming, .upcoming, .upcoming, .ended, .ended])
+            XCTAssertEqual(plan.agenda.map(\.entry.title), ["Ongoing", "Next", "Late", "Tomorrow"])
+            XCTAssertEqual(plan.agenda.map(\.entry.phase), [.ongoing, .upcoming, .upcoming, .upcoming])
+            XCTAssertTrue(try XCTUnwrap(bars.timeline).marks.contains { $0.entry.title == "Past first" && $0.phase == .ended })
             let tightBars = CalendarWallpaperDrawing.layout(bars, in: CGRect(x: 8, y: 300, width: 220, height: 65),
                                                              settings: .init())
             let tightLegend = tightBars.agenda.map(\.entry.title)
@@ -185,6 +178,24 @@ final class CalendarWallpaperTests: XCTestCase {
                 .map(\.entry.title), ["Ongoing", "Next", "Late"])
             XCTAssertEqual(timeline.marks.first { $0.entry.title == "Ongoing" }?.lane, 0)
             XCTAssertTrue(timeline.marks.contains { $0.entry.title == "Tomorrow" })
+        }
+    }
+
+    func testPastOnlyEventsStayOnCalendarButNotInBottomArea() throws {
+        let past = event("Past", day: 5, start: 9, end: 10)
+        let body = CGRect(x: 8, y: 300, width: 384, height: 340)
+        for layout in [CalendarWallpaperSettings.Layout.day, .threeDays, .week] {
+            for orientation in [CalendarWallpaperSettings.Orientation.bars, .stacks] {
+                var options = CalendarWallpaperSettings()
+                options.layout = layout
+                options.orientation = orientation
+                let wallpaper = CalendarWallpaper(events: [past], settings: options,
+                                                  now: date(day: 5, hour: 12), calendar: calendar)
+                let plan = CalendarWallpaperDrawing.layout(wallpaper, in: body, settings: .init())
+                XCTAssertTrue(plan.agenda.isEmpty)
+                XCTAssertTrue(plan.tomorrow.isEmpty)
+                XCTAssertTrue(try XCTUnwrap(plan.chart).bars.contains { $0.mark.entry.title == "Past" })
+            }
         }
     }
 

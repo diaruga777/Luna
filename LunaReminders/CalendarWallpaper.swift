@@ -365,7 +365,7 @@ struct CalendarWallpaper: Codable, Equatable {
         case .day:
             legend = nil
             let todayEvents = colored.filter { $0.overlaps(today) }
-            agenda = todayEvents.sorted { (phase($0) == .ongoing) && (phase($1) != .ongoing) }
+            agenda = todayEvents.filter { phase($0) != .ended }.sorted { (phase($0) == .ongoing) && (phase($1) != .ongoing) }
                 .map { entry($0, showTime: true) }
             tomorrow = colored.lazy.filter { $0.start >= today.end }
                 .map { entry($0, showTime: true) }
@@ -387,7 +387,7 @@ struct CalendarWallpaper: Codable, Equatable {
             let visible = colored.filter { $0.overlaps(range) }
             let prioritized = visible.sorted { phase($0).displayPriority < phase($1).displayPriority }
             if usesBars {
-                legend = prioritized.map { entry($0, showTime: true) }
+                legend = prioritized.filter { phase($0) != .ended }.map { entry($0, showTime: true) }
                 agenda = visible.isEmpty ? next : []
                 timeline = Self.barsTimeline(visible, days: days, dayLabels: dayLabels, todayIndex: todayIndex,
                                              calendar: calendar, entry: { entry($0) }, phase: phase,

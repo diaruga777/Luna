@@ -84,13 +84,18 @@ sheet or its checkmark to close it. Edits save as you go.
   along the edges of strokes. The rounded frame has its own optional border and
   fill colors.
 - **Calendar** offers a **Day** timeline, a **3 Days** grid starting today, and a
-  **Week** grid. Day shows event times and a **Tomorrow** section when tomorrow
-  has events and there is room. With no events today or tomorrow, the calendar
-  area is blank. For **3 Days** and **Week**, **Bars** puts days in compact
-  rows, with full-height hourly gridlines and a color-matched event legend.
+  **Week** grid. Ongoing events have the strongest color, and past events have
+  softer highlights, backgrounds, and text. Day lists ongoing events first and
+  the rest of today's events chronologically. When today's events overflow, Day
+  keeps only ongoing and upcoming events. **Tomorrow** uses the remaining space
+  after today's list. With no events today or tomorrow, the calendar area is
+  blank. For **3 Days** and **Week**, **Bars** puts days in compact rows, with
+  full-height hourly gridlines and a color-matched event legend. The legend lists
+  ongoing, upcoming, then past events, in chronological order within each group.
   The legend uses two columns when the screen width and wallpaper font size
-  allow it. Overlapping events share a row. **Stacks** puts days in columns,
-  followed by **Up next**. Choose **Start to End**, **Mini Clock**, or **None**
+  allow it. Overlapping events share a row. **Stacks** puts days in columns and
+  gives ongoing and upcoming events first choice of lanes, followed by **Up next**
+  below the chart. Choose **Start to End**, **Mini Clock**, or **None**
   under **Time Indicator** to change how timed events appear inside the tiles.
   Choose the week start in **Week**. Both orientations respect the all-day
   event and event title settings.

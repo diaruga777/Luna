@@ -154,11 +154,23 @@ enum ReminderWallpaper {
                            portraitWidth: portraitWidth)
     }
 
+    static func calendarAccessibilitySummary(_ calendar: CalendarWallpaper, pixels: CGSize,
+                                             settings: ReminderWallpaperSettings, portraitWidth: CGFloat) -> String {
+        let frame = wallpaperFrame(for: pixels)
+        return CalendarWallpaperDrawing.layout(calendar, in: contentFrame(in: frame, horizontalInset: 8),
+                                               settings: settings, displayScale: portraitWidth / frame.width)
+            .accessibilitySummary
+    }
+
+    private static func wallpaperFrame(for pixels: CGSize) -> CGRect {
+        CGRect(x: 0, y: 0, width: 400, height: pixels.height / (pixels.width / 400))
+    }
+
     private static func drawWallpaper(_ content: Content?, pixels: CGSize, settings: ReminderWallpaperSettings,
                                       photo: UIImage?, lockScreen: Bool, portraitWidth: CGFloat) throws -> UIImage? {
         guard pixels.width > 0, pixels.height > 0 else { return nil }
         let scale = pixels.width / 400
-        let frame = CGRect(x: 0, y: 0, width: 400, height: pixels.height / scale)
+        let frame = wallpaperFrame(for: pixels)
         let body = contentFrame(in: frame)
         let noteFrame = settings.noteFrame ?? .init()
         let textBounds = body.insetBy(dx: 12, dy: 12)

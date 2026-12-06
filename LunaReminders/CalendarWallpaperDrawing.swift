@@ -57,75 +57,93 @@ enum CalendarWallpaperDrawing {
         let heading: Label?
         let agenda: [AgendaRow]
         let tomorrow: [AgendaRow]
+
+        var accessibilitySummary: String {
+            var announcedTitles = Set((agenda + tomorrow).map(\.entry.title))
+            let chartTitles = (chart?.bars.map(\.mark.entry.title) ?? []).filter { announcedTitles.insert($0).inserted }
+            let entries = agenda.map { "\($0.entry.title), \($0.entry.time)" }
+            let following = tomorrow.isEmpty ? [] : [String(localized: "Tomorrow")] + tomorrow.map { "\($0.entry.title), \($0.entry.time)" }
+            return (entries + following + chartTitles).joined(separator: ". ")
+        }
     }
+
+    private static let textFittingOptions: [(barLines: Int, agendaLines: Int, scale: CGFloat)] = [
+        (2, 2, 1), (1, 2, 1), (2, 1, 1), (1, 1, 1), (1, 1, 0.82)
+    ]
 
     static func layout(_ calendar: CalendarWallpaper, in body: CGRect, settings: ReminderWallpaperSettings,
                        displayScale: CGFloat = 1) -> Layout {
-        let day = calendar.layout == .day
         let gap: CGFloat = body.height < 245 ? 8 : 15
-        if !day, let legend = calendar.legend, !legend.isEmpty, let timeline = calendar.timeline {
+        if calendar.layout == .day { return dayLayout(calendar, in: body, settings: settings, gap: gap) }
+        if let legend = calendar.legend, !legend.isEmpty, let timeline = calendar.timeline {
             return barsLayout(timeline, legend: legend, in: body, settings: settings, gap: gap, displayScale: displayScale)
         }
-        let agendaScale: CGFloat = day ? 1 : 0.68
         var result = Layout(chart: nil, heading: nil, agenda: [], tomorrow: [])
-        // Prefer wrapped titles and keep room for at least two Day entries when available.
-        for (barLines, agendaLines, fontScale) in [
-            (2, 2, 1.0), (1, 2, 1.0), (2, 1, 1.0), (1, 1, 1.0), (1, 1, 0.82)
-        ] {
-            let agendaSize = agendaScale * fontScale
-            let fonts = agendaFonts(settings, scale: agendaSize)
+        for (barLines, fontScale) in [(2, CGFloat(1)), (1, 1), (1, 0.82)] {
+            let fonts = agendaFonts(settings, scale: 0.68 * fontScale)
             let upNextFont = settings.typeface.font(min(13, settings.fontSize * 0.7) * fontScale, weight: .semibold)
-            let upNextHeight = calendar.legend == nil && !day ? ceil(upNextFont.lineHeight) + 3 : 0
-            let reserve = !day && !calendar.agenda.isEmpty
+            let upNextHeight = calendar.legend == nil && !calendar.agenda.isEmpty ? ceil(upNextFont.lineHeight) + 3 : 0
+            let reserve = !calendar.agenda.isEmpty
                 ? upNextHeight + agendaRowHeight(title: fonts.title, time: fonts.time) + gap : 0
             let chartBounds = CGRect(x: body.minX, y: body.minY, width: body.width,
                                      height: max(0, body.height - reserve))
-            let chart = calendar.timeline.flatMap { timeline in
-                timeline.marks.isEmpty ? nil : chartLayout(timeline, in: chartBounds, settings: settings,
-                                                           lines: barLines, scale: fontScale)
-            }
+            let chart = calendar.timeline.flatMap { chartLayout($0, in: chartBounds, settings: settings,
+                                                                lines: barLines, scale: fontScale) }
             let top = chart.map { $0.bounds.maxY + gap } ?? body.minY
-            let agendaTop = top + (calendar.agenda.isEmpty ? 0 : upNextHeight)
+            let agendaTop = top + upNextHeight
             let bounds = CGRect(x: body.minX, y: agendaTop, width: body.width, height: max(0, body.maxY - agendaTop))
-            let lines = day ? agendaLines : 1
-            let minimumToday = min(day ? 2 : 1, calendar.agenda.count)
-            var agenda = agendaLayout(calendar.agenda, in: bounds, fonts: fonts, lines: lines)
-            var tomorrow: [AgendaRow] = []
+            let agenda = agendaLayout(calendar.agenda, in: bounds, fonts: fonts, lines: 1)
             var heading: Label?
             if upNextHeight > 0, !agenda.isEmpty {
                 heading = Label(text: String(localized: "Up next"),
                                 bounds: CGRect(x: body.minX + 8, y: top, width: body.width - 16, height: upNextHeight - 3),
                                 font: upNextFont, alignment: .natural)
             }
-            if !calendar.tomorrow.isEmpty {
-                let font = settings.typeface.font(min(17, settings.fontSize) * fontScale, weight: .semibold)
-                let headingHeight = ceil(font.lineHeight)
-                let spacing: CGFloat = 6
-                let reserved = headingHeight + spacing + agendaRowHeight(title: fonts.title, time: fonts.time)
-                let remaining = max(0, bounds.height - reserved - (agenda.isEmpty ? 0 : gap))
-                let todayBounds = CGRect(origin: bounds.origin, size: CGSize(width: bounds.width, height: remaining))
-                let today = agendaLayout(calendar.agenda, in: todayBounds, fonts: fonts, lines: lines)
-                let start = today.last.map { $0.bounds.maxY + gap } ?? top
-                let tomorrowTop = start + headingHeight + spacing
-                let tomorrowBounds = CGRect(x: body.minX, y: tomorrowTop, width: body.width,
-                                            height: max(0, body.maxY - tomorrowTop))
-                tomorrow = agendaLayout(calendar.tomorrow, in: tomorrowBounds, fonts: fonts, lines: 1)
-                if !tomorrow.isEmpty, today.count >= min(minimumToday, agenda.count) {
-                    agenda = today
-                    heading = Label(text: String(localized: "Tomorrow"),
-                                    bounds: CGRect(x: body.minX + 8, y: start, width: body.width - 16, height: headingHeight),
-                                    font: font, alignment: .natural)
-                } else {
-                    tomorrow = []
-                }
-            }
-            let candidate = Layout(chart: chart, heading: heading, agenda: agenda, tomorrow: tomorrow)
-            if agenda.count >= minimumToday, calendar.tomorrow.isEmpty || !tomorrow.isEmpty { return candidate }
-            if agenda.count > result.agenda.count || (result.agenda.isEmpty && result.tomorrow.isEmpty) {
-                result = candidate
-            }
+            result = Layout(chart: chart, heading: heading, agenda: agenda, tomorrow: [])
+            if agenda.count == calendar.agenda.count { break }
         }
         return result
+    }
+
+    private static func dayLayout(_ calendar: CalendarWallpaper, in body: CGRect,
+                                  settings: ReminderWallpaperSettings, gap: CGFloat) -> Layout {
+        let upcoming = calendar.agenda.filter { $0.phase != .ended }
+        let hasPast = upcoming.count < calendar.agenda.count
+        for includePast in hasPast ? [true, false] : [true] {
+            let entries = includePast ? calendar.agenda : upcoming
+            var best: Layout?
+            for (barLines, agendaLines, scale) in textFittingOptions {
+                let fonts = agendaFonts(settings, scale: scale)
+                let chart = calendar.timeline.flatMap {
+                    chartLayout($0, in: body, settings: settings, lines: barLines, scale: scale,
+                                includePast: includePast)
+                }
+                let top = chart.map { $0.bounds.maxY + gap } ?? body.minY
+                let bounds = CGRect(x: body.minX, y: top, width: body.width, height: max(0, body.maxY - top))
+                let agenda = agendaLayout(entries, in: bounds, fonts: fonts, lines: agendaLines)
+                // Tomorrow uses the space left after today's rows.
+                let start = agenda.last.map { $0.bounds.maxY + gap } ?? top
+                let font = settings.typeface.font(min(17, settings.fontSize) * scale, weight: .semibold)
+                let headingHeight = ceil(font.lineHeight)
+                let tomorrowTop = start + headingHeight + 6
+                let tomorrowBounds = CGRect(x: body.minX, y: tomorrowTop, width: body.width,
+                                            height: max(0, body.maxY - tomorrowTop))
+                let tomorrow = agenda.count == entries.count
+                    ? agendaLayout(calendar.tomorrow, in: tomorrowBounds, fonts: fonts, lines: 1) : []
+                let heading = tomorrow.isEmpty ? nil : Label(text: String(localized: "Tomorrow"),
+                    bounds: CGRect(x: body.minX + 8, y: start, width: body.width - 16, height: headingHeight),
+                    font: font, alignment: .natural)
+                let candidate = Layout(chart: chart, heading: heading, agenda: agenda, tomorrow: tomorrow)
+                if agenda.count == entries.count, tomorrow.count == calendar.tomorrow.count { return candidate }
+                if let current = best, agenda.count < current.agenda.count ||
+                    (agenda.count == current.agenda.count && tomorrow.count <= current.tomorrow.count) {
+                    continue
+                }
+                best = candidate
+            }
+            if let best, !hasPast || !includePast || best.agenda.count == entries.count { return best }
+        }
+        return Layout(chart: nil, heading: nil, agenda: [], tomorrow: [])
     }
 
     static func draw(_ calendar: CalendarWallpaper, in body: CGRect, settings: ReminderWallpaperSettings,
@@ -139,15 +157,17 @@ enum CalendarWallpaperDrawing {
         if let chart = plan.chart, let timeline = calendar.timeline {
             drawAxis(timeline, day: calendar.layout == .day, chart: chart, settings: settings, context: context)
             let compactBars = !chart.dayRows.isEmpty
-            for bar in chart.bars {
+            let bars = chart.bars.sorted { $0.mark.phase.displayPriority > $1.mark.phase.displayPriority }
+            for bar in bars {
                 let ink = bar.mark.entry.color?.uiColor ?? settings.accentInk
-                ink.multipliedAlpha(barOpacity(bar.mark.phase).fill * opacity).setFill()
+                ink.multipliedAlpha(eventStyle(bar.mark.phase).fill * opacity).setFill()
                 UIBezierPath(roundedRect: bar.bounds, cornerRadius: compactBars ? 2 : 5).fill()
             }
             // Keep every leading edge above any overlapping translucent fill.
-            for bar in chart.bars {
+            for bar in bars {
                 let ink = bar.mark.entry.color?.uiColor ?? settings.accentInk
-                let color = ink.multipliedAlpha(barOpacity(bar.mark.phase).rail * opacity)
+                let style = eventStyle(bar.mark.phase)
+                let color = ink.multipliedAlpha(style.rail * opacity)
                 if compactBars {
                     color.setFill()
                     UIBezierPath(rect: CGRect(x: bar.bounds.minX, y: bar.bounds.minY,
@@ -156,9 +176,14 @@ enum CalendarWallpaperDrawing {
                     context.saveGState()
                     UIBezierPath(roundedRect: bar.bounds, cornerRadius: 5).addClip()
                     drawRail(in: bar.bounds, color: color)
-                    bar.label?.draw(color: settings.textInk)
-                    for time in bar.times { time.draw(color: settings.textInk) }
+                    let text = bar.mark.phase == .ongoing
+                        ? ongoingTextInk(settings.textInk, on: ink.multipliedAlpha(style.fill * opacity),
+                                         over: settings.firstColor.uiColor)
+                        : settings.textInk.multipliedAlpha(style.text)
+                    bar.label?.draw(color: text)
+                    for time in bar.times { time.draw(color: text) }
                     if let clock = bar.clock, let range = bar.mark.entry.clockRange {
+                        context.setAlpha(style.text)
                         drawClock(range, in: clock, face: settings.textInk, event: ink.multipliedAlpha(opacity),
                                   context: context)
                     }
@@ -169,18 +194,37 @@ enum CalendarWallpaperDrawing {
         plan.heading?.draw(color: settings.textInk.multipliedAlpha(0.85))
         for row in plan.agenda + plan.tomorrow {
             let color = row.entry.color?.uiColor ?? settings.accentInk
-            drawRail(in: row.bounds, color: color.multipliedAlpha(opacity))
-            row.title.draw(color: settings.textInk)
-            row.time?.draw(color: settings.textInk.multipliedAlpha(0.70))
+            let style = eventStyle(row.entry.phase ?? .upcoming)
+            color.multipliedAlpha(style.fill * opacity * 0.35).setFill()
+            UIBezierPath(roundedRect: row.bounds, cornerRadius: 5).fill()
+            drawRail(in: row.bounds, color: color.multipliedAlpha(style.rail * opacity))
+            row.title.draw(color: settings.textInk.multipliedAlpha(style.text))
+            row.time?.draw(color: settings.textInk.multipliedAlpha(style.text * 0.76))
         }
     }
 
-    private static func barOpacity(_ phase: CalendarWallpaper.Phase) -> (fill: CGFloat, rail: CGFloat) {
+    private static func eventStyle(_ phase: CalendarWallpaper.Phase) -> (fill: CGFloat, rail: CGFloat, text: CGFloat) {
         switch phase {
-        case .upcoming: return (0.49, 0.96)
-        case .ongoing: return (0.63, 1)
-        case .ended: return (0.32, 0.67)
+        case .upcoming: return (0.49, 0.90, 0.92)
+        case .ongoing: return (0.78, 1, 1)
+        case .ended: return (0.19, 0.44, 0.59)
         }
+    }
+
+    private static func ongoingTextInk(_ ink: UIColor, on fill: UIColor, over background: UIColor) -> UIColor {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        var bgRed: CGFloat = 0, bgGreen: CGFloat = 0, bgBlue: CGFloat = 0
+        guard fill.getRed(&red, green: &green, blue: &blue, alpha: &alpha), alpha > 0.5,
+              background.getRed(&bgRed, green: &bgGreen, blue: &bgBlue, alpha: nil) else { return ink }
+        let surface = WallpaperPalette.luminance(red * alpha + bgRed * (1 - alpha),
+                                                 green * alpha + bgGreen * (1 - alpha),
+                                                 blue * alpha + bgBlue * (1 - alpha))
+        guard ink.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return ink }
+        let text = WallpaperPalette.luminance(red, green, blue)
+        let contrast = (max(text, surface) + 0.05) / (min(text, surface) + 0.05)
+        guard contrast < 4.5 else { return ink }
+        let preferred: UIColor = (surface + 0.05) / 0.05 > 1.05 / (surface + 0.05) ? .black : .white
+        return preferred.withAlphaComponent(alpha)
     }
 
     private static let legendSpacing: CGFloat = 3
@@ -243,33 +287,35 @@ enum CalendarWallpaperDrawing {
         let showTime = entries.count <= Int((bounds.height + legendSpacing) / (detailedHeight + legendSpacing)) * columns
         let rowHeight = showTime ? detailedHeight : ceil(fonts.title.lineHeight) + 4
         let capacity = max(0, Int((bounds.height + legendSpacing) / (rowHeight + legendSpacing)))
-        let rows = min(capacity, (entries.count + columns - 1) / columns)
         let columnWidth = (bounds.width - CGFloat(columns - 1) * legendColumnGap) / CGFloat(columns)
-        return (0..<columns).flatMap { column in
-            let columnEntries = entries.dropFirst(column * rows).prefix(rows)
-            let columnBounds = CGRect(x: bounds.minX + CGFloat(column) * (columnWidth + legendColumnGap),
-                                      y: bounds.minY, width: columnWidth, height: bounds.height)
-            return agendaLayout(columnEntries, in: columnBounds, fonts: fonts, lines: 1,
-                                spacing: legendSpacing, showTime: showTime)
+        return entries.prefix(capacity * columns).enumerated().flatMap { index, entry in
+            let column = index % columns
+            let row = index / columns
+            let rowBounds = CGRect(x: bounds.minX + CGFloat(column) * (columnWidth + legendColumnGap),
+                                   y: bounds.minY + CGFloat(row) * (rowHeight + legendSpacing),
+                                   width: columnWidth, height: rowHeight)
+            return agendaLayout(CollectionOfOne(entry), in: rowBounds, fonts: fonts, lines: 1, showTime: showTime)
         }
     }
 
     private static func chartLayout(_ timeline: CalendarWallpaper.Timeline, in body: CGRect,
-                                    settings: ReminderWallpaperSettings, lines: Int, scale: CGFloat) -> Chart? {
+                                    settings: ReminderWallpaperSettings, lines: Int, scale: CGFloat,
+                                    includePast: Bool = true) -> Chart? {
         let axisFont = settings.typeface.font(min(15, max(10, settings.fontSize * 0.68)) * scale, weight: .medium)
         let titleSize = min(17, max(12, settings.fontSize * 0.74)) * scale
         let axisHeight = ceil(axisFont.lineHeight) + 7
         let spacing: CGFloat = 3
-        let lanes = (timeline.marks.map(\.lane).max() ?? 0) + 1
+        let marks = includePast ? timeline.marks : timeline.marks.filter { $0.phase != .ended }
+        let grouped = Dictionary(grouping: marks, by: \.lane)
+        let lanes = min(grouped.count, Int(max(0, (body.height - axisHeight + spacing) / 8)))
+        guard body.width > 0, lanes > 0 else { return nil }
         let laneHeight = (body.height - axisHeight - spacing * CGFloat(lanes - 1)) / CGFloat(lanes)
-        guard body.width > 0, laneHeight > 4 else { return nil }
 
         let timeSize = min(12, titleSize * 0.76)
         let timeFont = settings.typeface.font(timeSize, weight: .medium)
         var y = body.minY + axisHeight
         var bars: [Bar] = []
-        let grouped = Dictionary(grouping: timeline.marks, by: \.lane)
-        for lane in grouped.keys.sorted() {
+        for lane in grouped.keys.sorted().prefix(lanes) {
             let marks = grouped[lane, default: []]
             func tiles(height: CGFloat) -> [Bar] {
                 marks.compactMap { mark in

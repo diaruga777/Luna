@@ -466,7 +466,10 @@ final class ReminderWallpaperPreview: UIViewController {
         case .note: imageView.accessibilityValue = settings.noteText
         case .scribble: imageView.accessibilityValue = scribble == nil ? nil : Settings.ContentMode.scribble.label
         case .calendar:
-            imageView.accessibilityValue = calendar?.accessibilitySummary
+            imageView.accessibilityValue = calendar.map {
+                ReminderWallpaper.calendarAccessibilitySummary($0, pixels: previewPixels, settings: settings,
+                                                                portraitWidth: portraitWidth)
+            }
         }
         var actions = canCrop ? cropActions : []
         if panel != nil {

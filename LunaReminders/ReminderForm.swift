@@ -52,6 +52,11 @@ final class ReminderForm: UIView {
 
     func add(row: UIView) { stack.addArrangedSubview(row) }
 
+    func insert(row: UIView, after previous: UIView) {
+        guard let index = stack.arrangedSubviews.firstIndex(of: previous) else { return }
+        stack.insertArrangedSubview(row, at: index + 1)
+    }
+
     func replaceRows(animated: Bool, _ addRows: () -> Void) {
         fadingRows?.removeFromSuperview()
         layoutIfNeeded()

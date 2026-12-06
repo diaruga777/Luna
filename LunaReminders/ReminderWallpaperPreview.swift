@@ -677,7 +677,6 @@ final class ReminderWallpaperPreview: UIViewController {
             self?.changeCalendar { $0.weekStart = start }
         }
         let weekStartRow = ReminderForm.selectorPanel(weekStart)
-        weekStartRow.isHidden = options.layout != .week
         let orientationTitle = String(localized: "Orientation")
         let orientation = segments("wallpaper-calendar-orientation", choices: CalendarWallpaperSettings.Orientation.allCases,
                                    selected: options.resolvedOrientation, label: { $0.label }) { [weak self] value in
@@ -691,17 +690,24 @@ final class ReminderWallpaperPreview: UIViewController {
 
         let layouts = segments("wallpaper-calendar-layout", choices: CalendarWallpaperSettings.Layout.allCases,
                                selected: options.layout, label: { $0.label }) {
-            [weak self, weak form, weak weekStartRow, weak orientationRow] layout in
-            self?.changeCalendar { $0.layout = layout }
-            form?.updateLayout(animated: true) {
-                weekStartRow?.isHidden = layout != .week
+            [weak self, weak form, weak orientationRow] layout in
+            UIView.performWithoutAnimation {
+                if layout == .week {
+                    if let orientationRow, weekStartRow.superview == nil {
+                        form?.insert(row: weekStartRow, after: orientationRow)
+                    }
+                } else {
+                    weekStartRow.removeFromSuperview()
+                }
                 orientationRow?.isHidden = layout == .day
+                form?.layoutIfNeeded()
             }
+            self?.changeCalendar { $0.layout = layout }
         }
         layouts.accessibilityLabel = layoutTitle
         form.add(layoutTitle, layouts)
         form.add(row: orientationRow)
-        form.add(row: weekStartRow)
+        if options.layout == .week { form.add(row: weekStartRow) }
 
         let allDay = toggle(String(localized: "All-Day Events"), id: "wallpaper-calendar-all-day",
                             isOn: options.showAllDay) { [weak self] value in

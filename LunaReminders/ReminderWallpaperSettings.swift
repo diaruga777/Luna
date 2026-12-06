@@ -185,7 +185,7 @@ struct ReminderWallpaperSettings: Codable, Equatable {
         }
     }
 
-    struct Color: Codable, Equatable {
+    struct Color: Codable, Hashable {
         private let red: CGFloat
         private let green: CGFloat
         private let blue: CGFloat

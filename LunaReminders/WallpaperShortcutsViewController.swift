@@ -378,10 +378,10 @@ private final class WallpaperShortcutTile: UIButton {
             arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalInsets),
             arrow.widthAnchor.constraint(equalToConstant: 36),
             arrow.heightAnchor.constraint(equalTo: arrow.widthAnchor),
-            title.topAnchor.constraint(equalTo: appIcon.bottomAnchor, constant: Self.titleSpacing),
+            title.topAnchor.constraint(greaterThanOrEqualTo: appIcon.bottomAnchor, constant: Self.titleSpacing),
             title.leadingAnchor.constraint(equalTo: appIcon.leadingAnchor),
             title.trailingAnchor.constraint(equalTo: arrow.trailingAnchor),
-            title.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -Self.verticalInsets)
+            title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalInsets)
         ])
     }
 

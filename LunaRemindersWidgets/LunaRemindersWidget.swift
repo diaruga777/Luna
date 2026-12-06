@@ -33,26 +33,22 @@ private struct ReminderWidgetView: View {
         GeometryReader { geometry in
             if family == .systemMedium {
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 10) {
                         icon
-                        listTitle(lines: 2)
-                        count
+                        listSummary(titleLines: 2)
                     }
                     .frame(width: geometry.size.width * 0.29, alignment: .leading)
                     rows(availableHeight: geometry.size.height, limit: 4)
                 }
             } else {
                 let small = family == .systemSmall
-                let headerHeight: CGFloat = small ? 28 : 38
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 6) {
-                        if !small { icon }
-                        listTitle(lines: 1)
-                        Spacer(minLength: 0)
-                        count
-                    }
-                    .frame(height: headerHeight)
-                    rows(availableHeight: geometry.size.height - headerHeight - 7, limit: small ? 3 : tall ? 11 : 7)
+                let headerHeight: CGFloat = small ? 28 : 55
+                let headerSpacing: CGFloat = 7
+                VStack(alignment: .leading, spacing: headerSpacing) {
+                    header(small: small)
+                        .frame(height: headerHeight)
+                    rows(availableHeight: geometry.size.height - headerHeight - headerSpacing,
+                         limit: small ? 3 : tall ? 11 : 7)
                 }
             }
         }
@@ -80,26 +76,44 @@ private struct ReminderWidgetView: View {
             .accessibilityHidden(true)
     }
 
+    private func header(small: Bool) -> some View {
+        HStack(spacing: 8) {
+            if small {
+                listTitle(lines: 1)
+                Spacer(minLength: 0)
+                count.fixedSize()
+            } else {
+                listSummary(titleLines: 1)
+                Spacer(minLength: 0)
+                icon
+            }
+        }
+    }
+
+    private func listSummary(titleLines: Int) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            count
+            listTitle(lines: titleLines)
+        }
+    }
+
     private func listTitle(lines: Int) -> some View {
         Text(entry.title)
             .font(.system(family == .systemSmall ? .subheadline : .headline, design: .rounded, weight: .bold))
-            .foregroundStyle(.primary)
+            .foregroundStyle(accent)
             .lineLimit(lines)
+            .widgetAccentable()
             .privacySensitive()
             .accessibilityAddTraits(.isHeader)
     }
 
     private var count: some View {
         Text(entry.count, format: .number)
-            .font(.system(family == .systemSmall ? .subheadline : .title3, design: .rounded, weight: .bold))
+            .font(.system(size: family == .systemSmall ? 17 : 27, weight: .bold, design: .rounded))
             .monospacedDigit()
             .contentTransition(.numericText(value: Double(entry.count)))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: entry.count)
-            .foregroundStyle(accent)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(accent.opacity(0.13), in: Capsule())
-            .widgetAccentable()
+            .foregroundStyle(.primary)
             .privacySensitive()
             .accessibilityLabel("\(entry.count) remaining")
     }
@@ -112,7 +126,7 @@ private struct ReminderWidgetView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
-            let height = max(20, min(34, floor(availableHeight / CGFloat(limit))))
+            let height = max(20, min(38, floor(availableHeight / CGFloat(limit))))
             VStack(spacing: 0) {
                 ForEach(Array(entry.rows.prefix(limit).enumerated()), id: \.element.id) { index, row in
                     reminder(row, at: index, height: height)
@@ -126,16 +140,16 @@ private struct ReminderWidgetView: View {
 
     private func reminder(_ row: ReminderWidgetRow, at index: Int, height: CGFloat) -> some View {
         let completed = row.hold != nil
-        return HStack(spacing: 6) {
+        return HStack(spacing: 3) {
             if let listID = entry.listID, entry.canComplete {
                 Button(intent: SetWidgetReminderCompletion(reminderID: row.id, listID: listID, row: index,
                                                            dueDate: row.dueDate, completionDate: row.hold?.stamp)) {
-                    marker(completed).frame(width: 30, height: height).contentShape(Rectangle())
+                    marker(completed, height: height).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(completed ? "Mark Incomplete, \(row.title)" : "Mark Complete, \(row.title)")
             } else {
-                marker(completed).frame(width: 24, height: height).accessibilityHidden(true)
+                marker(completed, height: height).accessibilityHidden(true)
             }
             Text(row.title)
                 .font(family == .systemSmall ? .footnote : .subheadline)
@@ -149,16 +163,17 @@ private struct ReminderWidgetView: View {
             }
         }
         .frame(height: height)
-        .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 6))
         .privacySensitive()
         .animation(reduceMotion ? nil : .easeInOut(duration: ReminderCompletionPresentation.animationDuration),
                    value: completed)
     }
 
-    private func marker(_ completed: Bool) -> some View {
-        Image(systemName: ReminderCompletionPresentation.symbol(completed))
-            .font(.system(size: family == .systemSmall ? 17 : 19))
+    private func marker(_ completed: Bool, height: CGFloat) -> some View {
+        let small = family == .systemSmall
+        return Image(systemName: ReminderCompletionPresentation.symbol(completed))
+            .font(.system(size: min(height - 2, small ? 21 : 25)))
             .foregroundStyle(completed ? accent : .secondary)
             .contentTransition(.opacity)
+            .frame(width: small ? 36 : 44, height: height)
     }
 }

@@ -53,7 +53,7 @@ Add the **Reminder List** widget in small, medium, or large. On iOS 27, the
 gallery also offers an extra-large portrait size in builds made with the iOS 27 SDK.
 Edit the widget to choose an EventKit list or follow your default list.
 
-The badge shows the number of incomplete reminders. Tap a reminder’s circle to
+The count shows the number of incomplete reminders. Tap a reminder’s circle to
 check it off, or tap it again while the checked row is visible to undo. Tap
 elsewhere to open the list in Luna Reminders. Read-only lists open the same way.
 

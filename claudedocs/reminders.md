@@ -24,7 +24,8 @@ Use Scan Text, Scan Document, Choose Photo, or Take Photo to bring in text.
 Camera actions depend on device support. The info button and Custom menu items
 open Reminder Details for the full editor.
 
-Completed rows briefly show their checked state for four seconds before leaving views that hide
+Tap the circle while editing to save your changes and toggle completion. Completed
+rows briefly show their checked state for four seconds before leaving views that hide
 completed items. Tap the circle again during that window to reopen the reminder.
 Select multiple tasks to complete, reopen, move, or delete them together.
 Set dates, early alerts, repeats, location alerts, priority, notes, and links

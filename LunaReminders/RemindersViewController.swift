@@ -256,6 +256,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         editor.titleField.delegate = self
         editor.tagField.delegate = self
         editor.titleField.addAction(UIAction { [weak self] _ in self?.inlineTitleChanged() }, for: .editingChanged)
+        editor.completionButton.addAction(UIAction { [weak self] _ in self?.completeInlineReminder() }, for: .touchUpInside)
         editor.detailsButton.addAction(UIAction { [weak self] _ in self?.showInlineDetails() }, for: .touchUpInside)
         editor.flagButton.addAction(UIAction { [weak self] _ in
             guard let self, let edit = inlineEdit else { return }
@@ -360,7 +361,8 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         inlineEditor.setTagEntryVisible(false)
         inlineEditor.titleField.text = edit.reminder.title ?? ""
         inlineEditor.titleField.returnKeyType = edit.id == nil ? .next : .done
-        inlineEditor.setCompleted(edit.reminder.isCompleted)
+        inlineEditor.setCompleted(edit.id.flatMap { pendingCompletions[$0]?.completed } ?? edit.reminder.isCompleted)
+        inlineEditor.completionButton.isEnabled = !inlineTitle.isEmpty
         wantsInlineFocus = !inlineEditor.titleField.isFirstResponder
         updateInlineControls()
         wantsDraftReveal = hasDraft && !keepingDraft && canAnimateRows
@@ -443,9 +445,11 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     }
 
     private func inlineTitleChanged() {
-        guard let preview = draftReminder, inlineEditor.titleField.markedTextRange == nil,
-              preview.title != inlineTitle else { return }
-        preview.title = inlineTitle
+        guard inlineEditor.titleField.markedTextRange == nil else { return }
+        let title = inlineTitle
+        inlineEditor.completionButton.isEnabled = !title.isEmpty
+        guard let preview = draftReminder, preview.title != title else { return }
+        preview.title = title
         renderDraftOrder()
     }
 
@@ -1371,17 +1375,28 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         present(alert, animated: true)
     }
 
-    private func toggleCompletion(_ id: String) {
+    private func completeInlineReminder() {
+        guard let edit = inlineEdit, !inlineTitle.isEmpty, let activeInlineID,
+              let path = dataSource.indexPath(for: activeInlineID) else { return }
+        finishInlineEditing { [weak self] in
+            guard let id = edit.persistedID else { return }
+            self?.toggleCompletion(id, fallbackRow: path.row)
+        }
+    }
+
+    private func toggleCompletion(_ id: String, fallbackRow: Int? = nil) {
         guard completionOperations.insert(id).inserted else { return }
         Task { [weak self] in
             guard let self else { return }
             defer { completionOperations.remove(id) }
-            await applyCompletionTap(id)
+            await applyCompletionTap(id, fallbackRow: fallbackRow)
         }
     }
 
-    private func applyCompletionTap(_ id: String) async {
-        guard let reminder = rowsByID[id], let path = dataSource.indexPath(for: id) else { return }
+    private func applyCompletionTap(_ id: String, fallbackRow: Int?) async {
+        // Saving inline changes can move the reminder out of the current filter.
+        guard let row = dataSource.indexPath(for: id)?.row ?? fallbackRow,
+              let reminder = rowsByID[id] ?? all.first(where: { $0.calendarItemIdentifier == id }) else { return }
         let pending = pendingCompletions[id]
         let originalScope = scope
         let completed = !(pending?.completed ?? reminder.isCompleted)
@@ -1405,7 +1420,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
                 self?.finishCompletion(id)
             }
             pendingCompletions[id] = PendingCompletion(scope: originalScope, completed: completed,
-                                                       row: path.row, undo: undo, removal: removal)
+                                                       row: row, undo: undo, removal: removal)
             if let updated = try? store.reminder(id: id),
                let index = all.firstIndex(where: { $0.calendarItemIdentifier == id }) {
                 all[index] = updated

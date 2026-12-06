@@ -350,6 +350,51 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
     }
 
+    func testCompletionSavesAnInlineTitleEditAndCanBeUndone() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let listName = "Completion " + UUID().uuidString.prefix(5)
+        app.launch()
+
+        let more = app.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        app.buttons["New List"].tap()
+        let name = app.textFields["list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["save-list"].tap()
+        let heading = app.staticTexts["reminder-heading"]
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: String(listName), timeout: 5))
+
+        let title = app.textFields["inline-reminder-title"]
+        app.buttons["new-reminder"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.typeText("Buy tea\n")
+        app.buttons["cancel-new-reminder"].tap()
+
+        let reminder = app.staticTexts["Buy tea"]
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        reminder.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.typeText(" today")
+
+        let toggle = app.buttons["inline-reminder-completion"]
+        XCTAssertTrue(toggle.isHittable)
+        toggle.tap()
+        let reopen = app.buttons["Mark Incomplete, Buy tea today"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: 3))
+        XCTAssertFalse(title.exists)
+        reopen.tap()
+        XCTAssertTrue(app.buttons["Mark Complete, Buy tea today"].waitForExistence(timeout: 3))
+
+        app.buttons["reminder-options"].tap()
+        app.buttons["Delete List"].tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(heading.wait(for: \.label, toEqual: "All Reminders", timeout: 5))
+    }
+
     func testChangeNotificationSwitchPersistsAcrossLaunches() {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -88,6 +88,10 @@ enum ReminderWallpaper {
         return CGSize(width: min(size.width, size.height), height: max(size.width, size.height))
     }
 
+    static func portraitWidth(for screen: UIScreen) -> CGFloat {
+        min(screen.bounds.width, screen.bounds.height)
+    }
+
     static func generateReminders(settings: ReminderWallpaperSettings, store: ReminderStore) async throws -> Data {
         try await store.requireAccess()
         let list = try await load(listID: settings.listID, from: store)
@@ -129,26 +133,29 @@ enum ReminderWallpaper {
 
     static func make(_ content: Content, settings: ReminderWallpaperSettings = .load() ?? .init()) throws -> Data {
         let photo = settings.background == .photo ? ReminderWallpaperPhoto.load() : nil
-        return try png(content, pixels: portraitPixels(for: deviceScreen), settings: settings, photo: photo)
+        let screen = deviceScreen
+        return try png(content, pixels: portraitPixels(for: screen), settings: settings, photo: photo,
+                       portraitWidth: portraitWidth(for: screen))
     }
 
     static func png(_ content: Content, pixels: CGSize, settings: ReminderWallpaperSettings,
-                    photo: UIImage? = nil) throws -> Data {
+                    photo: UIImage? = nil, portraitWidth: CGFloat = 400) throws -> Data {
         guard settings.background != .photo || photo != nil else { throw ReminderProblem.photoFailed }
         guard let rendered = try drawWallpaper(content, pixels: pixels, settings: settings, photo: photo,
-                                               lockScreen: false), let data = rendered.pngData() else {
+                                               lockScreen: false, portraitWidth: portraitWidth), let data = rendered.pngData() else {
             throw ReminderProblem.wallpaperFailed
         }
         return data
     }
 
     static func render(_ content: Content?, pixels: CGSize, settings: ReminderWallpaperSettings,
-                       photo: UIImage? = nil, lockScreen: Bool = false) -> UIImage? {
-        try? drawWallpaper(content, pixels: pixels, settings: settings, photo: photo, lockScreen: lockScreen)
+                       photo: UIImage? = nil, lockScreen: Bool = false, portraitWidth: CGFloat = 400) -> UIImage? {
+        try? drawWallpaper(content, pixels: pixels, settings: settings, photo: photo, lockScreen: lockScreen,
+                           portraitWidth: portraitWidth)
     }
 
     private static func drawWallpaper(_ content: Content?, pixels: CGSize, settings: ReminderWallpaperSettings,
-                                      photo: UIImage?, lockScreen: Bool) throws -> UIImage? {
+                                      photo: UIImage?, lockScreen: Bool, portraitWidth: CGFloat) throws -> UIImage? {
         guard pixels.width > 0, pixels.height > 0 else { return nil }
         let scale = pixels.width / 400
         let frame = CGRect(x: 0, y: 0, width: 400, height: pixels.height / scale)
@@ -186,7 +193,8 @@ enum ReminderWallpaper {
                 }
             case .calendar(let calendar):
                 let calendarBody = contentFrame(in: frame, horizontalInset: 8)
-                CalendarWallpaperDrawing.draw(calendar, in: calendarBody, settings: settings, context: context)
+                CalendarWallpaperDrawing.draw(calendar, in: calendarBody, settings: settings,
+                                              displayScale: portraitWidth / frame.width, context: context)
             case nil:
                 break
             }

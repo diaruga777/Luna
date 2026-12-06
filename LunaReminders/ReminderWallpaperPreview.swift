@@ -20,6 +20,7 @@ final class ReminderWallpaperPreview: UIViewController {
 
     private let store: ReminderStore
     private let pixels: CGSize
+    private let portraitWidth: CGFloat
     private var settings: Settings
     private var persistedSettings: Settings
     private var photo: UIImage?
@@ -75,6 +76,7 @@ final class ReminderWallpaperPreview: UIViewController {
     init(store: ReminderStore, screen: UIScreen) {
         self.store = store
         pixels = ReminderWallpaper.portraitPixels(for: screen)
+        portraitWidth = ReminderWallpaper.portraitWidth(for: screen)
         let saved = Settings.load() ?? Settings()
         settings = saved
         persistedSettings = saved
@@ -443,7 +445,8 @@ final class ReminderWallpaperPreview: UIViewController {
         let previewPixels = CGSize(width: width, height: width * pixels.height / pixels.width)
         let canCrop = settings.background == .photo && photo != nil
         let content = wallpaperContent
-        let image = ReminderWallpaper.render(content, pixels: previewPixels, settings: settings, photo: photo, lockScreen: true)
+        let image = ReminderWallpaper.render(content, pixels: previewPixels, settings: settings, photo: photo,
+                                             lockScreen: true, portraitWidth: portraitWidth)
         let isCalendar = settings.mode == .calendar
         for side in contentSides { side.constant = isCalendar ? 3 : 12 }
         let emptyDay = isCalendar && calendar?.layout == .day && calendar?.isEmpty == true
@@ -677,10 +680,23 @@ final class ReminderWallpaperPreview: UIViewController {
             self?.changeCalendar { $0.weekStart = start }
         }
         let weekStartRow = ReminderForm.selectorPanel(weekStart)
+        let indicatorTitle = String(localized: "Time Indicator")
+        let indicator = segments("wallpaper-calendar-time-indicator", choices: CalendarWallpaperSettings.TimeIndicator.allCases,
+                                 selected: options.resolvedTimeIndicator, label: { $0.label }) { [weak self] value in
+            self?.changeCalendar { $0.timeIndicator = value }
+        }
+        indicator.accessibilityLabel = indicatorTitle
+        let indicatorRow = UIStackView(arrangedSubviews: [ReminderForm.label(indicatorTitle), indicator])
+        indicatorRow.axis = .vertical
+        indicatorRow.spacing = 8
+        indicatorRow.isHidden = options.layout == .day || options.resolvedOrientation != .stacks
+
         let orientationTitle = String(localized: "Orientation")
         let orientation = segments("wallpaper-calendar-orientation", choices: CalendarWallpaperSettings.Orientation.allCases,
-                                   selected: options.resolvedOrientation, label: { $0.label }) { [weak self] value in
+                                   selected: options.resolvedOrientation, label: { $0.label }) {
+            [weak self, weak form, weak indicatorRow] value in
             self?.changeCalendar { $0.orientation = value }
+            form?.updateLayout(animated: false) { indicatorRow?.isHidden = value != .stacks }
         }
         orientation.accessibilityLabel = orientationTitle
         let orientationRow = UIStackView(arrangedSubviews: [ReminderForm.label(orientationTitle), orientation])
@@ -690,16 +706,17 @@ final class ReminderWallpaperPreview: UIViewController {
 
         let layouts = segments("wallpaper-calendar-layout", choices: CalendarWallpaperSettings.Layout.allCases,
                                selected: options.layout, label: { $0.label }) {
-            [weak self, weak form, weak orientationRow] layout in
+            [weak self, weak form, weak orientationRow, weak indicatorRow] layout in
             UIView.performWithoutAnimation {
                 if layout == .week {
-                    if let orientationRow, weekStartRow.superview == nil {
-                        form?.insert(row: weekStartRow, after: orientationRow)
+                    if let indicatorRow, weekStartRow.superview == nil {
+                        form?.insert(row: weekStartRow, after: indicatorRow)
                     }
                 } else {
                     weekStartRow.removeFromSuperview()
                 }
                 orientationRow?.isHidden = layout == .day
+                indicatorRow?.isHidden = layout == .day || self?.settings.calendar?.resolvedOrientation != .stacks
                 form?.layoutIfNeeded()
             }
             self?.changeCalendar { $0.layout = layout }
@@ -707,6 +724,7 @@ final class ReminderWallpaperPreview: UIViewController {
         layouts.accessibilityLabel = layoutTitle
         form.add(layoutTitle, layouts)
         form.add(row: orientationRow)
+        form.add(row: indicatorRow)
         if options.layout == .week { form.add(row: weekStartRow) }
 
         let allDay = toggle(String(localized: "All-Day Events"), id: "wallpaper-calendar-all-day",

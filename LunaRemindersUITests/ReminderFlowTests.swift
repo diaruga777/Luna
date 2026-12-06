@@ -700,6 +700,7 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(layout.buttons.count, 3)
         let weekStart = app.buttons["wallpaper-calendar-week-start"]
         let orientation = app.segmentedControls["wallpaper-calendar-orientation"]
+        let timeIndicator = app.segmentedControls["wallpaper-calendar-time-indicator"]
         layout.buttons["Day"].tap()
         XCTAssertTrue(layout.buttons["Day"].isSelected)
         XCTAssertFalse(weekStart.exists)
@@ -714,6 +715,7 @@ final class ReminderFlowTests: XCTestCase {
         layout.buttons["Day"].tap()
         XCTAssertFalse(weekStart.exists)
         XCTAssertFalse(orientation.exists)
+        XCTAssertFalse(timeIndicator.exists)
         let dayControls = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         dayControls.name = "Calendar controls after switching from Week to Day"
         dayControls.lifetime = .keepAlways
@@ -724,6 +726,12 @@ final class ReminderFlowTests: XCTestCase {
         for _ in 0..<4 where !orientation.isHittable { app.swipeUp() }
         orientation.buttons["Stacks"].tap()
         XCTAssertTrue(orientation.buttons["Stacks"].isSelected)
+        XCTAssertTrue(timeIndicator.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !timeIndicator.isHittable { app.swipeUp() }
+        for choice in ["None", "Start to End", "Mini Clock"] {
+            timeIndicator.buttons[choice].tap()
+            XCTAssertTrue(timeIndicator.buttons[choice].isSelected)
+        }
         let transparency = app.sliders["wallpaper-calendar-transparency"]
         XCTAssertTrue(transparency.waitForExistence(timeout: 5))
         for _ in 0..<4 where !transparency.isHittable { app.swipeUp() }
@@ -751,6 +759,9 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(layout.buttons["3 Days"].isSelected)
         XCTAssertEqual(transparency.value as? String, savedTransparency)
         XCTAssertTrue(orientation.buttons["Stacks"].isSelected)
+        XCTAssertTrue(timeIndicator.buttons["Mini Clock"].isSelected)
+        orientation.buttons["Bars"].tap()
+        XCTAssertFalse(timeIndicator.exists)
         modes.buttons["Reminders"].tap()
     }
 

@@ -86,9 +86,11 @@ sheet or its checkmark to close it. Edits save as you go.
   **Week** grid. Day shows event times and a **Tomorrow** section when tomorrow
   has events and there is room. With no events today or tomorrow, the calendar
   area is blank. For **3 Days** and **Week**, **Bars** puts days in compact
-  rows, with an hourly scale and a color-matched event legend. Overlapping
-  events share a row. **Stacks** puts days in columns, with event titles and
-  short start and end times inside the tiles, followed by **Up next**.
+  rows, with full-height hourly gridlines and a color-matched event legend.
+  The legend uses two columns when the screen width and wallpaper font size
+  allow it. Overlapping events share a row. **Stacks** puts days in columns,
+  followed by **Up next**. Choose **Start to End**, **Mini Clock**, or **None**
+  under **Time Indicator** to change how timed events appear inside the tiles.
   Choose the week start in **Week**. Both orientations respect the all-day
   event and event title settings.
 - **Custom Colors** is on by default. Tap a palette color to change or remove

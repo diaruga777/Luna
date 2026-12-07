@@ -8,8 +8,13 @@ struct ShowLastWallpaperRemindersIntent: AppIntent {
     @Parameter(title: "List", description: "Uses your default reminders list when left blank.")
     var list: ReminderListEntity?
 
+    @Parameter(title: "Notify", default: true) var notify: Bool
+
     static var parameterSummary: some ParameterSummary {
-        Summary("Quick show reminders") { \.$list }
+        Summary("Quick show reminders") {
+            \.$list
+            \.$notify
+        }
     }
 
     @MainActor
@@ -18,6 +23,7 @@ struct ShowLastWallpaperRemindersIntent: AppIntent {
         try await store.requireAccess()
         let snippet = QuickRemindersSnippetIntent()
         snippet.listID = try store.list(id: list?.id).calendarIdentifier
+        snippet.notify = notify
         return .result(snippetIntent: snippet)
     }
 }
@@ -27,6 +33,7 @@ struct QuickRemindersSnippetIntent: SnippetIntent {
     static let isDiscoverable = false
 
     @Parameter(title: "List Identifier") var listID: String
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     @MainActor
     func perform() async throws -> some IntentResult & ShowsSnippetView {
@@ -34,7 +41,7 @@ struct QuickRemindersSnippetIntent: SnippetIntent {
         // Shortcuts can render the remote view with light traits over a dark glass container.
         let style = ReminderWallpaper.deviceScreen.traitCollection.userInterfaceStyle
         let rows = try await Self.rows(listID: listID)
-        let view = QuickRemindersSnippet(rows: rows)
+        let view = QuickRemindersSnippet(rows: rows, notify: notify)
             .environment(\.colorScheme, style == .dark ? .dark : .light)
         return .result(view: view)
     }
@@ -71,6 +78,7 @@ struct SetQuickReminderCompletionIntent: AppIntent {
     @Parameter(title: "List Identifier") var listID: String
     @Parameter(title: "Row Position") var position: Int
     @Parameter(title: "Undo Token") var undoToken: String?
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     struct PendingCompletion {
         let listID: String
@@ -85,11 +93,12 @@ struct SetQuickReminderCompletionIntent: AppIntent {
 
     init() {}
 
-    init(row: QuickRemindersSnippet.Row) {
+    init(row: QuickRemindersSnippet.Row, notify: Bool = true) {
         reminderID = row.id
         listID = row.listID
         position = row.position
         undoToken = row.undoToken
+        self.notify = notify
     }
 
     @MainActor
@@ -108,12 +117,12 @@ struct SetQuickReminderCompletionIntent: AppIntent {
             guard let completion = Self.pending[id], completion.token == undoToken, completion.expires > .now else {
                 return .result()
             }
-            if try store.undoCompletion(id, completion: completion.undo) {
+            if try store.undoCompletion(id, completion: completion.undo, notify: notify) {
                 Self.pending[id] = nil
             }
         } else {
             if let completion = Self.pending[id], completion.expires > .now { return .result() }
-            guard let undo = try await store.completeWithUndo(id) else { return .result() }
+            guard let undo = try await store.completeWithUndo(id, notify: notify) else { return .result() }
             let interval = ReminderCompletionPresentation.undoInterval
             let completion = PendingCompletion(listID: listID, position: max(0, position), token: UUID().uuidString, undo: undo,
                                                expires: .now.addingTimeInterval(interval))
@@ -142,6 +151,7 @@ struct QuickRemindersSnippet: View {
     }
 
     let rows: [Row]
+    let notify: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -151,7 +161,7 @@ struct QuickRemindersSnippet: View {
                     .padding(.vertical, 14)
             }
             ForEach(rows) { row in
-                Toggle(isOn: row.completed, intent: SetQuickReminderCompletionIntent(row: row)) {
+                Toggle(isOn: row.completed, intent: SetQuickReminderCompletionIntent(row: row, notify: notify)) {
                     Text(verbatim: row.title)
                         .font(.body)
                         .fixedSize(horizontal: false, vertical: true)

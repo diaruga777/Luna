@@ -203,6 +203,11 @@ you finish editing. The notification reads “Update wallpaper.” Tapping it
 opens Live Widget Wallpapers, which immediately opens Shortcuts. Notifications carry
 no reminder title or notes.
 
+Shortcuts actions that change reminders, lists, groups, or sections have a
+**Notify** switch, on by default. Turn it off to make that change without
+sending a wallpaper update trigger. **Quick Show Reminders** uses the switch
+when you check off a reminder or undo a completion.
+
 Luna checks for changes made in Apple Reminders, widgets, or sync while the
 app runs and when it becomes active. iOS does not wake Luna for EventKit
 changes while the app is suspended or closed.

@@ -45,9 +45,10 @@ struct CreateLunaReminderSectionIntent: AppIntent {
     static let description = IntentDescription("Organize a reminder list with a new section.")
     @Parameter(title: "Name") var name: String
     @Parameter(title: "List") var list: ReminderListEntity
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Create section \(\.$name) in \(\.$list)")
+        Summary("Create section \(\.$name) in \(\.$list)") { \.$notify }
     }
 
     @MainActor
@@ -55,7 +56,7 @@ struct CreateLunaReminderSectionIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         let calendar = try store.list(id: list.id)
-        let section = try ReminderSections.save(name: name, in: list.id)
+        let section = try ReminderSections.save(name: name, in: list.id, notify: notify)
         return .result(value: ReminderSectionEntity(section, list: ReminderListEntity(calendar)))
     }
 }
@@ -64,16 +65,17 @@ struct DeleteLunaReminderSectionsIntent: AppIntent {
     static let title: LocalizedStringResource = "Delete Reminder Sections"
     static let description = IntentDescription("Remove sections and keep their reminders in the same lists.")
     @Parameter(title: "Sections") var sections: [ReminderSectionEntity]
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Delete \(\.$sections)")
+        Summary("Delete \(\.$sections)") { \.$notify }
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         try await ReminderStore.shared.requireAccess()
         let selections = Dictionary(grouping: sections, by: { $0.list.id }).mapValues { Set($0.map(\.id)) }
-        try ReminderSections.delete(selections)
+        try ReminderSections.delete(selections, notify: notify)
         return .result()
     }
 }

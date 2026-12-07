@@ -136,11 +136,13 @@ struct CreateLunaReminderListIntent: AppIntent {
     @Parameter(title: "List Type", default: .standard) var kind: ReminderListKind
     @Parameter(title: "Parent Group") var group: ReminderGroupEntity?
     @Parameter(title: "Open When Run", default: false) var openWhenRun: Bool
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
         Summary("Create list \(\.$name) with type \(\.$kind)") {
             \.$group
             \.$openWhenRun
+            \.$notify
         }
     }
 
@@ -154,9 +156,9 @@ struct CreateLunaReminderListIntent: AppIntent {
         try await store.requireAccess()
         let parent = try group.map { try ReminderGroups.group(id: $0.id) }
         let list = try store.saveList(name: name, color: RemindersStyle.deepTeal.cgColor,
-                                      profile: ReminderListProfile(kind: kind))
+                                      profile: ReminderListProfile(kind: kind), notify: notify)
         if let parent {
-            try ReminderGroups.addList(list.calendarIdentifier, to: parent)
+            try ReminderGroups.addList(list.calendarIdentifier, to: parent, notify: notify)
         }
         home?.open(.list(list.calendarIdentifier))
         return .result(value: ReminderListEntity(list))
@@ -213,45 +215,48 @@ struct EditLunaReminderIntent: AppIntent {
     // Older shortcuts can still update several fields in one action.
     @Parameter(title: "Detail") var detail: LunaReminderDetail?
     @Parameter(title: "Completed", default: true) var completed: Bool
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
         Switch(\.$detail) {
             Case(.title) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$titleText)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$titleText)") { \.$notify }
             }
             Case(.notes) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$notes)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$notes)") { \.$notify }
             }
             Case(.dueDate) {
                 Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$dueDate)") {
                     \.$clearDueDate
+                    \.$notify
                 }
             }
             Case(.priority) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$priority)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$priority)") { \.$notify }
             }
             Case(.completed) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$completed)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$completed)") { \.$notify }
             }
             Case(.flagged) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$flagged)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$flagged)") { \.$notify }
             }
             Case(.list) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$list)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$list)") { \.$notify }
             }
             Case(.tags) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$tags)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$tags)") { \.$notify }
             }
             Case(.url) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$url)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$url)") { \.$notify }
             }
             Case(.section) {
                 Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$section)") {
                     \.$clearSection
+                    \.$notify
                 }
             }
             Case(.urgent) {
-                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$urgent)")
+                Summary("Set \(\.$detail) of \(\.$reminder) to \(\.$urgent)") { \.$notify }
             }
             DefaultCase() {
                 Summary("Set \(\.$detail) of \(\.$reminder)") {
@@ -267,6 +272,7 @@ struct EditLunaReminderIntent: AppIntent {
                     \.$urgent
                     \.$tags
                     \.$priority
+                    \.$notify
                 }
             }
         }
@@ -277,7 +283,7 @@ struct EditLunaReminderIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         if detail == .completed {
-            try store.setCompletion(reminder.id, completed: completed)
+            try store.setCompletion(reminder.id, completed: completed, notify: notify)
             return .result(value: LunaReminderEntity(try store.reminder(id: reminder.id)))
         }
 
@@ -346,7 +352,7 @@ struct EditLunaReminderIntent: AppIntent {
         // A committed EventKit edit still needs a refresh if saving Luna's metadata fails.
         defer {
             if updateReminder || changedDetails {
-                ReminderChangeNotifications.committed(.edited)
+                ReminderChangeNotifications.committed(.edited, notify: notify)
             }
         }
         let id = updated.calendarItemIdentifier
@@ -370,16 +376,17 @@ struct SetLunaReminderCompletionIntent: AppIntent {
 
     @Parameter(title: "Reminder") var reminder: LunaReminderEntity
     @Parameter(title: "Completed", default: true) var completed: Bool
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Set \(\.$reminder) completion to \(\.$completed)")
+        Summary("Set \(\.$reminder) completion to \(\.$completed)") { \.$notify }
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         let store = ReminderStore.shared
         try await store.requireAccess()
-        try store.setCompletion(reminder.id, completed: completed)
+        try store.setCompletion(reminder.id, completed: completed, notify: notify)
         return .result()
     }
 }
@@ -388,9 +395,10 @@ struct RemoveLunaRemindersIntent: AppIntent {
     static let title: LocalizedStringResource = "Remove Reminders"
     static let description = IntentDescription("Delete one or more reminders returned by another action.")
     @Parameter(title: "Reminders") var reminders: [LunaReminderEntity]
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Remove \(\.$reminders)")
+        Summary("Remove \(\.$reminders)") { \.$notify }
     }
 
     @MainActor
@@ -399,7 +407,7 @@ struct RemoveLunaRemindersIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         try await requestConfirmation(dialog: "Delete \(reminders.count) reminders?")
-        try store.deleteReminders(reminders.map(\.id))
+        try store.deleteReminders(reminders.map(\.id), notify: notify)
         return .result()
     }
 }
@@ -410,11 +418,13 @@ struct RenameLunaReminderListIntent: AppIntent {
     @Parameter(title: "List") var list: ReminderListEntity
     @Parameter(title: "Name") var name: String?
     @Parameter(title: "List Type") var kind: ReminderListKind?
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
         Summary("Edit \(\.$list)") {
             \.$name
             \.$kind
+            \.$notify
         }
     }
 
@@ -426,7 +436,7 @@ struct RenameLunaReminderListIntent: AppIntent {
         var profile = ReminderListProfiles.profile(for: list.id)
         if let kind { profile.kind = kind }
         let renamed = try store.saveList(name: name ?? current.title, color: current.cgColor ?? RemindersStyle.deepTeal.cgColor,
-                                         editing: list.id, profile: profile)
+                                         editing: list.id, profile: profile, notify: notify)
         return .result(value: ReminderListEntity(renamed))
     }
 }
@@ -435,9 +445,10 @@ struct DeleteLunaReminderListsIntent: AppIntent {
     static let title: LocalizedStringResource = "Delete Reminder Lists"
     static let description = IntentDescription("Delete lists and their reminders.")
     @Parameter(title: "Lists") var lists: [ReminderListEntity]
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Delete \(\.$lists)")
+        Summary("Delete \(\.$lists)") { \.$notify }
     }
 
     @MainActor
@@ -446,7 +457,7 @@ struct DeleteLunaReminderListsIntent: AppIntent {
         let store = ReminderStore.shared
         try await store.requireAccess()
         try await requestConfirmation(dialog: "Delete \(lists.count) lists and all their reminders?")
-        try await store.deleteLists(lists.map(\.id))
+        try await store.deleteLists(lists.map(\.id), notify: notify)
         return .result()
     }
 }

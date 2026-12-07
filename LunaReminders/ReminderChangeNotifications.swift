@@ -140,12 +140,15 @@ enum ReminderChangeNotifications {
         }
     }
 
-    static func committed(_ operation: Operation) {
+    static func committed(_ operation: Operation, notify: Bool = true) {
         NotificationCenter.default.post(name: didCommit, object: nil)
         guard isEnabled else { return }
+        // EventKit reports silent writes too. Discard the stale baseline in case
+        // the app exits before the debounced refresh can record the new one.
+        if !notify { UserDefaults.standard.removeObject(forKey: reminderSnapshotKey) }
         needsBaseline = true
         checkForExternalChanges()
-        post(operation)
+        if notify { post(operation) }
     }
 
     static func wallpaperDidChange() {

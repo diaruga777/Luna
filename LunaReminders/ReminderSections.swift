@@ -21,7 +21,7 @@ enum ReminderSections {
     }
 
     @discardableResult
-    static func save(name: String, in listID: String, editing id: String? = nil) throws -> ReminderSection {
+    static func save(name: String, in listID: String, editing id: String? = nil, notify: Bool = true) throws -> ReminderSection {
         let list = try ReminderStore.shared.list(id: listID)
         guard list.allowsContentModifications else { throw ReminderProblem.readOnly }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -41,7 +41,7 @@ enum ReminderSections {
         }
         lists[listID] = sections
         try write(lists)
-        ReminderChangeNotifications.committed(.sectionChanged)
+        ReminderChangeNotifications.committed(.sectionChanged, notify: notify)
         return section
     }
 
@@ -49,7 +49,7 @@ enum ReminderSections {
         try delete([listID: [id]])
     }
 
-    static func delete(_ assignments: [String: Set<String>]) throws {
+    static func delete(_ assignments: [String: Set<String>], notify: Bool = true) throws {
         var lists = try load()
         for (listID, ids) in assignments {
             let list = try ReminderStore.shared.list(id: listID)
@@ -61,7 +61,7 @@ enum ReminderSections {
         }
         guard !assignments.isEmpty else { return }
         try write(lists)
-        ReminderChangeNotifications.committed(.sectionChanged)
+        ReminderChangeNotifications.committed(.sectionChanged, notify: notify)
     }
 
     static func install(_ names: [String], in listID: String) throws -> [ReminderSection] {

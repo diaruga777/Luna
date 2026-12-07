@@ -26,6 +26,7 @@ struct SetWidgetReminderCompletion: AppIntent {
     @Parameter(title: "Position") var row: Int
     @Parameter(title: "Scheduled Date") var dueDate: Date?
     @Parameter(title: "Completion Time") var completionDate: Date?
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     init() {}
 
@@ -65,7 +66,7 @@ struct SetWidgetReminderCompletion: AppIntent {
                     try ReminderEventKit.commitCompletion(false, for: [item], in: eventStore)
                 }
                 #else
-                guard try store.undoCompletion(reminderID, completion: hold.undo) else { return .result() }
+                guard try store.undoCompletion(reminderID, completion: hold.undo, notify: notify) else { return .result() }
                 #endif
                 ReminderWidgetInfo.record(nil, for: reminderID)
             } else {
@@ -75,7 +76,7 @@ struct SetWidgetReminderCompletion: AppIntent {
                     try ReminderEventKit.commitCompletion(true, for: [item], in: eventStore)
                 }
                 #else
-                let undo = try await store.completeWithUndo(reminderID)
+                let undo = try await store.completeWithUndo(reminderID, notify: notify)
                 #endif
                 let hold = undo.map { ReminderWidgetInfo.Completion(row: row, listID: listID, undo: $0) }
                 ReminderWidgetInfo.record(hold, for: reminderID)

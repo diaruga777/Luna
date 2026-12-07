@@ -17,16 +17,16 @@ enum ReminderGroups {
         return group
     }
 
-    static func addList(_ listID: String, to group: ReminderGroup) throws {
+    static func addList(_ listID: String, to group: ReminderGroup, notify: Bool = true) throws {
         var groups = try load()
         guard let index = groups.firstIndex(where: { $0.id == group.id }) else { throw ReminderProblem.missingGroup }
         groups[index].listIDs.append(listID)
         try write(groups)
-        ReminderChangeNotifications.committed(.groupChanged)
+        ReminderChangeNotifications.committed(.groupChanged, notify: notify)
     }
 
     @discardableResult
-    static func save(name: String, listIDs: [String], editing id: String? = nil) throws -> ReminderGroup {
+    static func save(name: String, listIDs: [String], editing id: String? = nil, notify: Bool = true) throws -> ReminderGroup {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw ReminderProblem.emptyGroupName }
 
@@ -45,15 +45,15 @@ enum ReminderGroups {
             groups.append(group)
         }
         try write(groups)
-        ReminderChangeNotifications.committed(.groupChanged)
+        ReminderChangeNotifications.committed(.groupChanged, notify: notify)
         return group
     }
 
-    static func delete(_ ids: [String]) throws {
+    static func delete(_ ids: [String], notify: Bool = true) throws {
         var groups = try load()
         groups.removeAll { ids.contains($0.id) }
         try write(groups)
-        if !ids.isEmpty { ReminderChangeNotifications.committed(.groupChanged) }
+        if !ids.isEmpty { ReminderChangeNotifications.committed(.groupChanged, notify: notify) }
     }
 
     static func removeList(_ id: String) throws {

@@ -149,6 +149,9 @@ struct CreateLunaReminderIntent: AppIntent {
     @Parameter(title: "Radius in Metres")
     var radius: Int?
 
+    @Parameter(title: "Notify", default: true)
+    var notify: Bool
+
     static var parameterSummary: some ParameterSummary {
         Switch(\.$alert) {
             Case(.atTime) {
@@ -163,6 +166,7 @@ struct CreateLunaReminderIntent: AppIntent {
                     \.$urgent
                     \.$earlyAlertMinutes
                     \.$repeatFrequency
+                    \.$notify
                 }
             }
             Case(.onDate) {
@@ -175,6 +179,7 @@ struct CreateLunaReminderIntent: AppIntent {
                     \.$tags
                     \.$notes
                     \.$repeatFrequency
+                    \.$notify
                 }
             }
             Case([.arriving, .leaving]) {
@@ -187,6 +192,7 @@ struct CreateLunaReminderIntent: AppIntent {
                     \.$tags
                     \.$notes
                     \.$radius
+                    \.$notify
                 }
             }
             Case(.custom) {
@@ -206,6 +212,7 @@ struct CreateLunaReminderIntent: AppIntent {
                     \.$location
                     \.$locationTrigger
                     \.$radius
+                    \.$notify
                 }
             }
             DefaultCase() {
@@ -217,6 +224,7 @@ struct CreateLunaReminderIntent: AppIntent {
                     \.$section
                     \.$tags
                     \.$notes
+                    \.$notify
                 }
             }
         }
@@ -282,7 +290,7 @@ struct CreateLunaReminderIntent: AppIntent {
         var savedAlarm = false
         defer { if !savedAlarm { ReminderAlarms.cancel(alarm) } }
         let reminder = try store.save(draft, notify: false)
-        defer { ReminderChangeNotifications.committed(.created) }
+        defer { ReminderChangeNotifications.committed(.created, notify: notify) }
         if !details.isEmpty {
             try ReminderDetailsStore.shared.save(details, id: reminder.calendarItemIdentifier, newPhotos: images)
             savedAlarm = true

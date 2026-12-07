@@ -63,6 +63,62 @@ final class ReminderChangeNotificationTests: XCTestCase {
         }
     }
 
+    func testNotifyOffKeepsShortcutChangesQuietAfterEventKitRefresh() async throws {
+        let fixture = try SimulatorReminderFixture()
+        let list = try fixture.makeList()
+        defer { fixture.remove(list) }
+
+        try await withChangeNotifications { baseline in
+            let create = CreateLunaReminderIntent()
+            XCTAssertTrue(create.notify)
+            create.text = "Quiet reminder"
+            create.list = ReminderListEntity(list)
+            create.notify = false
+            let created = try await create.perform()
+            let reminder = try XCTUnwrap(created.value)
+            let store = ReminderStore.shared
+            XCTAssertEqual(try store.reminder(id: reminder.id).title, "Quiet reminder")
+
+            let widget = SetWidgetReminderCompletion(reminderID: reminder.id, listID: list.calendarIdentifier,
+                                                     row: 0, completionDate: nil)
+            widget.notify = false
+            _ = try await widget.perform()
+            XCTAssertTrue(try store.reminder(id: reminder.id).isCompleted)
+            let hold = try XCTUnwrap(ReminderWidgetInfo.completions[reminder.id])
+            let undoWidget = SetWidgetReminderCompletion(reminderID: reminder.id, listID: list.calendarIdentifier,
+                                                         row: 0, completionDate: hold.stamp)
+            undoWidget.notify = false
+            _ = try await undoWidget.perform()
+            XCTAssertFalse(try store.reminder(id: reminder.id).isCompleted)
+
+            let edit = EditLunaReminderIntent()
+            edit.reminder = reminder
+            edit.detail = .completed
+            edit.notify = false
+            _ = try await edit.perform()
+            XCTAssertTrue(try store.reminder(id: reminder.id).isCompleted)
+
+            let group = CreateLunaReminderGroupIntent()
+            group.name = "Quiet group"
+            group.notify = false
+            let createdGroup = try await group.perform()
+            let entity = try XCTUnwrap(createdGroup.value)
+            defer { try? ReminderGroups.delete([entity.id], notify: false) }
+            XCTAssertEqual(try ReminderGroups.group(id: entity.id).name, "Quiet group")
+
+            // A silent write can still produce an EventKit change event.
+            ReminderChangeNotifications.checkForExternalChanges()
+            try await Task.sleep(for: .milliseconds(750))
+            let complete = SetLunaReminderCompletionIntent()
+            complete.reminder = reminder
+            complete.completed = false
+            _ = try await complete.perform()
+
+            let delivered = try await waitForChanges(count: 1, excluding: baseline)
+            XCTAssertEqual(operations(delivered), ["reopened"])
+        }
+    }
+
     func testExternalAddEditCompletionAndWallpaperSettingsUseSameTrigger() async throws {
         let fixture = try SimulatorReminderFixture()
         let list = try fixture.makeList()

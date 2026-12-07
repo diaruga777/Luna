@@ -187,11 +187,11 @@ final class ReminderStore {
         try setCompletion(id, completed: !reminder(id: id).isCompleted)
     }
 
-    func setCompletion(_ id: String, completed: Bool) throws {
-        try setCompletion([id], completed: completed)
+    func setCompletion(_ id: String, completed: Bool, notify: Bool = true) throws {
+        try setCompletion([id], completed: completed, notify: notify)
     }
 
-    func setCompletion(_ ids: [String], completed: Bool) throws {
+    func setCompletion(_ ids: [String], completed: Bool, notify: Bool = true) throws {
         let items = try writableReminders(ids).filter { $0.isCompleted != completed }
         guard !items.isEmpty else { return }
         try ReminderEventKit.commitCompletion(completed, for: items, in: eventStore)
@@ -206,24 +206,24 @@ final class ReminderStore {
                 Task { await ReminderAlarms.reopen(id: alarmID, reminderID: reminderID, title: title, due: due) }
             }
         }
-        ReminderChangeNotifications.committed(completed ? .completed : .reopened)
+        ReminderChangeNotifications.committed(completed ? .completed : .reopened, notify: notify)
     }
 
-    func completeWithUndo(_ id: String) async throws -> ReminderEventKit.CompletionUndo? {
+    func completeWithUndo(_ id: String, notify: Bool = true) async throws -> ReminderEventKit.CompletionUndo? {
         guard let item = try writableReminders([id]).first, !item.isCompleted else { return nil }
         return try await ReminderEventKit.completeWithUndo(item, in: eventStore) {
-            try setCompletion(id, completed: true)
+            try setCompletion(id, completed: true, notify: notify)
         }
     }
 
     @discardableResult
-    func undoCompletion(_ id: String, completion: ReminderEventKit.CompletionUndo) throws -> Bool {
+    func undoCompletion(_ id: String, completion: ReminderEventKit.CompletionUndo, notify: Bool = true) throws -> Bool {
         guard let item = try writableReminders([id]).first, completion.matches(item, in: eventStore) else { return false }
         if completion.recurrence != nil {
             guard try ReminderEventKit.undoRecurrence(completion, for: item, in: eventStore) else { return false }
-            ReminderChangeNotifications.committed(.reopened)
+            ReminderChangeNotifications.committed(.reopened, notify: notify)
         } else {
-            try setCompletion(id, completed: false)
+            try setCompletion(id, completed: false, notify: notify)
         }
         return true
     }
@@ -232,14 +232,14 @@ final class ReminderStore {
         try deleteReminders([id])
     }
 
-    func deleteReminders(_ ids: [String]) throws {
+    func deleteReminders(_ ids: [String], notify: Bool = true) throws {
         let items = try writableReminders(ids)
         guard !items.isEmpty else { return }
         try commit {
             for reminder in items { try eventStore.remove(reminder, commit: false) }
         }
         removeLocalDetails(ids)
-        ReminderChangeNotifications.committed(.deleted)
+        ReminderChangeNotifications.committed(.deleted, notify: notify)
     }
 
     func moveReminders(_ ids: [String], to listID: String) throws {
@@ -286,7 +286,7 @@ final class ReminderStore {
 
     @discardableResult
     func saveList(name: String, color: CGColor, editing id: String? = nil,
-                  profile: ReminderListProfile? = nil) throws -> EKCalendar {
+                  profile: ReminderListProfile? = nil, notify: Bool = true) throws -> EKCalendar {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw ReminderProblem.emptyListName }
         let calendar: EKCalendar
@@ -299,7 +299,7 @@ final class ReminderStore {
         calendar.title = name
         calendar.cgColor = color
         try eventStore.saveCalendar(calendar, commit: true)
-        defer { ReminderChangeNotifications.committed(id == nil ? .listCreated : .listEdited) }
+        defer { ReminderChangeNotifications.committed(id == nil ? .listCreated : .listEdited, notify: notify) }
         if let profile { try ReminderListProfiles.save(profile, id: calendar.calendarIdentifier) }
         return calendar
     }
@@ -353,7 +353,7 @@ final class ReminderStore {
         cleanUpDeletedLists([id], reminderIDs: knownReminderIDs)
     }
 
-    func deleteLists(_ ids: [String]) async throws {
+    func deleteLists(_ ids: [String], notify: Bool = true) async throws {
         let uniqueIDs = Set(ids)
         let calendars = try uniqueIDs.map { try list(id: $0) }
         guard !calendars.isEmpty else { return }
@@ -367,10 +367,10 @@ final class ReminderStore {
         try commit {
             for calendar in current { try eventStore.removeCalendar(calendar, commit: false) }
         }
-        cleanUpDeletedLists(uniqueIDs, reminderIDs: reminderIDs)
+        cleanUpDeletedLists(uniqueIDs, reminderIDs: reminderIDs, notify: notify)
     }
 
-    private func cleanUpDeletedLists(_ ids: Set<String>, reminderIDs: [String]) {
+    private func cleanUpDeletedLists(_ ids: Set<String>, reminderIDs: [String], notify: Bool = true) {
         removeLocalDetails(reminderIDs)
         for id in ids {
             try? ReminderSections.removeList(id)
@@ -380,7 +380,7 @@ final class ReminderStore {
         if let defaultID = preferences.string(forKey: defaultListKey), ids.contains(defaultID) {
             preferences.removeObject(forKey: defaultListKey)
         }
-        ReminderChangeNotifications.committed(.listDeleted)
+        ReminderChangeNotifications.committed(.listDeleted, notify: notify)
     }
     private func removeLocalDetails(_ ids: [String]) {
         let detailsStore = ReminderDetailsStore.shared

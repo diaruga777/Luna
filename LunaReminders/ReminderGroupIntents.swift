@@ -43,15 +43,19 @@ struct CreateLunaReminderGroupIntent: AppIntent {
     static let description = IntentDescription("Group related reminder lists.")
     @Parameter(title: "Name") var name: String
     @Parameter(title: "Lists") var lists: [ReminderListEntity]?
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Create group \(\.$name)") { \.$lists }
+        Summary("Create group \(\.$name)") {
+            \.$lists
+            \.$notify
+        }
     }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<ReminderGroupEntity> {
         try await ReminderStore.shared.requireAccess()
-        let group = try ReminderGroups.save(name: name, listIDs: lists?.map(\.id) ?? [])
+        let group = try ReminderGroups.save(name: name, listIDs: lists?.map(\.id) ?? [], notify: notify)
         return .result(value: ReminderGroupEntity(group))
     }
 }
@@ -60,15 +64,16 @@ struct DeleteLunaReminderGroupsIntent: AppIntent {
     static let title: LocalizedStringResource = "Delete Reminder Groups"
     static let description = IntentDescription("Remove groups and keep their lists.")
     @Parameter(title: "Groups") var groups: [ReminderGroupEntity]
+    @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Delete \(\.$groups)")
+        Summary("Delete \(\.$groups)") { \.$notify }
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         try await ReminderStore.shared.requireAccess()
-        try ReminderGroups.delete(groups.map(\.id))
+        try ReminderGroups.delete(groups.map(\.id), notify: notify)
         return .result()
     }
 }

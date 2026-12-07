@@ -42,7 +42,7 @@ struct OpenLunaReminderViewIntent: AppIntent {
     @Parameter(title: "View") var view: LunaReminderView
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Open \(\.$view) in Luna Reminders")
+        Summary("Open \(\.$view) in Live Widget Wallpapers")
     }
 
     @MainActor

@@ -62,6 +62,12 @@ final class RemindersHomeViewController: UITableViewController {
                 let settings = ReminderAutomationSettings()
                 settings.hidesBottomBarWhenPushed = true
                 self?.navigationController?.pushViewController(settings, animated: true)
+            },
+            UIAction(title: String(localized: "About"), image: UIImage(systemName: "info.circle")) {
+                [weak self] _ in
+                let about = WallpaperAboutViewController()
+                about.hidesBottomBarWhenPushed = true
+                self?.navigationController?.pushViewController(about, animated: true)
             }
         ])
         let search = UIBarButtonItem(image: UIImage(systemName: "magnifyingglass"), primaryAction: UIAction { [weak self] _ in

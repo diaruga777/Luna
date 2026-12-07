@@ -1,4 +1,4 @@
-# Luna Reminders
+# Live Widget Wallpapers
 
 `LunaReminders` is a standalone UIKit app for iOS 26+. It uses
 `$(PRODUCT_BUNDLE_PREFIX).reminders` and the `LunaReminders` scheme.
@@ -56,13 +56,13 @@ Edit the widget to choose an EventKit list or follow your default list.
 
 The count shows the number of incomplete reminders. Tap a reminder’s circle to
 check it off, or tap it again while the checked row is visible to undo. Tap
-elsewhere to open the list in Luna Reminders. Read-only lists open the same way.
+elsewhere to open the list in Live Widget Wallpapers. Read-only lists open the same way.
 
 ## Wallpaper settings
 
 The **Wallpaper** tab opens a live preview with sample Lock Screen elements.
 Tap **Edit** or anywhere in the outlined content area to switch between
-**Reminders**, **Note**, **Scribble**, and **Calendar**. Tap the preview above a
+**Reminders**, **Note**, **Calendar**, and **Word of the Day**. Tap the preview above a
 sheet or its checkmark to close it. Edits save as you go.
 
 - **Reminders** lets you choose the list, sorting, maximum rows, bullets,
@@ -72,10 +72,10 @@ sheet or its checkmark to close it. Edits save as you go.
   follows the default list set in Luna or Apple Reminders. **Default** sort
   puts overdue and today’s reminders first, then items due or alerting in
   the next 24 hours. Each group sorts newest first.
-- **Note** lets you edit multiline text, align it left, center, or right,
-  and choose border and fill colors for the rounded frame. Use the crossed-out
-  swatch to clear either color.
-- **Scribble** lets you draw with **Make New** or choose an image from Photos.
+- **Note → Text** starts with a multiline text editor. Align the note left,
+  center, or right and choose border and fill colors for the rounded frame.
+  Use the crossed-out swatch to clear either color.
+- **Note → Scribble** lets you draw with **Make New** or choose an image from Photos.
   The thumbnail beside **Make New** shows your current artwork. Use the ink
   swatches while drawing, then tap the close button or outside the canvas to
   save. **Scribble Color** applies a separate tint. Choose the
@@ -121,35 +121,52 @@ background. The **Background** button opens solid, gradient, and photo
 settings. Move two fingers on the preview to rotate or resize the gradient.
 Drag or pinch to frame a photo.
 
+## Word of the Day wallpaper
+
+Open **Wallpaper → Edit → Word of the Day** and choose **Word of the Day**,
+**Facts**, or **CSV File**. All three sources use the wallpaper’s appearance,
+background, alignment, and frame. Find links to both online sources in
+**More → About** on the Reminders tab.
+
+**Fact Tags** fetches the available FactFacts categories when opened. Facts
+can come from any category by default. Select one or more tags to limit the
+daily fact. The page keeps pills in place while you tap them and puts selected
+tags first when reopened.
+
+A CSV is one UTF-8 text entry per row, with no header. Quote entries that contain
+commas or line breaks and double any quotes inside a quoted entry. Entries run
+in file order, starting with the first on the import day and cycling when the
+file ends. The app keeps its own copy.
+
 ## Shortcuts
 
 Tap the Shortcuts icon at the top of the Wallpaper preview and choose
-**Reminders**, **Note**, **Scribble**, or **Calendar**. Tap a tile to open the
+**Reminders**, **Note**, **Calendar**, or **Word of the Day**. Tap a tile to open the
 selected shortcut directly in Shortcuts. Follow any setup prompts, then tap
 **Add Shortcut**. The Wallpaper tab and Shortcuts button show a red badge
 and a pulsing glow until you open Wallpaper Shortcuts. To bring them back,
 tap the Wallpaper tab five times in a row.
 
-Both Auto-Update tiles require notification permission. Use **Allow** to open
-the iOS permission prompt or Luna Reminders’ Settings page. When you tap an
-enabled Auto-Update tile, Luna turns on **Change Notifications**. To
+The bundled Auto-Update shortcuts require notification permission. Use **Allow** to open
+the iOS permission prompt or Live Widget Wallpapers’ Settings page. When you tap an
+enabled Auto-Update tile, the app turns on **Change Notifications**. To
 trigger the shortcut automatically on iOS 27, create a **Notification**
-automation in Shortcuts, select Luna Reminders, and filter the title to
+automation in Shortcuts, select Live Widget Wallpapers, and filter the title to
 `Luna.reminders.changed`. On earlier versions, tap an update notification to
 open Shortcuts, then run the Auto-Update shortcut.
 
 **Make Wallpaper** returns a portrait PNG at the device’s native resolution.
-Choose **Reminders**, **Note**, **Scribble**, or **Calendar**. Each type uses
-the settings saved in Luna Reminders, even when the editor is showing a
-different type. **Note** accepts optional text and **Scribble** accepts an
-optional image. Leave them blank to use the saved note or drawing. Pass the
-PNG to Apple’s wallpaper action to set it on the Lock Screen.
+Choose **Reminders**, **Note**, **Calendar**, or **Word of the Day**. Each uses
+its saved settings, even when the editor is showing a different type. In
+**Note**, pick **Text** or **Scribble** and optionally supply text or an image.
+Leave the input blank to use the saved note or drawing. Pass the PNG to
+Apple’s wallpaper action to set it on the Lock Screen.
 
 **Create Scribble Canvas** returns the largest square PNG that fits the
 wallpaper’s content area. It defaults to white and accepts a six-digit hex
-color. Draw on the canvas and choose the image under **Content → Scribble**.
+color. Draw on the canvas and choose the image under **Content → Note → Scribble**.
 Note, Scribble, and the canvas action work without Reminders access. Allow
-Calendar access in Luna Reminders before making a Calendar wallpaper. The calendar
+Calendar access in Live Widget Wallpapers before making a Calendar wallpaper. The calendar
 legend and Up next list show ongoing and upcoming events; past events can still
 appear on the calendar when space allows.
 
@@ -181,9 +198,9 @@ Open **Automations** from More on the overview or the options menu inside a
 list. Turn on **Change Notifications** to use one quiet trigger for adding,
 editing, moving, completing, reopening, or deleting reminders, including
 changes made through Shortcuts. Changes to lists, groups, sections, Smart
-Lists, and Luna’s default list also send it. Wallpaper edits send it when
+Lists, and Luna’s default list also send it. Reminder, Note, and Calendar wallpaper edits send it when
 you finish editing. The notification reads “Update wallpaper.” Tapping it
-opens Luna Reminders, which immediately opens Shortcuts. Notifications carry
+opens Live Widget Wallpapers, which immediately opens Shortcuts. Notifications carry
 no reminder title or notes.
 
 Luna checks for changes made in Apple Reminders, widgets, or sync while the
@@ -191,20 +208,22 @@ app runs and when it becomes active. iOS does not wake Luna for EventKit
 changes while the app is suspended or closed.
 
 In Calendar mode, Change Notifications checks selected calendars when EventKit
-reports changes and when Luna becomes active. It queues quiet local
-notifications for event starts, event ends, and midnight over the next 24
-hours, up to 32 distinct times. iOS delivers queued notifications even when
-Luna is suspended. Luna requests background refresh to refill the queue, and
-iOS decides when to grant that background time. **Daily Refresh** also
-schedules a repeating local update notification when Change Notifications is
-enabled. It defaults to 3:00 a.m. local time. Changing the time turns on
-Change Notifications and requests notification permission when needed.
+reports changes and when the app becomes active. It queues quiet local
+notifications for distinct event end times over the next 24 hours, up to 32
+times. Calendar and Word of the Day each schedule a repeating notification at
+local midnight while selected and Change Notifications is enabled. Calendar
+events ending at midnight share the daily update. iOS delivers queued
+notifications while the app is suspended and grants background time to refill
+the calendar queue at its discretion.
 
-On iOS 27, choose the **Notification** trigger in Shortcuts, select **Luna
-Reminders**, and filter the notification title for `Luna.reminders.changed`.
+On iOS 27, choose the **Notification** trigger in Shortcuts and select
+**Live Widget Wallpapers**. Filter for `Luna.reminders.changed` for Reminders
+and Calendar, or `Word of the Day Wallpaper Update` for Word of the Day.
+The Word of the Day shortcut tile is a placeholder. The **Make Wallpaper**
+action already fetches the day’s blurb when run.
 Run **Make Wallpaper** with the type you want, then pass the PNG to Apple’s
 wallpaper action. Add **Clear Trigger Notifications** as the final action to
-clear Luna Reminders triggers from Notification Center. Reminder alerts stay
+clear Live Widget Wallpapers triggers from Notification Center. Reminder alerts stay
 visible.
 
 Existing completion-only automations should switch their notification title

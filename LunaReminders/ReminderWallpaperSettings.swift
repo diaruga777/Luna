@@ -53,7 +53,10 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     }
 
     enum ContentMode: String, CaseIterable, Codable {
-        case reminders, note, scribble, calendar
+        case reminders, note, scribble, calendar, wordOfDay
+
+        // The standalone Scribble value is still used by existing shortcuts and saved settings.
+        static let editorModes: [Self] = [.reminders, .note, .calendar, .wordOfDay]
 
         var label: String {
             switch self {
@@ -61,6 +64,21 @@ struct ReminderWallpaperSettings: Codable, Equatable {
             case .note: return String(localized: "Note")
             case .scribble: return String(localized: "Scribble")
             case .calendar: return String(localized: "Calendar")
+            case .wordOfDay: return String(localized: "Word of the Day")
+            }
+        }
+    }
+
+    enum NoteKind: String, CaseIterable, Codable, AppEnum {
+        case text, scribble
+
+        static let typeDisplayRepresentation: TypeDisplayRepresentation = "Note Type"
+        static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.text: "Text", .scribble: "Scribble"]
+
+        var label: String {
+            switch self {
+            case .text: return String(localized: "Text")
+            case .scribble: return String(localized: "Scribble")
             }
         }
     }
@@ -277,6 +295,8 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     var accentOpacity: CGFloat?
     var gradient: Gradient?
     var contentMode: ContentMode?
+    var noteKind: NoteKind?
+    var dailyBlurb: DailyWallpaperBlurb.Settings?
     var noteText: String?
     var noteAlignment: NoteAlignment?
     var noteFrame: ContentFrame?
@@ -286,7 +306,8 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     var scribbleOpacity: CGFloat?
     var calendar: CalendarWallpaperSettings?
 
-    var mode: ContentMode { contentMode ?? .reminders }
+    var mode: ContentMode { contentMode == .scribble ? .note : (contentMode ?? .reminders) }
+    var resolvedNoteKind: NoteKind { noteKind ?? (contentMode == .scribble ? .scribble : .text) }
     var textInk: UIColor { textColor.uiColor.withAlphaComponent(textOpacity ?? 1) }
     var scribbleInk: UIColor? {
         scribbleColor?.uiColor.withAlphaComponent(scribbleOpacity ?? 1) ?? (tintScribble == true ? textInk : nil)
@@ -349,6 +370,6 @@ enum ReminderWallpaperPhoto {
 extension ReminderWallpaperSettings.ContentMode: AppEnum {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Wallpaper Type"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .reminders: "Reminders", .note: "Note", .scribble: "Scribble", .calendar: "Calendar"
+        .reminders: "Reminders", .note: "Note", .scribble: "Scribble", .calendar: "Calendar", .wordOfDay: "Word of the Day"
     ]
 }

@@ -255,6 +255,11 @@ final class ReminderIntentTests: XCTestCase {
         try assertWallpaperFile(imageFile)
         let source = try WallpaperNoteImage.loadSource(fileURL: nil) { drawing }
         XCTAssertEqual(imageFile.data, try ReminderWallpaper.make(.scribble(WallpaperScribble(source))))
+
+        image.wallpaperType = .note
+        image.noteKind = .scribble
+        let groupedScribble = try await image.perform()
+        XCTAssertEqual(groupedScribble.value?.data, imageFile.data)
         let scribbleFile = ReminderWallpaperPhoto.folder.appending(path: "Scribble.png")
         let previous = try? Data(contentsOf: scribbleFile)
         defer {

@@ -12,12 +12,12 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         CalendarWallpaperRefresh.register()
-        ReminderChangeNotifications.scheduleDailyCalendarUpdate()
+        ReminderChangeNotifications.scheduleDailyWallpaperUpdates()
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: .EKEventStoreChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(checkReminderChanges),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(scheduleDailyCalendarUpdate),
+        NotificationCenter.default.addObserver(self, selector: #selector(scheduleDailyWallpaperUpdates),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(openShortcutsIfActive),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -44,8 +44,8 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
         Task { @MainActor in ReminderChangeNotifications.checkForCalendarChanges() }
     }
 
-    @objc private func scheduleDailyCalendarUpdate() {
-        ReminderChangeNotifications.scheduleDailyCalendarUpdate()
+    @objc private func scheduleDailyWallpaperUpdates() {
+        ReminderChangeNotifications.scheduleDailyWallpaperUpdates()
     }
 
     @objc private func scheduleCalendarBackgroundRefresh() {
@@ -83,7 +83,7 @@ final class RemindersAppDelegate: UIResponder, UIApplicationDelegate, UNUserNoti
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         let title = notification.request.content.title
-        return title == ReminderChangeNotifications.title ? .list : []
+        return (title == ReminderChangeNotifications.title || title == ReminderChangeNotifications.wordOfDayTitle) ? .list : []
     }
 }
 

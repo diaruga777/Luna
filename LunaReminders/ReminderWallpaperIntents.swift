@@ -5,7 +5,9 @@ struct GenerateConfiguredWallpaperIntent: AppIntent {
     static let title: LocalizedStringResource = "Make Wallpaper"
     static let description = IntentDescription("Make a Lock Screen wallpaper using the selected type and your saved wallpaper settings.")
 
-    @Parameter(title: "Type", default: .reminders) var wallpaperType: ReminderWallpaperSettings.ContentMode
+    @Parameter(title: "Type", default: .reminders, supportedValues: [.reminders, .note, .calendar, .wordOfDay])
+    var wallpaperType: ReminderWallpaperSettings.ContentMode
+    @Parameter(title: "Note Type", default: .text) var noteKind: ReminderWallpaperSettings.NoteKind
     @Parameter(title: "Text", description: "Leave blank to use the saved note.") var text: String?
     @Parameter(title: "Image", description: "Leave blank to use the saved scribble.", supportedContentTypes: [.image])
     var image: IntentFile?
@@ -13,7 +15,14 @@ struct GenerateConfiguredWallpaperIntent: AppIntent {
     static var parameterSummary: some ParameterSummary {
         Switch(\.$wallpaperType) {
             Case(.note) {
-                Summary("Make a \(\.$wallpaperType) wallpaper") { \.$text }
+                Switch(\.$noteKind) {
+                    Case(.scribble) {
+                        Summary("Make a \(\.$wallpaperType) wallpaper with \(\.$noteKind)") { \.$image }
+                    }
+                    DefaultCase() {
+                        Summary("Make a \(\.$wallpaperType) wallpaper with \(\.$noteKind)") { \.$text }
+                    }
+                }
             }
             Case(.scribble) {
                 Summary("Make a \(\.$wallpaperType) wallpaper") { \.$image }
@@ -28,12 +37,12 @@ struct GenerateConfiguredWallpaperIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
         let settings = ReminderWallpaperSettings.load() ?? .init()
         let png: Data
-        switch wallpaperType {
-        case .reminders:
+        switch (wallpaperType, noteKind) {
+        case (.reminders, _):
             png = try await ReminderWallpaper.generateReminders(settings: settings, store: .shared)
-        case .note:
+        case (.note, .text):
             png = try ReminderWallpaper.make(.text(text ?? settings.noteText ?? ""), settings: settings)
-        case .scribble:
+        case (.scribble, _), (.note, .scribble):
             let scribble: WallpaperScribble
             if let image {
                 let source = try WallpaperNoteImage.loadSource(fileURL: image.fileURL) { image.data }
@@ -43,8 +52,11 @@ struct GenerateConfiguredWallpaperIntent: AppIntent {
                 scribble = saved
             }
             png = try ReminderWallpaper.make(.scribble(scribble), settings: settings)
-        case .calendar:
+        case (.calendar, _):
             png = try ReminderWallpaper.generateCalendar(settings: settings)
+        case (.wordOfDay, _):
+            let blurb = try await DailyWallpaperBlurb.text(for: settings.dailyBlurb ?? .init())
+            png = try ReminderWallpaper.make(.text(blurb), settings: settings)
         }
         return .result(value: IntentFile(data: png, filename: "Luna Wallpaper.png", type: .png))
     }

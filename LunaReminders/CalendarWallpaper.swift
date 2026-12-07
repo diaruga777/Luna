@@ -53,14 +53,6 @@ struct CalendarWallpaperSettings: Codable, Equatable {
         }
     }
 
-    struct DailyRefresh: Codable, Equatable {
-        var enabled = true
-        var hour = 3
-        var minute = 0
-
-        var time: DateComponents { DateComponents(hour: hour, minute: minute) }
-    }
-
     static let defaultColors: [Color] = [
         (0x58, 0xA6, 0xFF), (0xFF, 0xA3, 0x5C), (0x43, 0xD9, 0xAD), (0xF4, 0x76, 0xAA), (0xBA, 0x97, 0xFF)
     ].map { red, green, blue in
@@ -78,7 +70,6 @@ struct CalendarWallpaperSettings: Codable, Equatable {
     var orientation: Orientation?
     var timeIndicator: TimeIndicator?
     var customColors: [Color]?
-    var dailyRefresh: DailyRefresh?
 
     var resolvedOrientation: Orientation { orientation ?? .bars }
     var resolvedTimeIndicator: TimeIndicator { timeIndicator ?? .startToEnd }
@@ -236,17 +227,12 @@ struct CalendarWallpaper: Codable, Equatable {
             guard date > now else { return }
             // Calendar triggers have second precision. Never render before the actual boundary.
             let rounded = Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.up))
-            if rounded < end { dates.insert(rounded) }
+            // The repeating local midnight trigger also covers events ending at midnight.
+            if rounded < end, rounded != calendar.startOfDay(for: rounded) { dates.insert(rounded) }
         }
 
         for event in events where settings.showAllDay || !event.isAllDay {
-            include(event.start)
             include(event.end)
-        }
-        var day = now
-        while let midnight = calendar.dateInterval(of: .day, for: day)?.end, midnight > day, midnight < end {
-            include(midnight)
-            day = midnight
         }
         return dates.sorted()
     }

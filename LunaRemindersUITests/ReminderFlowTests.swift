@@ -474,20 +474,25 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertEqual(newReminder.frame.height, tileHeight, accuracy: 1)
         XCTAssertLessThan(tileHeight, 140)
 
-        for (mode, name) in [("Note", "New Note Wallpaper"), ("Scribble", "New Scribble"),
-                             ("Calendar", "Auto-Update Calendar Wallpaper")] {
-            modes.buttons[mode].tap()
-            XCTAssertEqual(installButtons.count, 1)
-            let tile = installButtons.firstMatch
-            let gated = mode == "Calendar" && needsNotifications
-            XCTAssertEqual(tile.label, "Install " + name)
-            XCTAssertEqual(tile.isEnabled, !gated)
-            XCTAssertEqual(tile.frame.midX, modes.frame.midX, accuracy: 1)
-            XCTAssertEqual(tile.frame.height, tileHeight, accuracy: 1)
-            XCTAssertEqual(allowNotifications.exists, gated)
-            XCTAssertEqual(notificationMessage.exists, gated)
-            if gated { XCTAssertGreaterThan(allowNotifications.frame.minY, notificationMessage.frame.maxY) }
-        }
+        modes.buttons["Note"].tap()
+        XCTAssertEqual(installButtons.count, 2)
+        XCTAssertTrue(installButtons.matching(NSPredicate(format: "label == %@", "Install New Note Wallpaper")).firstMatch.isEnabled)
+        XCTAssertTrue(installButtons.matching(NSPredicate(format: "label == %@", "Install New Scribble")).firstMatch.isEnabled)
+        XCTAssertFalse(allowNotifications.exists)
+
+        modes.buttons["Calendar"].tap()
+        XCTAssertEqual(installButtons.count, 1)
+        let calendarTile = installButtons.firstMatch
+        XCTAssertEqual(calendarTile.label, "Install Auto-Update Calendar Wallpaper")
+        XCTAssertEqual(calendarTile.isEnabled, !needsNotifications)
+        XCTAssertEqual(calendarTile.frame.midX, modes.frame.midX, accuracy: 1)
+        XCTAssertEqual(calendarTile.frame.height, tileHeight, accuracy: 1)
+        XCTAssertEqual(allowNotifications.exists, needsNotifications)
+        XCTAssertEqual(notificationMessage.exists, needsNotifications)
+
+        modes.buttons["Word of the Day"].tap()
+        XCTAssertTrue(app.staticTexts["Coming soon"].exists)
+        XCTAssertFalse(installButtons.firstMatch.isEnabled)
 
         let setup = XCTAttachment(screenshot: app.screenshot())
         setup.name = "Wallpaper Shortcuts setup"
@@ -548,6 +553,53 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(importedName.waitForExistence(timeout: 10))
         XCTAssertTrue(shortcuts.buttons["Set Up Shortcut"].waitForExistence(timeout: 10))
         shortcuts.buttons["Cancel"].tap()
+    }
+
+    func testDailyWallpaperEditorOffersSourcesAndAboutLinks() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        let wallpaper = app.tabBars.buttons["home-wallpaper"]
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        wallpaper.tap()
+        let edit = app.buttons["wallpaper-edit-content"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let modes = app.segmentedControls["wallpaper-content-mode"]
+        XCTAssertTrue(modes.waitForExistence(timeout: 5))
+        modes.buttons["Note"].tap()
+        let noteType = app.segmentedControls["wallpaper-note-kind"]
+        XCTAssertTrue(noteType.buttons["Text"].exists)
+        noteType.buttons["Scribble"].tap()
+        XCTAssertTrue(app.buttons["wallpaper-scribble-draw"].exists)
+        noteType.buttons["Text"].tap()
+        XCTAssertTrue(app.textViews["wallpaper-note-text"].exists)
+
+        modes.buttons["Word of the Day"].tap()
+        let source = app.buttons["wallpaper-daily-source"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        source.tap()
+        XCTAssertTrue(app.buttons["Word of the Day"].firstMatch.exists)
+        app.buttons["Facts"].tap()
+        let tags = app.buttons["wallpaper-daily-tags"]
+        XCTAssertTrue(tags.waitForExistence(timeout: 5))
+        tags.tap()
+        let factTags = app.navigationBars["Fact Tags"]
+        XCTAssertTrue(factTags.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.searchFields["Search Tags"].exists)
+        factTags.buttons.firstMatch.tap()
+
+        source.tap()
+        app.buttons["CSV File"].tap()
+        XCTAssertTrue(app.buttons["Choose CSV"].exists)
+        modes.buttons["Reminders"].tap()
+        app.navigationBars["Content"].buttons["Done"].tap()
+        app.tabBars.buttons["home-reminders"].tap()
+        app.navigationBars.firstMatch.buttons["More"].tap()
+        app.buttons["About"].tap()
+        XCTAssertTrue(app.staticTexts["wotd.site"].exists)
+        XCTAssertTrue(app.staticTexts["FactFacts.com"].exists)
     }
 
     func testWallpaperEditorPersistsAppearance() throws {
@@ -677,7 +729,7 @@ final class ReminderFlowTests: XCTestCase {
         editContent.tap()
         XCTAssertTrue(modes.buttons["Note"].isSelected)
         XCTAssertEqual(note.value as? String, editedText)
-        modes.buttons["Scribble"].tap()
+        app.segmentedControls["wallpaper-note-kind"].buttons["Scribble"].tap()
         let draw = app.buttons["wallpaper-scribble-draw"]
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
         let photo = app.buttons["wallpaper-scribble-photo"]
@@ -886,7 +938,7 @@ final class ReminderFlowTests: XCTestCase {
 
         let wallpaper = shortcuts.otherElements["Reminder Wallpaper"].firstMatch
         if !wallpaper.exists {
-            let appHeading = shortcuts.staticTexts["Luna Reminders"].firstMatch
+            let appHeading = shortcuts.staticTexts["Live Widget Wallpapers"].firstMatch
             for _ in 0..<8 where !appHeading.isHittable { shortcuts.swipeUp() }
             XCTAssertTrue(appHeading.isHittable)
             appHeading.tap()
@@ -916,7 +968,7 @@ final class ReminderFlowTests: XCTestCase {
         let canvas = shortcuts.otherElements["Scribble Canvas"].firstMatch
         let configured = shortcuts.otherElements["Configured Wallpaper"].firstMatch
         if !canvas.exists {
-            let appHeading = shortcuts.staticTexts["Luna Reminders"].firstMatch
+            let appHeading = shortcuts.staticTexts["Live Widget Wallpapers"].firstMatch
             if appHeading.isHittable { appHeading.tap() }
         }
         for _ in 0..<4 where !canvas.isHittable { shortcuts.swipeUp() }

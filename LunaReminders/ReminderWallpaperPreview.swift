@@ -29,6 +29,7 @@ final class ReminderWallpaperPreview: UIViewController {
     private var list: ReminderWallpaper.List?
     private var rows: [ReminderWallpaper.Row] = []
     private var calendar: CalendarWallpaper?
+    private var dailyText: String?
     private var calendarAuthorization: EKAuthorizationStatus?
     private var calendarChoices: [CalendarWallpaperStore.CalendarChoice] = []
     private var loadTask: Task<Void, Never>?
@@ -56,7 +57,6 @@ final class ReminderWallpaperPreview: UIViewController {
     private var contentSides: [NSLayoutConstraint] = []
     private weak var editContentButton: UIButton?
     private var emptyCalendarEditItem: UIBarButtonItem?
-    private var dailyRefreshAccess: Task<Void, Never>?
     private var thumbnailSettings: Settings?
     private weak var panelController: UIViewController?
     private var panel: Panel?
@@ -333,6 +333,8 @@ final class ReminderWallpaperPreview: UIViewController {
             reloadList()
         case .calendar:
             reloadCalendar(refreshControls: true)
+        case .wordOfDay:
+            reloadDailyBlurb()
         case .note, .scribble:
             break
         }
@@ -340,12 +342,37 @@ final class ReminderWallpaperPreview: UIViewController {
 
     @objc private func timeChanged() {
         if settings.mode == .calendar { reloadCalendar() }
+        else if settings.mode == .wordOfDay { reloadDailyBlurb() }
         else { updateRows() }
     }
 
     private func reloadContent() {
         reloadList()
         if settings.mode == .calendar { reloadCalendar() }
+        if settings.mode == .wordOfDay { reloadDailyBlurb() }
+    }
+
+    private func reloadDailyBlurb(debounce: Bool = false) {
+        loadTask?.cancel()
+        let options = settings.dailyBlurb ?? .init()
+        dailyText = DailyWallpaperBlurb.previousText(for: options)
+        status.isHidden = true
+        updatePreview()
+        let midnight = Calendar.autoupdatingCurrent.dateInterval(of: .day, for: .now)?.end
+        schedulePreviewUpdate(at: midnight) { $0.reloadDailyBlurb() }
+        loadTask = Task { [weak self] in
+            do {
+                if debounce { try await Task.sleep(for: .milliseconds(350)) }
+                let text = try await DailyWallpaperBlurb.text(for: options)
+                guard let self, !Task.isCancelled else { return }
+                dailyText = text
+                updatePreview()
+            } catch {
+                guard let self, !Task.isCancelled, dailyText == nil else { return }
+                status.text = error.localizedDescription
+                status.isHidden = false
+            }
+        }
     }
 
     private func reloadCalendar(refreshControls: Bool = false) {
@@ -433,10 +460,12 @@ final class ReminderWallpaperPreview: UIViewController {
         switch settings.mode {
         case .reminders: return list.map { .reminders($0.heading, rows, total: $0.reminders.count) }
         case .note:
+            if settings.resolvedNoteKind == .scribble { return scribble.map { .scribble($0) } }
             guard let note = settings.noteText, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return .text(note)
         case .scribble: return scribble.map { .scribble($0) }
         case .calendar: return calendar.map { .calendar($0) }
+        case .wordOfDay: return dailyText.map { .text($0) }
         }
     }
 
@@ -463,7 +492,10 @@ final class ReminderWallpaperPreview: UIViewController {
             imageView.accessibilityValue = list.map { list in
                 ([list.heading] + rows.prefix(settings.rowLimit).map(\.title)).joined(separator: ", ")
             }
-        case .note: imageView.accessibilityValue = settings.noteText
+        case .note:
+            imageView.accessibilityValue = settings.resolvedNoteKind == .text
+                ? settings.noteText : scribble.map { _ in Settings.NoteKind.scribble.label }
+        case .wordOfDay: imageView.accessibilityValue = dailyText
         case .scribble: imageView.accessibilityValue = scribble == nil ? nil : Settings.ContentMode.scribble.label
         case .calendar:
             imageView.accessibilityValue = calendar.map {
@@ -652,14 +684,18 @@ final class ReminderWallpaperPreview: UIViewController {
     }
 
     private func contentModes() -> UISegmentedControl {
-        let modes = segments("wallpaper-content-mode", choices: Settings.ContentMode.allCases, selected: settings.mode,
+        let modes = segments("wallpaper-content-mode", choices: Settings.ContentMode.editorModes, selected: settings.mode,
                              label: { $0.label }) { [weak self] mode in
             guard let self, settings.mode != mode else { return }
             panelController?.view.endEditing(true)
-            change { $0.contentMode = mode }
+            change {
+                $0.noteKind = $0.resolvedNoteKind
+                $0.contentMode = mode
+            }
             reloadContent()
             showControls(animateContent: true)
         }
+        modes.apportionsSegmentWidthsByContent = true
         modes.accessibilityLabel = Panel.content.title
         return modes
     }
@@ -667,9 +703,24 @@ final class ReminderWallpaperPreview: UIViewController {
     private func addContentControls(to form: ReminderForm) {
         switch settings.mode {
         case .reminders: addListControls(to: form)
-        case .note: addNoteControls(to: form)
+        case .note:
+            let kinds = segments("wallpaper-note-kind", choices: Settings.NoteKind.allCases,
+                                 selected: settings.resolvedNoteKind, label: { $0.label }) { [weak self] kind in
+                guard let self, settings.resolvedNoteKind != kind else { return }
+                panelController?.view.endEditing(true)
+                change {
+                    $0.contentMode = .note
+                    $0.noteKind = kind
+                }
+                showControls(animateContent: true)
+            }
+            kinds.accessibilityLabel = String(localized: "Note Type")
+            form.add(row: kinds)
+            if settings.resolvedNoteKind == .text { addNoteControls(to: form) }
+            else { addScribbleControls(to: form) }
         case .scribble: addScribbleControls(to: form)
         case .calendar: addCalendarControls(to: form)
+        case .wordOfDay: addDailyBlurbControls(to: form)
         }
     }
 
@@ -758,65 +809,7 @@ final class ReminderWallpaperPreview: UIViewController {
         }
         control.accessibilityIdentifier = "wallpaper-calendar-transparency"
         form.add(transparency, control)
-        addDailyRefreshControls(to: form, refresh: options.dailyRefresh ?? .init())
-    }
-
-    private func addDailyRefreshControls(to form: ReminderForm, refresh: CalendarWallpaperSettings.DailyRefresh) {
-        let picker = UIDatePicker()
-        picker.datePickerMode = .time
-        picker.preferredDatePickerStyle = .compact
-        picker.calendar = .autoupdatingCurrent
-        var clock = Calendar(identifier: .gregorian)
-        clock.timeZone = .gmt
-        picker.timeZone = clock.timeZone
-        picker.date = clock.date(bySettingHour: refresh.hour, minute: refresh.minute, second: 0, of: .now) ?? .now
-        picker.accessibilityIdentifier = "wallpaper-calendar-refresh-time"
-        picker.accessibilityLabel = String(localized: "Refresh Time")
-        picker.isEnabled = refresh.enabled
-        picker.addAction(UIAction { [weak self, weak picker] _ in
-            guard let self, let picker else { return }
-            let time = clock.dateComponents([.hour, .minute], from: picker.date)
-            updateDailyRefresh(requestAccess: true) {
-                $0.hour = time.hour ?? 3
-                $0.minute = time.minute ?? 0
-            }
-        }, for: .valueChanged)
-
-        let daily = toggle(String(localized: "Daily Refresh"), id: "wallpaper-calendar-daily-refresh",
-                           isOn: refresh.enabled) { [weak self, weak picker] enabled in
-            picker?.isEnabled = enabled
-            self?.updateDailyRefresh(requestAccess: enabled) { $0.enabled = enabled }
-        }
-        let timeRow = UIStackView(arrangedSubviews: [ReminderForm.label(String(localized: "Refresh Time")), picker])
-        timeRow.alignment = .center
-        timeRow.spacing = 10
-        timeRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        form.add(row: dividedRows([daily, timeRow]))
-    }
-
-    private func updateDailyRefresh(requestAccess: Bool, update: (inout CalendarWallpaperSettings.DailyRefresh) -> Void) {
-        var refresh = settings.calendar?.dailyRefresh ?? .init()
-        update(&refresh)
-        change(notify: false) {
-            var options = $0.calendar ?? .init()
-            options.dailyRefresh = refresh
-            $0.calendar = options
-        }
-        ReminderChangeNotifications.scheduleDailyCalendarUpdate()
-        guard requestAccess, dailyRefreshAccess == nil else { return }
-        dailyRefreshAccess = Task { [weak self] in
-            defer { self?.dailyRefreshAccess = nil }
-            do {
-                try await ReminderChangeNotifications.requestNotificationAccess(explicit: true)
-                guard self?.settings.mode == .calendar, self?.settings.calendar?.dailyRefresh?.enabled == true else { return }
-                try await ReminderChangeNotifications.setEnabled(true)
-                ReminderChangeNotifications.scheduleDailyCalendarUpdate()
-            } catch {
-                if self?.settings.mode == .calendar, self?.settings.calendar?.dailyRefresh?.enabled == true {
-                    self?.showError(error)
-                }
-            }
-        }
+        addMidnightUpdateControl(to: form)
     }
 
     private func updateCalendarPalette(_ row: CalendarWallpaperPaletteRow) {
@@ -929,6 +922,71 @@ final class ReminderWallpaperPreview: UIViewController {
         }
     }
 
+    private func addDailyBlurbControls(to form: ReminderForm) {
+        let options = settings.dailyBlurb ?? .init()
+        let sources = DailyWallpaperBlurb.Source.allCases.map { ($0, $0.label) }
+        let source = menu(String(localized: "Source"), id: "wallpaper-daily-source", choices: sources,
+                          selected: options.source) { [weak self] source in
+            self?.updateDailySettings { $0.source = source }
+        }
+        form.add(row: source)
+
+        switch options.source {
+        case .wordOfDay:
+            break
+        case .facts:
+            let tags = button(String(localized: "Fact Tags"), image: "tag") { [weak self] in
+                guard let self else { return }
+                let picker = DailyWallpaperTagsViewController(selected: settings.dailyBlurb?.tags ?? []) { [weak self] tags in
+                    self?.updateDailySettings(debounce: true) { $0.tags = tags }
+                }
+                panelController?.navigationController?.pushViewController(picker, animated: true)
+            }
+            tags.accessibilityIdentifier = "wallpaper-daily-tags"
+            tags.accessibilityValue = options.tags.isEmpty
+                ? String(localized: "All tags") : String(localized: "\(options.tags.count) selected")
+            form.add(row: tags)
+        case .csv:
+            let choose = button(String(localized: "Choose CSV"), image: "doc") { [weak self] in
+                guard let self else { return }
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.commaSeparatedText], asCopy: true)
+                picker.delegate = self
+                panelController?.present(picker, animated: true)
+            }
+            form.add(row: choose)
+            let detail = DailyWallpaperBlurb.csvName
+                ?? String(localized: "One entry per row. Use quotes around entries with line breaks.")
+            form.add(row: hint(detail))
+        }
+        addTextLayoutControls(to: form)
+        addMidnightUpdateControl(to: form)
+    }
+
+    private func addMidnightUpdateControl(to form: ReminderForm) {
+        guard !ReminderChangeNotifications.isEnabled else { return }
+        let enable = button(String(localized: "Enable Midnight Updates"), image: "bell") { [weak self] in
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await ReminderChangeNotifications.setEnabled(true, requireExplicitPermission: true)
+                    showControls()
+                } catch {
+                    showError(error)
+                }
+            }
+        }
+        form.add(row: enable)
+    }
+
+    private func updateDailySettings(debounce: Bool = false, _ update: (inout DailyWallpaperBlurb.Settings) -> Void) {
+        var options = settings.dailyBlurb ?? .init()
+        update(&options)
+        guard options != settings.dailyBlurb else { return }
+        change(notify: false) { $0.dailyBlurb = options }
+        reloadDailyBlurb(debounce: debounce)
+        showControls()
+    }
+
     private func addNoteControls(to form: ReminderForm) {
         let note = UITextView()
         note.text = settings.noteText
@@ -942,6 +1000,10 @@ final class ReminderWallpaperPreview: UIViewController {
         note.accessibilityIdentifier = "wallpaper-note-text"
         note.delegate = self
         form.add(row: note)
+        addTextLayoutControls(to: form)
+    }
+
+    private func addTextLayoutControls(to form: ReminderForm) {
         let title = String(localized: "Alignment")
         let alignment = segments("wallpaper-note-alignment", choices: Settings.NoteAlignment.allCases,
                                  selected: settings.noteAlignment ?? .left, label: { $0.label }) { [weak self] value in
@@ -1631,7 +1693,19 @@ final class ReminderWallpaperPreview: UIViewController {
 }
 
 extension ReminderWallpaperPreview: UIColorPickerViewControllerDelegate, PHPickerViewControllerDelegate,
-                                    UISheetPresentationControllerDelegate, UITextViewDelegate, UIGestureRecognizerDelegate {
+                                    UISheetPresentationControllerDelegate, UITextViewDelegate, UIGestureRecognizerDelegate,
+                                    UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        do {
+            try DailyWallpaperBlurb.importCSV(from: url)
+            reloadDailyBlurb()
+            showControls()
+        } catch {
+            showError(error)
+        }
+    }
+
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         if presentationController.presentedViewController is UIColorPickerViewController { finishColorEditing() }
         else { closePanel() }

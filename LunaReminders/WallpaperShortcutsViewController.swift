@@ -11,6 +11,7 @@ final class WallpaperShortcutsViewController: UIViewController {
         case newNote = "New Note Wallpaper"
         case newScribble = "New Scribble"
         case autoUpdateCalendar = "Auto-Update Calendar Wallpaper"
+        case autoUpdateWordOfDay = "Auto-Update Word of the Day"
 
         var resource: URL? {
             Bundle.main.url(forResource: rawValue, withExtension: "shortcut")
@@ -25,16 +26,17 @@ final class WallpaperShortcutsViewController: UIViewController {
             case .newReminder: return UIColor(red: 0.05, green: 0.39, blue: 0.81, alpha: 1)
             case .newNote: return UIColor(red: 0.65, green: 0.21, blue: 0.55, alpha: 1)
             case .newScribble: return UIColor(red: 0.78, green: 0.21, blue: 0.28, alpha: 1)
-            case .autoUpdateReminders, .autoUpdateCalendar:
+            case .autoUpdateReminders, .autoUpdateCalendar, .autoUpdateWordOfDay:
                 return UIColor(red: 0.02, green: 0.48, blue: 0.25, alpha: 1)
             }
         }
     }
 
-    private let modes = Mode.allCases
-    private let segments = UISegmentedControl(items: Mode.allCases.map(\.label))
+    private let modes = Mode.editorModes
+    private let segments = UISegmentedControl(items: Mode.editorModes.map(\.label))
     private let scrollView = UIScrollView()
     private let tiles = UIStackView()
+    private let caption = UILabel()
     private let permissionBanner = UIStackView()
     private let allowButton = UIButton(configuration: .filled())
     private var tileWidth: NSLayoutConstraint?
@@ -46,9 +48,9 @@ final class WallpaperShortcutsViewController: UIViewController {
     private var shortcuts: [Shortcut] {
         switch modes[segments.selectedSegmentIndex] {
         case .reminders: return [.newReminder, .autoUpdateReminders]
-        case .note: return [.newNote]
-        case .scribble: return [.newScribble]
+        case .note, .scribble: return [.newNote, .newScribble]
         case .calendar: return [.autoUpdateCalendar]
+        case .wordOfDay: return [.autoUpdateWordOfDay]
         }
     }
 
@@ -65,6 +67,7 @@ final class WallpaperShortcutsViewController: UIViewController {
         title = String(localized: "Wallpaper Shortcuts")
         view.backgroundColor = .systemGroupedBackground
 
+        segments.apportionsSegmentWidthsByContent = true
         segments.accessibilityIdentifier = "wallpaper-shortcut-mode"
         segments.addAction(UIAction { [weak self] _ in self?.updateShortcuts() }, for: .valueChanged)
 
@@ -80,8 +83,11 @@ final class WallpaperShortcutsViewController: UIViewController {
             tilesHeight
         ])
 
-        let caption = messageLabel(String(localized: "Install shortcuts to set your wallpaper automatically"),
-                                   style: .footnote, color: .secondaryLabel)
+        caption.font = .preferredFont(forTextStyle: .footnote)
+        caption.adjustsFontForContentSizeCategory = true
+        caption.textColor = .secondaryLabel
+        caption.textAlignment = .center
+        caption.numberOfLines = 0
         configurePermissionBanner()
         let content = UIStackView(arrangedSubviews: [segments, tileContainer, caption, permissionBanner])
         content.axis = .vertical
@@ -214,6 +220,9 @@ final class WallpaperShortcutsViewController: UIViewController {
 
     private func updateShortcuts() {
         tiles.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        caption.text = shortcuts == [.autoUpdateWordOfDay]
+            ? String(localized: "Coming soon")
+            : String(localized: "Install shortcuts to set your wallpaper automatically")
         for shortcut in shortcuts {
             let tile = WallpaperShortcutTile(name: shortcut.rawValue, color: shortcut.color,
                                              available: shortcut.resource != nil)
@@ -248,7 +257,9 @@ final class WallpaperShortcutsViewController: UIViewController {
         let vertical = tiles.axis == .vertical
         let width = vertical ? container.bounds.width : (container.bounds.width - tiles.spacing) / 2
         guard width > 24 else { return }
-        let height = WallpaperShortcutTile.height(for: Shortcut.allCases.map(\.rawValue), width: width,
+        let displayedShortcuts = shortcuts == [.autoUpdateWordOfDay]
+            ? shortcuts : Shortcut.allCases.filter { $0 != .autoUpdateWordOfDay }
+        let height = WallpaperShortcutTile.height(for: displayedShortcuts.map(\.rawValue), width: width,
                                                   traits: traitCollection)
         let count = CGFloat(vertical ? tiles.arrangedSubviews.count : 1)
         let stackHeight = count * height + (count - 1) * tiles.spacing

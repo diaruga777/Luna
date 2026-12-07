@@ -21,7 +21,7 @@ enum RemindersStyle {
 }
 
 enum ReminderCompletionPresentation {
-    static let undoInterval: TimeInterval = 4
+    static let undoInterval: TimeInterval = 3
     static let animationDuration: TimeInterval = 0.18
     static let collapseDuration: TimeInterval = 0.14
 

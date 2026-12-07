@@ -3001,7 +3001,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = LunaReminders/Reminders.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaReminders/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";
@@ -3032,7 +3032,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = LunaReminders/Reminders.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaReminders/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";
@@ -3129,7 +3129,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = LunaRemindersWidgets/RemindersWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaRemindersWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";
@@ -3161,7 +3161,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = LunaRemindersWidgets/RemindersWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaRemindersWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";

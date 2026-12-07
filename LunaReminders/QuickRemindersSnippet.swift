@@ -151,24 +151,15 @@ struct QuickRemindersSnippet: View {
                     .padding(.vertical, 14)
             }
             ForEach(rows) { row in
-                HStack(spacing: 9) {
-                    Button(intent: SetQuickReminderCompletionIntent(row: row)) {
-                        Image(systemName: ReminderCompletionPresentation.symbol(row.completed))
-                            .font(.system(size: 21))
-                            .frame(width: 44, height: 44)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color(uiColor: RemindersStyle.accent))
-                    .disabled(!row.canComplete)
-                    .accessibilityLabel(row.completed ? Text("Undo completion") : Text("Mark Complete"))
-                    .accessibilityValue(Text(verbatim: row.title))
-
+                Toggle(isOn: row.completed, intent: SetQuickReminderCompletionIntent(row: row)) {
                     Text(verbatim: row.title)
                         .font(.body)
-                        .foregroundStyle(row.completed ? Color.secondary : Color.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .toggleStyle(QuickReminderToggleStyle())
+                .disabled(!row.canComplete)
+                .accessibilityLabel(row.completed ? Text("Undo completion") : Text("Mark Complete"))
+                .accessibilityValue(Text(verbatim: row.title))
                 .padding(.vertical, 6)
                 .transition(.identity)
             }
@@ -180,6 +171,26 @@ struct QuickRemindersSnippet: View {
             // Shortcuts can supply an animated transaction while sizing the hosted snippet.
             transaction.animation = nil
             transaction.disablesAnimations = true
+        }
+    }
+}
+
+private struct QuickReminderToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 9) {
+            Button {
+                configuration.isOn.toggle()
+            } label: {
+                Image(systemName: ReminderCompletionPresentation.symbol(configuration.isOn))
+                    .font(.system(size: 21))
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color(uiColor: RemindersStyle.accent))
+
+            configuration.label
+                .foregroundStyle(configuration.isOn ? Color.secondary : Color.primary)
         }
     }
 }

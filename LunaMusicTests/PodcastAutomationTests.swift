@@ -57,7 +57,7 @@ final class PodcastAudioTakeoverTests: XCTestCase {
         try audio.write(to: downloads.appendingPathComponent("original.m4a"))
         let store = try PodcastStore(url: url)
         let source = PodcastShow(feedURL: URL(string: "lunamusic://retired-source")!, title: "Old Audio")
-        let episode = PodcastEpisode(showID: source.id, guid: "retired", title: "Keep this", publishedAt: nil,
+        let episode = PodcastEpisode(showID: source.id, guid: "retired", title: "Keep this", publishedAt: Date(timeIntervalSince1970: 30),
             mediaURL: URL(string: "https://example.test/original.m4a")!)
         var download = PodcastDownload(episodeID: episode.id, sourceURL: episode.mediaURL, filename: "original.m4a",
             bytes: Int64(audio.count), manual: true, status: "downloaded")

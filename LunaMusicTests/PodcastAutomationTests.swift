@@ -343,9 +343,9 @@ final class PodcastAudioTakeoverTests: XCTestCase {
     func testPlayerCompletionClearsBothCopiesWhenSleepAtEndIsEnabled() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "overlong-audio", withExtension: "m4a"))
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "streaming", withExtension: "mp4"))
         let audio = try Data(contentsOf: fixture)
-        let transport = MacPodcastTestTransport(audio: audio, readableBytes: 0)
+        let transport = MacPodcastTestTransport(audio: audio, readableBytes: 0, filename: "Episode.mp4")
         await transport.finishDownload()
         let (library, downloads, controller) = makeClient(root, transport: transport)
         defer { downloads.stop() }
@@ -354,11 +354,12 @@ final class PodcastAudioTakeoverTests: XCTestCase {
         let local = try XCTUnwrap(downloads.localURL(episode.id))
 
         let player = PodcastPlaybackController(library: library, downloads: downloads)
-        player.activateAudioSession = { _, _ in }
+        player.player.isMuted = true
+        defer { player.pause(); player.player.replaceCurrentItem(with: nil) }
         try await player.play(episode)
-        for _ in 0..<120 {
+        for _ in 0..<150 {
             if player.isPlaying { break }
-            try await Task.sleep(for: .milliseconds(25))
+            try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertTrue(player.isPlaying, "Playback must start before sending a completion notification.")
         player.setSleepTimer(minutes: nil, endOfEpisode: true)
@@ -386,6 +387,7 @@ final class PodcastAudioTakeoverTests: XCTestCase {
 
 private actor MacPodcastTestTransport {
     private let audio: Data
+    private let filename: String
     private var readableBytes: Int
     private var ready = false
     private var rejectNextDeletion = false
@@ -393,7 +395,8 @@ private actor MacPodcastTestTransport {
     private(set) var readOffsets: [Int64] = []
     private(set) var deletionVersions: [String] = []
 
-    init(audio: Data, readableBytes: Int) {
+    init(audio: Data, readableBytes: Int, filename: String = "Episode.m4a") {
+        self.filename = filename
         self.audio = audio
         self.readableBytes = readableBytes
     }
@@ -406,7 +409,7 @@ private actor MacPodcastTestTransport {
         let response: MusicFileResponse
         switch request.operation {
         case .podcastCatalog:
-            let file = MacPodcastFile(id: "first", version: "first-version", title: "A Mac podcast", filename: "Episode.m4a",
+            let file = MacPodcastFile(id: "first", version: "first-version", title: "A Mac podcast", filename: filename,
                 createdAt: .distantPast, size: Int64(readableBytes), progress: ready ? 1 : 0.25, state: ready ? .ready : .downloading)
             response = .init(podcasts: deleted ? [] : [file])
         case .podcastRead:

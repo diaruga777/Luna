@@ -1,3 +1,4 @@
+import CoreLocation
 import EventKit
 import UIKit
 
@@ -30,6 +31,7 @@ struct AgendaEntry {
     let allDay: Bool
     let color: UIColor
     var location: String?
+    var coordinate: CLLocationCoordinate2D?
     var notes: String?
     var url: URL?
     var isReminder = false
@@ -103,7 +105,8 @@ private actor AgendaReader {
             return AgendaEntry(id: id, title: event.title ?? String(localized: "Untitled Event"),
                                start: start, end: end, allDay: event.isAllDay,
                                color: event.calendar.cgColor.map(UIColor.init(cgColor:)) ?? .systemBlue,
-                               location: event.location, notes: event.notes, url: event.url,
+                               location: event.location, coordinate: event.structuredLocation?.geoLocation?.coordinate,
+                               notes: event.notes, url: event.url,
                                reply: isInvite ? attendee?.participantStatus : nil,
                                organizer: event.organizer?.name, recurring: event.hasRecurrenceRules,
                                writable: event.calendar.allowsContentModifications && !isInvite)

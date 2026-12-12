@@ -20,7 +20,7 @@ import LunaMusicFiles
             var choices = CompanionShareChoices()
             choices.playlists = VaultMusicController.shared.state.playlists.map { .init(id: $0.id.rawValue, title: $0.name) }
             choices.audioLists = PodcastLibraryController.shared.state.shows.values.filter {
-                $0.feedURL.scheme == "lunamusic" && $0.feedURL.host == "audio-list" && $0.id != "external-audio"
+                $0.feedURL.scheme == "lunamusic" && $0.feedURL.host == "audio-list" && $0.id != PodcastAutomation.importedAudioShowID
             }.sorted { $0.title < $1.title }.map { .init(id: $0.id, title: $0.title) }
             try CompanionShareInbox.production("music").publish(choices)
         } catch { NSLog("Music share choices: %@", error.localizedDescription) }

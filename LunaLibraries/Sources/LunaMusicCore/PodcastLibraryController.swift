@@ -22,26 +22,7 @@ import LunaPodcastCore
         feedClient = PodcastFeedClient(session: session)
         do {
             store = try PodcastStore(url: url)
-            let obsoleteShows = Set(store!.state.shows.values.filter {
-                $0.feedURL.scheme == "lunamusic" &&
-                $0.feedURL.host != "audio-list" &&
-                $0.id != ReaderPodcastSource.showID &&
-                $0.id != MacPodcastSource.showID
-            }.map(\.id))
-            if !obsoleteShows.isEmpty {
-                try store!.update { state in
-                    let obsoleteEpisodes = Set(state.episodes.values.filter { obsoleteShows.contains($0.showID) }.map(\.id))
-                    state.shows = state.shows.filter { !obsoleteShows.contains($0.key) }
-                    state.episodes = state.episodes.filter { !obsoleteEpisodes.contains($0.key) }
-                    state.progress = state.progress.filter { !obsoleteEpisodes.contains($0.key) }
-                    state.cursors = state.cursors.filter { !obsoleteShows.contains($0.key) }
-                    state.queue.removeAll { obsoleteEpisodes.contains($0) }
-                    state.pendingNotificationEpisodeIDs?.removeAll { obsoleteEpisodes.contains($0) }
-                    if let id = state.currentEpisodeID, obsoleteEpisodes.contains(id) { state.currentEpisodeID = nil }
-                    if let id = state.lastPlayedEpisodeID, obsoleteEpisodes.contains(id) { state.lastPlayedEpisodeID = nil }
-                    for index in state.stations.indices { state.stations[index].showIDs.removeAll { obsoleteShows.contains($0) } }
-                }
-            }
+            try Self.migrateObsoleteAudio(in: store!)
             let directory = url.deletingLastPathComponent().appendingPathComponent("ReaderAudio", isDirectory: true)
             if store!.state.episodes.values.contains(where: { $0.showID == ReaderPodcastSource.showID && $0.mediaURL.deletingLastPathComponent() != directory }) {
                 try store!.update { state in
@@ -68,6 +49,76 @@ import LunaPodcastCore
             Task { @MainActor in if let self, let store = self.store { self.state = store.state } }
         }
     }
+    private static func migrateObsoleteAudio(in store: PodcastStore) throws {
+        let obsoleteShows = Set(store.state.shows.values.filter {
+            $0.feedURL.scheme == "lunamusic" &&
+            $0.feedURL.host != "audio-list" &&
+            $0.id != ReaderPodcastSource.showID &&
+            $0.id != MacPodcastSource.showID
+        }.map(\.id))
+        guard !obsoleteShows.isEmpty else { return }
+
+        let obsoleteEpisodes = store.state.episodes.filter { obsoleteShows.contains($0.value.showID) }
+        let root = store.url.deletingLastPathComponent()
+        let downloads = root.appendingPathComponent("Downloads", isDirectory: true)
+        let imported = root.appendingPathComponent("ImportedAudio", isDirectory: true)
+        let manifest = downloads.appendingPathComponent("downloads.json")
+        let records = (try? JSONDecoder().decode([String: PodcastDownload].self, from: Data(contentsOf: manifest))) ?? [:]
+        let importedShow = PodcastAutomation.importedAudioShow()
+        let fm = FileManager.default
+        var migrated: [String: PodcastEpisode] = [:]
+
+        func matches(_ url: URL, bytes: Int64) -> Bool {
+            guard let info = try? fm.attributesOfItem(atPath: url.path) else { return false }
+            return info[.type] as? FileAttributeType == .typeRegular && (info[.size] as? NSNumber)?.int64Value == bytes
+        }
+
+        for (id, episode) in obsoleteEpisodes {
+            guard let record = records[id], record.status == "downloaded", record.bytes > 0,
+                  let name = record.filename, name == (name as NSString).lastPathComponent else { continue }
+            let suffix = (name as NSString).pathExtension.lowercased()
+            guard ["m4a", "mp3", "mp4", "aac", "wav", "caf", "flac", "aif", "aiff", "mov", "ogg"].contains(suffix) else { continue }
+            let source = downloads.appendingPathComponent(name)
+            let newID = PodcastIdentity.episode(showID: importedShow.id, guid: id)
+            let target = imported.appendingPathComponent(newID).appendingPathExtension(suffix)
+            if !matches(target, bytes: record.bytes) {
+                guard matches(source, bytes: record.bytes) else { continue }
+                try fm.createDirectory(at: imported, withIntermediateDirectories: true)
+                // The deterministic destination also recovers a move interrupted before the library commit.
+                try fm.moveItem(at: source, to: target)
+            }
+            var local = PodcastEpisode(showID: importedShow.id, guid: id, title: episode.title,
+                                       publishedAt: episode.publishedAt, mediaURL: target)
+            local.author = episode.author
+            local.mediaType = episode.mediaType
+            local.byteCount = record.bytes
+            local.duration = record.preparedDuration ?? episode.duration
+            migrated[id] = local
+        }
+
+        try store.update { state in
+            if !migrated.isEmpty { state.shows[importedShow.id] = state.shows[importedShow.id] ?? importedShow }
+            for id in obsoleteShows { state.shows[id] = nil; state.cursors[id] = nil }
+            for id in obsoleteEpisodes.keys {
+                if let local = migrated[id] {
+                    state.episodes[local.id] = local
+                    state.progress[local.id] = state.progress[id]
+                }
+                state.episodes[id] = nil
+                state.progress[id] = nil
+            }
+            func replacement(_ id: String) -> String? {
+                guard obsoleteEpisodes[id] != nil else { return id }
+                return migrated[id]?.id
+            }
+            state.queue = state.queue.compactMap(replacement)
+            state.currentEpisodeID = state.currentEpisodeID.flatMap(replacement)
+            state.lastPlayedEpisodeID = state.lastPlayedEpisodeID.flatMap(replacement)
+            state.pendingNotificationEpisodeIDs?.removeAll { obsoleteEpisodes[$0] != nil }
+            for index in state.stations.indices { state.stations[index].showIDs.removeAll { obsoleteShows.contains($0) } }
+        }
+    }
+
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
     public func requireStore() throws -> PodcastStore {
         guard let store else { throw PodcastError(errorMessage ?? "Your podcast library is unavailable.") }

@@ -47,6 +47,17 @@ import LunaPodcastCore
         try library.edit { $0.shows[id] = show }
         return show
     }
+    static let importedAudioShowID = "external-audio"
+
+    static func importedAudioShow() -> PodcastShow {
+        let url = URL(string: "lunamusic://audio-list/" + importedAudioShowID)!
+        var show = PodcastShow(feedURL: url, title: "Imported Audio", id: importedAudioShowID)
+        show.followed = true
+        show.settings.automaticDownloadLimit = 0
+        show.settings.notifications = false
+        return show
+    }
+
     @discardableResult public static func importAudio(at source: URL, title: String, listID: String?, enqueue: Bool,
         next: Bool = false, importKey: String? = nil, library: PodcastLibraryController = .shared) async throws -> PodcastEpisode {
         let store = try library.requireStore()
@@ -55,10 +66,8 @@ import LunaPodcastCore
             guard let existing = store.state.shows[listID], existing.feedURL.scheme == "lunamusic",
                   existing.feedURL.host == "audio-list" else { throw PodcastError("Choose a local audio list.") }
             show = existing
-        } else if let existing = store.state.shows["external-audio"] { show = existing }
-        else {
-            var value = PodcastShow(feedURL: URL(string: "lunamusic://audio-list/external-audio")!, title: "Imported Audio", id: "external-audio")
-            value.followed = true; value.settings.automaticDownloadLimit = 0; value.settings.notifications = false; show = value
+        } else {
+            show = store.state.shows[importedAudioShowID] ?? importedAudioShow()
         }
         let key = importKey.flatMap { $0.isEmpty ? nil : $0 } ?? UUID().uuidString
         let id = PodcastIdentity.episode(showID: show.id, guid: key)

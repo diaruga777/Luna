@@ -46,6 +46,38 @@ final class PodcastAudioTakeoverTests: XCTestCase {
 }
 
 @MainActor final class PodcastAutomationTests: XCTestCase {
+    func testDownloadedAudioFromRetiredSourceMigratesToImportedAudio() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("library.json")
+        let downloads = root.appendingPathComponent("Downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "overlong-audio", withExtension: "m4a"))
+        let audio = try Data(contentsOf: fixture)
+        try audio.write(to: downloads.appendingPathComponent("original.m4a"))
+        let store = try PodcastStore(url: url)
+        let source = PodcastShow(feedURL: URL(string: "lunamusic://retired-source")!, title: "Old Audio")
+        let episode = PodcastEpisode(showID: source.id, guid: "retired", title: "Keep this", publishedAt: nil,
+            mediaURL: URL(string: "https://example.test/original.m4a")!)
+        var download = PodcastDownload(episodeID: episode.id, sourceURL: episode.mediaURL, filename: "original.m4a",
+            bytes: Int64(audio.count), manual: true, status: "downloaded")
+        download.preparedDuration = 20
+        try JSONEncoder().encode([episode.id: download]).write(to: downloads.appendingPathComponent("downloads.json"))
+        try store.update {
+            $0.shows[source.id] = source
+            $0.episodes[episode.id] = episode
+            $0.queue = [episode.id]
+        }
+
+        let controller = PodcastLibraryController(url: url)
+        let migrated = try XCTUnwrap(controller.state.episodes.values.first)
+        XCTAssertNil(controller.state.shows[source.id])
+        XCTAssertEqual(migrated.showID, PodcastAutomation.importedAudioShowID)
+        XCTAssertEqual(controller.state.queue, [migrated.id])
+        XCTAssertEqual(try Data(contentsOf: migrated.mediaURL), audio)
+        XCTAssertEqual(migrated.duration, 20)
+    }
+
     private var directory: URL!
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("PodcastAutomationTests-" + UUID().uuidString)
@@ -324,6 +356,11 @@ final class PodcastAudioTakeoverTests: XCTestCase {
         let player = PodcastPlaybackController(library: library, downloads: downloads)
         player.activateAudioSession = { _, _ in }
         try await player.play(episode)
+        for _ in 0..<120 {
+            if player.isPlaying { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(player.isPlaying, "Playback must start before sending a completion notification.")
         player.setSleepTimer(minutes: nil, endOfEpisode: true)
         let item = try XCTUnwrap(player.player.currentItem)
         NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: item)

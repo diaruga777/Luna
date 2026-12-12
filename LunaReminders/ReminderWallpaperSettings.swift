@@ -262,6 +262,7 @@ struct ReminderWallpaperSettings: Codable, Equatable {
         }
     }
 
+    static let defaultDueTodayAccent = Color(UIColor(red: 1, green: 0.55, blue: 0.56, alpha: 1))
     static let rowRange = 1...16
     private static let key = "reminders.wallpaper"
 
@@ -293,6 +294,8 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     // Optional stored fields preserve wallpaper settings saved by earlier releases.
     var textOpacity: CGFloat?
     var accentOpacity: CGFloat?
+    private var dueTodayHighlight: Bool?
+    private var dueTodayColor: Color?
     var gradient: Gradient?
     var contentMode: ContentMode?
     var noteKind: NoteKind?
@@ -313,6 +316,16 @@ struct ReminderWallpaperSettings: Codable, Equatable {
         scribbleColor?.uiColor.withAlphaComponent(scribbleOpacity ?? 1) ?? (tintScribble == true ? textInk : nil)
     }
     var accentInk: UIColor { accentColor.uiColor.withAlphaComponent(accentOpacity ?? 1) }
+
+    var highlightDueToday: Bool {
+        get { dueTodayHighlight ?? true }
+        set { dueTodayHighlight = newValue }
+    }
+
+    var dueTodayAccentColor: Color {
+        get { dueTodayColor ?? Self.defaultDueTodayAccent }
+        set { dueTodayColor = newValue }
+    }
 
     func sortOrder(fallback: ReminderOrder) -> Order { order ?? Order(fallback) }
 

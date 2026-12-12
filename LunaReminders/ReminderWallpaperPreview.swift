@@ -1260,6 +1260,24 @@ final class ReminderWallpaperPreview: UIViewController {
         metadataPlacementGroup = placementGroup
         form.add(row: placementGroup)
         updateMetadataPlacement()
+
+        let title = String(localized: "Due Today Color")
+        let palette = [(Settings.defaultDueTodayAccent.uiColor, String(localized: "Red"))]
+            + WallpaperPalette.suggestions(over: sampledBackground(width: 36)).dropFirst()
+        let colors = colorRow(title, setting: \.dueTodayAccentColor, colors: palette)
+        let label = ReminderForm.label(title)
+        label.accessibilityTraits.insert(.header)
+        let colorGroup = UIStackView(arrangedSubviews: [label, colors])
+        colorGroup.axis = .vertical
+        colorGroup.spacing = 8
+        colorGroup.isHidden = !settings.highlightDueToday
+
+        form.add(row: toggle(String(localized: "Highlight Due Today"), id: "wallpaper-highlight-due-today",
+                             isOn: settings.highlightDueToday) { [weak self, weak colorGroup] value in
+            self?.change { $0.highlightDueToday = value }
+            colorGroup?.isHidden = !value
+        })
+        form.add(row: colorGroup)
     }
 
     private func updateMetadataPlacement() {

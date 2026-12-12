@@ -1,3 +1,4 @@
+import EventKit
 import UIKit
 import XCTest
 @testable import LunaReminders
@@ -42,6 +43,64 @@ final class ReminderWallpaperRenderingTests: XCTestCase {
             rendered.insert(try ReminderWallpaper.png(content, pixels: size, settings: settings))
         }
         XCTAssertEqual(rendered.count, ReminderWallpaperSettings.Bullet.allCases.count)
+    }
+
+    func testOnlyRemindersDueOnTheCurrentDayUseTheHighlight() throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let now = today.addingTimeInterval(12 * 3600)
+        let yesterday = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: today))
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
+        let store = EKEventStore()
+        func reminder(_ title: String, due: Date?, includesTime: Bool = false) -> EKReminder {
+            let item = EKReminder(eventStore: store)
+            item.title = title
+            item.dueDateComponents = due.map { ReminderDue(date: $0, includesTime: includesTime).components }
+            return item
+        }
+        let alertOnly = reminder("Alert only", due: nil)
+        alertOnly.addAlarm(EKAlarm(absoluteDate: now))
+        let reminders = [
+            reminder("All day", due: today),
+            reminder("Earlier today", due: now.addingTimeInterval(-3600), includesTime: true),
+            reminder("Later today", due: now.addingTimeInterval(3600), includesTime: true),
+            reminder("Overdue", due: yesterday),
+            reminder("Tomorrow", due: tomorrow),
+            alertOnly
+        ]
+        var settings = solidSettings
+        settings.showHeading = false
+        settings.showDividers = false
+        settings.rowStyle = .none
+        settings.dueTodayAccentColor = .init(.red)
+        let list = ReminderWallpaper.List(heading: "List", reminders: reminders)
+        let rows = list.rows(using: settings, order: .title, now: now)
+        XCTAssertEqual(rows.filter(\.isDueToday).map(\.title), ["All day", "Earlier today", "Later today"])
+        XCTAssertTrue(rows.allSatisfy { $0.metadata.isEmpty })
+
+        let size = CGSize(width: 400, height: 850)
+        let content = ReminderWallpaper.Content.reminders(list.heading, rows, total: rows.count)
+        let red: (Pixel) -> Bool = { $0.red > 180 && $0.green < 20 && $0.blue < 20 }
+        let highlighted = try XCTUnwrap(ReminderWallpaper.render(content, pixels: size, settings: settings)?.cgImage)
+        XCTAssertFalse(try bounds(of: highlighted, matching: red).isNull)
+
+        settings.highlightDueToday = false
+        let disabled = try XCTUnwrap(ReminderWallpaper.render(content, pixels: size, settings: settings)?.cgImage)
+        XCTAssertTrue(try bounds(of: disabled, requireMatch: false, matching: red).isNull)
+    }
+
+    func testDueTodaySettingsDefaultOnAndPreserveCustomColorWhenDisabled() throws {
+        var settings = ReminderWallpaperSettings()
+        let previous = try JSONDecoder().decode(ReminderWallpaperSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertTrue(previous.highlightDueToday)
+        XCTAssertEqual(previous.dueTodayAccentColor, ReminderWallpaperSettings.defaultDueTodayAccent)
+
+        settings.highlightDueToday = false
+        settings.dueTodayAccentColor = .init(.purple)
+        var reloaded = try JSONDecoder().decode(ReminderWallpaperSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertFalse(reloaded.highlightDueToday)
+        reloaded.highlightDueToday = true
+        XCTAssertEqual(reloaded.dueTodayAccentColor, settings.dueTodayAccentColor)
     }
 
     func testTrailingDetailsShareTheTitleRowAndPreserveLegacyPlacement() throws {

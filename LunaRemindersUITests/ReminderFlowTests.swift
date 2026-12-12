@@ -602,6 +602,37 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FactFacts.com"].exists)
     }
 
+    func testDueTodayHighlightTogglesTheWallpaperColorControls() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let wallpaper = app.tabBars.buttons["home-wallpaper"]
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 10))
+        wallpaper.tap()
+        app.buttons["wallpaper-edit-content"].tap()
+
+        let modes = app.segmentedControls["wallpaper-content-mode"]
+        XCTAssertTrue(modes.waitForExistence(timeout: 5))
+        if !modes.buttons["Reminders"].isSelected { modes.buttons["Reminders"].tap() }
+        let highlight = app.switches["wallpaper-highlight-due-today"]
+        let lowerSheet = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.91))
+        let upperSheet = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+        for _ in 0..<6 where !highlight.isHittable {
+            lowerSheet.press(forDuration: 0.05, thenDragTo: upperSheet)
+        }
+        XCTAssertTrue(highlight.isHittable)
+
+        let colorPicker = app.buttons["Due Today Color, Custom Color"]
+        let wasOn = highlight.value as? String == "1"
+        if !wasOn { highlight.tap() }
+        XCTAssertTrue(colorPicker.waitForExistence(timeout: 5))
+        highlight.tap()
+        XCTAssertFalse(colorPicker.exists)
+        highlight.tap()
+        XCTAssertTrue(colorPicker.waitForExistence(timeout: 5))
+        if !wasOn { highlight.tap() }
+    }
+
     func testWallpaperEditorPersistsAppearance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

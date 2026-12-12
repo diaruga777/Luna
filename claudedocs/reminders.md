@@ -71,7 +71,9 @@ sheet or its checkmark to close it. Edits save as you go.
   details share the title’s line and truncate as needed. **Default List**
   follows the default list set in Luna or Apple Reminders. **Default** sort
   puts overdue and today’s reminders first, then items due or alerting in
-  the next 24 hours. Each group sorts newest first.
+  the next 24 hours. Each group sorts newest first. **Highlight Due Today**
+  is on by default and colors the title and bullet of reminders due on the
+  current day. Choose a different **Due Today Color** in the same settings.
 - **Note → Text** starts with a multiline text editor. Align the note left,
   center, or right and choose border and fill colors for the rounded frame.
   Use the crossed-out swatch to clear either color.

@@ -6,18 +6,21 @@ enum ReminderWallpaper {
     struct Row: Equatable {
         let reminderID: String?
         let title: String
+        let isDueToday: Bool
         var metadata: [String] = []
 
         init(title: String, metadata: [String] = []) {
             reminderID = nil
             self.title = title
+            isDueToday = false
             self.metadata = metadata
         }
 
-        init(_ reminder: EKReminder, showing fields: Set<ReminderWallpaperSettings.Metadata>) {
+        init(_ reminder: EKReminder, showing fields: Set<ReminderWallpaperSettings.Metadata>, now: Date, calendar: Calendar) {
             reminderID = reminder.calendarItemIdentifier
             title = reminder.title ?? ""
             let due = ReminderDue(reminder.dueDateComponents)
+            isDueToday = due.map { calendar.isDate($0.date, inSameDayAs: now) } ?? false
             metadata = ReminderWallpaperSettings.Metadata.allCases.filter(fields.contains).compactMap { field in
                 switch field {
                 case .dueDate:
@@ -59,9 +62,10 @@ enum ReminderWallpaper {
         let reminders: [EKReminder]
 
         func rows(using settings: ReminderWallpaperSettings, order: ReminderWallpaperSettings.Order, now: Date = .now) -> [Row] {
-            orderedReminders(using: order, now: now)
+            let calendar = Calendar.current
+            return orderedReminders(using: order, now: now)
                 .prefix(ReminderWallpaperSettings.rowRange.upperBound)
-                .map { Row($0, showing: settings.metadata) }
+                .map { Row($0, showing: settings.metadata, now: now, calendar: calendar) }
         }
 
         func orderedReminders(using order: ReminderWallpaperSettings.Order, now: Date = .now) -> [EKReminder] {
@@ -278,6 +282,7 @@ enum ReminderWallpaper {
         let width = body.width
         let ink = settings.textInk
         let accent = settings.accentInk
+        let dueTodayAccent = settings.dueTodayAccentColor.uiColor
         let divider = accent.withAlphaComponent(accent.cgColor.alpha * 0.3)
         let typeface = settings.typeface
         let size = settings.fontSize
@@ -323,10 +328,12 @@ enum ReminderWallpaper {
             guard inline || visibleCount == 0 || row.metadata.count <= detailCapacity else { break }
             let stackedDetails = inline ? [] : Array(row.metadata.prefix(detailCapacity))
             let rowHeight = titleAndPadding + CGFloat(stackedDetails.count) * detailsHeight
+            let highlighted = settings.highlightDueToday && row.isDueToday
             if bullet != .none {
                 let marker = CGRect(x: margin, y: y + 7 + (titleHeight - markerHeight) / 2,
                                     width: 11, height: markerHeight)
-                draw(bullet.symbol, at: marker, font: markerFont, color: accent, alignment: .center)
+                draw(bullet.symbol, at: marker, font: markerFont,
+                     color: highlighted ? dueTodayAccent : accent, alignment: .center)
             }
             let x = margin + indent
             let textWidth = width - indent
@@ -343,7 +350,7 @@ enum ReminderWallpaper {
             }
             let titleWidth = detailWidth > 0 ? textWidth - detailWidth - detailGap : textWidth
             draw(row.title, at: CGRect(x: x, y: y + 7, width: titleWidth, height: titleHeight),
-                 font: titleFont, color: ink)
+                 font: titleFont, color: highlighted ? dueTodayAccent : ink)
             if detailWidth > 0 {
                 let detailY = y + 7 + (titleHeight - detailsHeight) / 2
                 draw(inlineDetail, at: CGRect(x: body.maxX - detailWidth, y: detailY, width: detailWidth, height: detailsHeight),

@@ -9,6 +9,7 @@ import LunaMusicCore
     let table = UITableView(frame: .zero, style: .plain)
     private let library: PodcastLibraryController
     private let heading = UILabel()
+    private let totalRemaining = UILabel()
     private let clear = UIButton(type: .system)
     private let empty = UILabel()
     private var episodes: [PodcastEpisode] = []
@@ -22,6 +23,10 @@ import LunaMusicCore
         super.viewDidLoad()
         view.backgroundColor = .clear
         heading.text = "Queue"; heading.font = MusicStyle.font(22, weight: .semibold)
+        totalRemaining.font = MusicStyle.font(14, weight: .medium)
+        totalRemaining.textColor = UIColor.white.withAlphaComponent(0.5)
+        totalRemaining.textAlignment = .right
+        totalRemaining.accessibilityIdentifier = "podcasts.playback.queueDuration"
         clear.setTitle("Clear", for: .normal); clear.titleLabel?.font = MusicStyle.font(22)
         clear.tintColor = UIColor.white.withAlphaComponent(0.5); clear.accessibilityLabel = "Clear Queue"
         clear.addAction(UIAction { [weak self] _ in self?.edit { $0.queue = []; $0.continuation = [] } }, for: .touchUpInside)
@@ -35,7 +40,7 @@ import LunaMusicCore
         table.register(PodcastPlayerQueueCell.self, forCellReuseIdentifier: "episode")
         table.setEditing(true, animated: false); table.allowsSelectionDuringEditing = true
         table.accessibilityLabel = "Upcoming Episodes"
-        [heading, clear, table, empty].forEach(view.addSubview)
+        [heading, totalRemaining, clear, table, empty].forEach(view.addSubview)
         library.objectWillChange.sink { [weak self] _ in DispatchQueue.main.async { self?.reload() } }.store(in: &subscriptions)
         PodcastDownloads.shared.objectWillChange.throttle(for: .milliseconds(250), scheduler: DispatchQueue.main, latest: true).sink { [weak self] in
             DispatchQueue.main.async { self?.refreshDownloadStatuses() }
@@ -53,7 +58,8 @@ import LunaMusicCore
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let headerHeight = max(44, heading.font.lineHeight + 12)
-        heading.frame = CGRect(x: 0, y: 0, width: max(0, view.bounds.width - 85), height: headerHeight)
+        heading.frame = CGRect(x: 0, y: 0, width: max(0, view.bounds.width - 205), height: headerHeight)
+        totalRemaining.frame = CGRect(x: max(0, view.bounds.width - 200), y: 0, width: 112, height: headerHeight)
         clear.frame = CGRect(x: view.bounds.width - 80, y: 0, width: 80, height: headerHeight)
         table.frame = CGRect(x: 0, y: headerHeight + 8, width: view.bounds.width, height: max(0, view.bounds.height - headerHeight - 8))
         empty.frame = CGRect(x: 0, y: headerHeight + 20, width: view.bounds.width, height: empty.sizeThatFits(CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)).height)
@@ -65,6 +71,12 @@ import LunaMusicCore
     private func edit(_ action: (inout PodcastLibraryState) -> Void) {
         do { try library.edit(action) } catch { PodcastUI.showError(error, from: parent ?? self) }
         reload()
+    }
+    func updateQueueDuration(_ seconds: Double) {
+        let minutes = Int(max(0, seconds) / 60)
+        let value = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m left" : "\(minutes)m left"
+        totalRemaining.text = value
+        totalRemaining.accessibilityLabel = "Queue duration: \(value)"
     }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { episodes.count }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

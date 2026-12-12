@@ -397,6 +397,7 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
         outputLabel.text = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portName).joined(separator: ", ")
     }
     private func updateTime() {
+        updateQueueDuration()
         guard !slider.isTracking else { return }
         slider.maximumValue = Float(max(1, player.duration))
         slider.value = Float(max(0, player.playbackTime))
@@ -404,6 +405,19 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
         elapsed.text = time(player.playbackTime)
         remaining.text = "−\(time(max(0, player.duration - player.playbackTime)))"
         slider.accessibilityValue = "\(time(player.playbackTime)) of \(time(player.duration))"
+    }
+    private func updateQueueDuration() {
+        let total = max(0, player.duration - player.playbackTime) + player.queue.dropFirst(min(player.queue.count, player.currentIndex + 1)).reduce(0) { $0 + max(0, $1.playbackDuration) }
+        let minutes = Int(total / 60)
+        let text = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m left" : "\(minutes)m left"
+        let duration = NSAttributedString(string: "\n\(text)", attributes: [.font: MusicStyle.font(14, weight: .medium), .foregroundColor: UIColor.white.withAlphaComponent(0.5)])
+        let source = NSMutableAttributedString(attributedString: sourceLabel.attributedText ?? NSAttributedString(string: ""))
+        let existing = source.string.range(of: "\n[0-9]+h? ?[0-9]*m left$", options: .regularExpression)
+        if let existing { source.replaceCharacters(in: NSRange(existing, in: source.string), with: "") }
+        source.append(duration)
+        sourceLabel.attributedText = source
+        sourceLabel.accessibilityIdentifier = "music.playback.queueDuration"
+        sourceLabel.accessibilityLabel = "Queue duration: \(text)"
     }
     private func time(_ seconds: TimeInterval) -> String {
         let value = seconds.isFinite ? Int(max(0, seconds)) : 0

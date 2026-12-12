@@ -319,6 +319,13 @@ extension MusicScreenViewController {
     private func refresh() {
         guard isViewLoaded else { return }
         let episode = player.currentEpisode
+        let currentRemaining = max(0, player.duration - player.position)
+        let queuedRemaining = library.state.queue.compactMap { id -> Double? in
+            guard let queued = library.state.episodes[id] else { return nil }
+            let progress = library.state.progress[id]
+            return progress?.listened == true ? 0 : max(0, queued.duration - (progress?.position ?? 0))
+        }.reduce(0, +)
+        queue.updateQueueDuration(currentRemaining + queuedRemaining)
         titleLabel.text = episode?.title ?? "Not Playing"
         dateLabel.text = episode.flatMap { $0.publishedAt == .distantPast ? nil : $0.publishedAt.formatted(.dateTime.month(.wide).day()) }
         refreshDownloadStatus()

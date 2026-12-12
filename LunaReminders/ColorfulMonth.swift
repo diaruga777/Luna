@@ -33,7 +33,7 @@ final class ColorfulMonth: UIView {
         super.layoutSubviews()
         guard bounds.size != priorSize, bounds.width > 0, bounds.height > 0 else { return }
         priorSize = bounds.size
-        refresh()
+        UIView.performWithoutAnimation { refresh() }
     }
 
     func refresh() {

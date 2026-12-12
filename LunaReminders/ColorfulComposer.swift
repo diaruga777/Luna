@@ -3,14 +3,14 @@ import UIKit
 
 extension CalendarWorkspace {
     func newColorfulTask(start: Date, includesTime: Bool, title: String? = nil) {
-        Task {
+        Task { [weak self] in
             do {
                 try await ReminderStore.shared.requireAccess()
                 let editor = ReminderEditorViewController(listID: ReminderStore.shared.defaultList?.calendarIdentifier,
                                                          suggestedDue: ReminderDue(date: start, includesTime: includesTime),
                                                          initialText: title) { [weak self] in self?.reload() }
-                present(UINavigationController(rootViewController: editor), animated: true)
-            } catch { presentReminderError(error) }
+                self?.present(UINavigationController(rootViewController: editor), animated: true)
+            } catch { self?.presentReminderError(error) }
         }
     }
 }
@@ -54,6 +54,7 @@ final class ColorfulComposer: ColorfulForm {
         view.backgroundColor = Colorful.paper
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .save, primaryAction: UIAction { [weak self] _ in self?.save() })
         navigationItem.rightBarButtonItem?.style = .prominent
+        navigationItem.rightBarButtonItem?.tintColor = Colorful.accent
         name.placeholder = String(localized: "Add title")
         name.font = .systemFont(ofSize: 24)
         name.autocapitalizationType = .sentences

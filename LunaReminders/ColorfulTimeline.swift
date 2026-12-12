@@ -75,7 +75,7 @@ final class ColorfulTimeline: UIView {
         guard bounds.size != lastSize, bounds.width > gutter, bounds.height > 0 else { return }
         let first = lastSize == .zero
         lastSize = bounds.size
-        refresh()
+        UIView.performWithoutAnimation { refresh() }
         if first {
             let visibleToday = (0..<columns).contains { calendar.isDateInToday(calendar.advancing(start, by: $0)) }
             let focus: CGFloat = visibleToday ? calendar.hourPosition(.now, on: .now) - 3.3 : 7.6

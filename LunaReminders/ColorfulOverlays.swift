@@ -82,7 +82,7 @@ final class ColorfulAddMenu: UIView {
         let duration = Colorful.duration
         UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             self.back.alpha = self.expanded ? 1 : 0
-            self.plus.imageView?.transform = self.expanded ? CGAffineTransform(rotationAngle: .pi / 4) : .identity
+            self.plus.setImage(UIImage(systemName: self.expanded ? "xmark" : "plus"), for: .normal)
             self.plus.layer.cornerRadius = self.expanded ? 30 : 16
             self.plus.backgroundColor = self.expanded ? Colorful.accent : Colorful.add
             self.plus.tintColor = self.expanded ? Colorful.onAccent : Colorful.onAdd

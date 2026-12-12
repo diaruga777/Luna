@@ -2159,9 +2159,10 @@ extension CardCarouselViewController: UIGestureRecognizerDelegate {
         let location = gestureRecognizer.location(in: cardArea)
         if gestureRecognizer === readerActivationPan {
             let velocity = readerActivationPan.velocity(in: cardArea)
-            return usesReaderGrid && !isImmersed && !isColumnAside && !isTransitioning
-                && abs(velocity.y) > abs(velocity.x)
-                && previewCard(at: location) != nil
+            guard usesReaderGrid, !isImmersed, !isColumnAside, !isTransitioning,
+                  abs(velocity.y) > abs(velocity.x), let content = previewCard(at: location)?.content
+            else { return false }
+            return !content.ownsVerticalDrag(at: content.view.convert(location, from: cardArea))
         }
         if gestureRecognizer === playbackScrubPan {
             guard let content = slots[currentIndex]?.content,

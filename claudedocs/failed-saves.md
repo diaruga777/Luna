@@ -18,13 +18,12 @@ For a web link, the card shows:
    `WebJunkBlocker.makeConfiguration()` and the **default** website data store —
    the user's own cookies — because that is exactly the case where a background
    `URLSession` fetch failed and a real web view renders fine: a JS-gated page, a
-   bot-blocked front door, a wall the user is already through. Seeing the page is
-   both the explanation and the consolation prize. Centering a card starts
-   its preview even when the carousel is already visible. While the page loads
-   or if WebKit fails, a status message takes the place of the web view.
-   Link taps are **refused** and re-presented full screen in
-   `WebPageViewController`: the card is a window onto ONE page, and a tapped link
-   navigating in place would make the URL bar below it a lie.
+   bot-blocked front door, or a page with a browser session. Centering the card
+   starts the preview. Successful pages are cached as bounded, in-memory WebKit
+   archives for card remounts. Reload fetches a fresh page and falls back to the
+   cached preview if the request fails. The preview scrolls independently of the
+   deck. Link taps open Safari outside Luna, with the system handler as fallback.
+   A status message fills the window while a page loads or if the preview fails.
 2. **A URL bar** — reload on the left, the URL (scheme stripped, middle-truncated
    so the identifying slug survives) in the middle, share on the right.
    The URL label yields space to the two 44pt controls. Share goes

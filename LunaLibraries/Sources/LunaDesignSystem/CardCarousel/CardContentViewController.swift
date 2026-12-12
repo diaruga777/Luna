@@ -107,6 +107,10 @@ open class CardContentViewController: UIViewController {
     /// leaves the card's surrounding surface free to page.
     open func ownsHorizontalDrag(at point: CGPoint) -> Bool { false }
 
+    /// Whether a vertical drag scrolls an embedded view rather than activating
+    /// the carousel's reader.
+    open func ownsVerticalDrag(at point: CGPoint) -> Bool { false }
+
     /// Gives content a chance to replace an ordinary bounds interpolation with
     /// a transition tailored to its rendering model. The Reader uses this to
     /// animate TextKit glyphs between their old and newly reflowed locations

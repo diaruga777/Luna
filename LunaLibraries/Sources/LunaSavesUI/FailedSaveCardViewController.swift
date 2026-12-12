@@ -48,10 +48,7 @@ public struct FailedSaveCardModel {
     /// `.rescueProgressChanged` for this id so the eclipse bar advances without
     /// the host reloading its whole carousel several times a second.
     public var itemID: UUID
-    /// The URL that failed. The card's whole content area is this page, loaded in
-    /// a real `WKWebView` — a page that a background `URLSession` couldn't read
-    /// very often renders fine in a web view with the user's own cookies, so
-    /// showing it is both the explanation and the consolation prize.
+    /// The URL shown in the card’s scrollable web preview.
     public var url: URL?
     /// The same URL as display text for the bar under the web view, scheme
     /// stripped and middle-truncated to keep the action buttons visible.
@@ -148,6 +145,16 @@ public final class FailedSaveCardViewController: CardContentViewController {
     private let webContainer = UIView()
     private let previewStatus = UILabel()
     private var pageNavigation: WKNavigation?
+    private var showingArchive = false
+    private var shouldCachePreview = false
+
+    /// WebKit archives include the HTML, base URL and already loaded resources.
+    /// Keep them across card remounts, bounded and scoped to this app session.
+    private static let previewCache: NSCache<NSURL, NSData> = {
+        let cache = NSCache<NSURL, NSData>()
+        cache.totalCostLimit = 24 * 1024 * 1024
+        return cache
+    }()
     /// Covers ONLY the web view while a rescue runs — the URL bar and its share
     /// button stay lit and usable underneath, per the card's contract.
     private let dimmingView = UIView()
@@ -190,6 +197,10 @@ public final class FailedSaveCardViewController: CardContentViewController {
     /// A long press over the page belongs to the web view (link previews, text
     /// selection); the card's own Share/Delete menu still lives on its chrome.
     public override func longPressSelectsContent(at point: CGPoint) -> Bool {
+        webView?.isHidden == false && webContainer.frame.contains(point)
+    }
+
+    public override func ownsVerticalDrag(at point: CGPoint) -> Bool {
         webView?.isHidden == false && webContainer.frame.contains(point)
     }
 
@@ -334,9 +345,7 @@ public final class FailedSaveCardViewController: CardContentViewController {
         dimmingView.backgroundColor = UIColor.black.withAlphaComponent(Self.overlayOpacity)
         dimmingView.isHidden = true
         dimmingView.translatesAutoresizingMaskIntoConstraints = false
-        // Swallows touches so the page can't be poked at mid-extraction, while the
-        // URL bar below it — outside this view — stays live.
-        dimmingView.isUserInteractionEnabled = true
+        dimmingView.isUserInteractionEnabled = false
 
         previewStatus.font = .preferredFont(forTextStyle: .subheadline)
         previewStatus.adjustsFontForContentSizeCategory = true
@@ -492,13 +501,28 @@ public final class FailedSaveCardViewController: CardContentViewController {
 
     // MARK: - Web view
 
-    private func loadPageIfNeeded() {
+    private func loadPageIfNeeded(refresh: Bool = false) {
         guard !hasStartedLoad, let url = model.url else { return }
         hasStartedLoad = true
         let web = makeWebView()
         showPreviewStatus(L10n.string("CardDeck_failedSave_previewLoading"))
-        pageNavigation = web.load(URLRequest(url: url))
+        pageNavigation = nil
+        web.stopLoading()
+        if !refresh, loadCachedPage(url, in: web) { return }
+        showingArchive = false
+        shouldCachePreview = false
+        let policy: URLRequest.CachePolicy = refresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
+        pageNavigation = web.load(URLRequest(url: url, cachePolicy: policy, timeoutInterval: 20))
         if pageNavigation == nil { showPreviewUnavailable() }
+    }
+
+    private func loadCachedPage(_ url: URL, in web: WKWebView) -> Bool {
+        guard let archive = Self.previewCache.object(forKey: url as NSURL) else { return false }
+        showingArchive = true
+        pageNavigation = web.load(
+            archive as Data, mimeType: "application/x-webarchive",
+            characterEncodingName: "UTF-8", baseURL: url)
+        return pageNavigation != nil
     }
 
     private func makeWebView() -> WKWebView {
@@ -533,7 +557,7 @@ public final class FailedSaveCardViewController: CardContentViewController {
     private func reload() {
         guard !model.rescueState.isRunning else { return }
         hasStartedLoad = false
-        loadPageIfNeeded()
+        loadPageIfNeeded(refresh: true)
     }
 
     private func showPreviewStatus(_ message: String?) {
@@ -627,10 +651,6 @@ public final class FailedSaveCardViewController: CardContentViewController {
 
 extension FailedSaveCardViewController: WKNavigationDelegate {
 
-    /// The card is a window onto ONE page — the URL bar under it names that page,
-    /// and a tapped link that navigated in place would make the bar wrong. A link
-    /// tap opens full screen instead, where there's chrome to explain where you
-    /// are and a way back.
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let navigation, navigation === pageNavigation else { return }
         checkPreview(in: webView, navigation: navigation, retryIfEmpty: true)
@@ -648,6 +668,7 @@ extension FailedSaveCardViewController: WKNavigationDelegate {
             guard let self, navigation === self.pageNavigation else { return }
             if value as? Bool == true {
                 self.showPreviewStatus(nil)
+                self.cachePreview(in: webView, navigation: navigation)
             } else if retryIfEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak webView] in
                     guard let self, let webView, navigation === self.pageNavigation else { return }
@@ -659,9 +680,32 @@ extension FailedSaveCardViewController: WKNavigationDelegate {
         }
     }
 
+    private func cachePreview(in webView: WKWebView?, navigation: WKNavigation) {
+        guard !showingArchive, shouldCachePreview, let url = model.url else { return }
+        webView?.createWebArchiveData { [weak self] result in
+            guard let self, navigation === self.pageNavigation,
+                  case .success(let data) = result, data.count <= 6 * 1024 * 1024 else { return }
+            Self.previewCache.setObject(data as NSData, forKey: url as NSURL, cost: data.count)
+        }
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse {
+            let cacheControl = response.value(forHTTPHeaderField: "Cache-Control") ?? ""
+            shouldCachePreview = (200..<300).contains(response.statusCode)
+                && !cacheControl.localizedCaseInsensitiveContains("no-store")
+        }
+        decisionHandler(.allow)
+    }
+
     public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        guard navigation == nil || navigation === pageNavigation else { return }
+        guard webView === self.webView, let navigation, navigation === pageNavigation else { return }
         pageNavigation = nil
+        if !showingArchive, let url = model.url, loadCachedPage(url, in: webView) { return }
         showPreviewUnavailable()
     }
 
@@ -680,13 +724,23 @@ extension FailedSaveCardViewController: WKNavigationDelegate {
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        guard navigationAction.navigationType == .linkActivated,
-              let url = navigationAction.request.url else {
+        guard navigationAction.navigationType == .linkActivated else {
             decisionHandler(.allow)
             return
         }
         decisionHandler(.cancel)
-        WebPageViewController.present(url: url, from: self)
+        guard let url = navigationAction.request.url,
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
+        else { return }
+
+        // Prefer the Safari app even when another browser is the system default.
+        if scheme == "https", let safariURL = URL(string: "x-safari-" + url.absoluteString) {
+            UIApplication.shared.open(safariURL) { opened in
+                if !opened { UIApplication.shared.open(url) }
+            }
+        } else {
+            UIApplication.shared.open(url)
+        }
     }
 }
 

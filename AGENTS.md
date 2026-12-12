@@ -30,7 +30,7 @@ Luna is a family of native apps (UIKit, deployment target iOS 26).
   (with optional local eviction), or on a user-owned Mac. AWS/S3-compatible
   providers and hosted Luna infrastructure are deferred.
 
-- **Luna Reminders** (`com.hsanabria.luna.reminders`, target `LunaReminders`) —
+- **Luna Wallpaper** (`com.hsanabria.luna.reminders`, target `LunaReminders`) —
   an EventKit reminder workspace and Lock Screen wallpaper editor with Shortcuts
   actions for reminders, lists, and wallpaper generation. See
   `claudedocs/reminders.md`.

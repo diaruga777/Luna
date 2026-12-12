@@ -301,7 +301,7 @@ struct CreateLunaReminderIntent: AppIntent {
 
 struct ClearReminderChangeNotificationsIntent: AppIntent {
     static let title: LocalizedStringResource = "Clear Trigger Notifications"
-    static let description = IntentDescription("Clear Live Widget Wallpapers trigger notifications from Notification Center.")
+    static let description = IntentDescription("Clear Luna Wallpaper trigger notifications from Notification Center.")
 
     func perform() async throws -> some IntentResult {
         await ReminderChangeNotifications.clearDelivered()

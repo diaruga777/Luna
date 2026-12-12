@@ -55,28 +55,26 @@ Luna's source viewer.
 { "api": 1, "url": "https://example.com/the-page", "kind": "article" }
 */
 {
-  "recipe": { "url": "https://example.com/the-page?output=amp",
-              "headers": { "user-agent": "googlebot" },
-              "javascript": "return document.querySelector('article').outerHTML" },
-  "content": { "kind": "article", "title": "…", "html": "<p>…</p>" }
+  "recipe": { "url": "https://example.com/the-page",
+              "javascript": "document.querySelector('article')?.outerHTML || ''" }
 }
 ```
 
-Header: `api` must be 1, `url` is the page the user saved (absolute http or
-https), `kind` is `article` / `media` / `product` and must equal the content's
-kind, and `note` is optional free text (≤ 300 characters) kept for diagnostics.
+The header carries API version 1, the absolute HTTP(S) URL the user saved, and
+the kind (`article` or `product`). An optional `note` of up to 300 characters
+appears in diagnostics. The body must include a recipe, content, or both.
 
-`content` is required and is exactly a plugin `PluginModel` of that kind — the
-same decoder and the same caps, so a title over 300 characters or an `ftp://`
-asset is refused here for the same reason it is refused from a plugin.
+A recipe gives Luna a URL and optional extraction script to run on the page.
+Luna first validates the URL and request headers, then runs the recipe and
+passes the result through its ingest pipeline. Scripts must be JavaScript
+expressions that evaluate to a string, up to 8 KiB. `returns` is `html` by
+default and also accepts `json` for JSON-LD. Optional headers are `user-agent`,
+`referer` and `accept-language`. The share extension queues a recipe-only
+file for recovery when Luna next comes to the foreground.
 
-`recipe` is optional: a replayable way to reach the page, so Luna can learn a
-host rule instead of only adopting one answer. `url` is absolute http(s);
-`headers` keeps `user-agent`, `referer` and `accept-language` and **drops**
-everything else rather than failing — a model that adds `cookie` should lose
-the header, not the recovery; `javascript` is at most 8 KiB and must return a
-string; `returns` is `html` (the default), `json` or `mediaURL`. Whoever
-replays the recipe validates its destination against its own rules.
+Existing replies can provide `content` as a plugin `PluginModel` of the
+header's kind. Luna applies the same decoder and caps as it does for a plugin,
+and uses the content as a fallback if the recipe fails.
 
 ## The types
 

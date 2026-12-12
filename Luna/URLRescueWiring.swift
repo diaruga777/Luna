@@ -31,10 +31,8 @@ enum URLRescueWiring {
         // `NoRecipeReplay`, which is why this is a witness.
         RecoveryFileApplier.recipeReplay = RecoveryRecipeReplay()
 
-        // An extension adopted a recovery file's content and kept its recipe.
-        // Replaying it here teaches the host rule the extension could not, and
-        // the save it came with is already recovered — so the result is
-        // discarded on purpose.
+        // The extension queues recipes for the app to learn from, or to apply
+        // to the save when the reply contains only a recipe.
         drainPendingRecipes()
         NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -46,9 +44,15 @@ enum URLRescueWiring {
         guard !rows.isEmpty else { return }
         let runner = RecoveryRecipeRunner()
         Task {
+            await AppLaunchServices.shared.waitUntilReady()
             for row in rows {
                 guard let recipe = row.recipe, let pageURL = row.pageURL else { continue }
-                _ = await runner.run(recipe, pageURL: pageURL)
+                if let kind = row.recoveryKind {
+                    _ = await RecoveryFileApplier.shared.apply(
+                        LunaRecoveryFile(url: pageURL, kind: kind, recipe: recipe))
+                } else {
+                    _ = await runner.run(recipe, pageURL: pageURL)
+                }
             }
         }
     }

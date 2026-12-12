@@ -9,14 +9,9 @@ import LunaModels
 import LunaStorage
 
 /// The extensions' half of the Luna file intake seam: a recovery file shared
-/// into the share or action extension becomes a save right there, without the
-/// user opening Luna (`claudedocs/luna-file.md`).
-///
-/// Two things differ from the app. The extension links no rescue engine, so the
-/// file's recipe cannot be replayed here — it is kept for the app to learn a
-/// host rule from. And the save is written and shown through
-/// `ShareSurfaceDriver`, so the user sees the ordinary saved surface for that
-/// kind rather than a second, recovery-shaped one.
+/// into the share or action extension can be saved from embedded content.
+/// The extension queues any recipe for the app to replay. A file containing
+/// only a recipe is applied when Luna comes to the foreground.
 @MainActor
 public final class ExtensionRecoveryFileIntake: LunaRecoveryFileHandling {
 
@@ -26,7 +21,12 @@ public final class ExtensionRecoveryFileIntake: LunaRecoveryFileHandling {
         guard let host = ShareViewController.activeSurface else { return }
         if let recipe = file.recipe {
             PendingRecoveryRecipeStore.shared.append(PendingRecoveryRecipe(
-                pageURL: file.url, recipe: recipe, dateWritten: Date()))
+                pageURL: file.url, recipe: recipe, dateWritten: Date(),
+                recoveryKind: file.content == nil ? file.kind : nil))
+        }
+        if file.content == nil, file.recipe != nil {
+            host.completeSilently()
+            return
         }
         Task { @MainActor in
             guard let outcome = await RecoveryContentAdoption.outcome(for: file) else {

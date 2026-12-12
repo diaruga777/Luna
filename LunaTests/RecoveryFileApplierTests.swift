@@ -165,6 +165,20 @@ final class RecoveryFileApplierTests: XCTestCase {
         XCTAssertTrue(adopter.adoptedURLs.isEmpty, "the content is the fallback, not the first try")
     }
 
+    func testARecipeOnlyFileRecoversTheExistingSave() async {
+        let item = failedItem()
+        let replay = StubRecipeReplay(canReplay: true, succeeds: true)
+        RecoveryFileApplier.recipeReplay = replay
+        let recipe = LunaRecoveryRecipe(url: pageURL)
+        let file = LunaRecoveryFile(url: pageURL, kind: .article, recipe: recipe)
+
+        let result = await makeApplier().apply(file)
+
+        XCTAssertEqual(result, .recovered(itemID: item.id))
+        XCTAssertEqual(replay.replayed, [pageURL])
+        XCTAssertTrue(adopter.adoptedURLs.isEmpty)
+    }
+
     func testAFailedRecipeFallsBackToTheContent() async {
         let item = failedItem()
         RecoveryFileApplier.recipeReplay = StubRecipeReplay(canReplay: true, succeeds: false)

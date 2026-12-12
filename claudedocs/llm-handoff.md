@@ -18,10 +18,11 @@ carries the answer back.
 3. It records the hand-off (`LLMHandoffStore`) and opens the provider's link
    (`LLMDeepLink`). The card flips to **waiting** and says which file extension
    to look for in the reply.
-4. The model answers with one `luna-recovery` file. The user taps it, or shares
-   it into Luna, or long-presses the code block and shares it as text.
-5. `RecoveryFileApplier` applies it, the record is cleared, and the deck lands on
-   the recovered save.
+4. The model returns an extraction recipe as a `luna-recovery` file. If it can
+   only provide text, the user can share the recovery source into Luna.
+5. Luna fetches and extracts the page using the recipe. When the file comes
+   through the share extension, opening Luna runs the queued recipe. A
+   successful recovery clears the hand-off record.
 
 A record expires after 24 hours. A card cannot say "waiting" forever for a reply
 the user abandoned.

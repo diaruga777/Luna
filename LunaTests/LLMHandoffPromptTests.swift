@@ -29,7 +29,7 @@ final class LLMHandoffPromptTests: XCTestCase {
 
     func testRecoveryPromptNamesTheAppsOwnExtensionAndTheHeader() {
         let prompt = LLMHandoffPrompts.recovery(url: longURL, app: .reader, failure: failure)
-        XCTAssertTrue(prompt.contains("\"<title>.lunar\""))
+        XCTAssertTrue(prompt.contains("\"recovery.lunar\""))
         XCTAssertTrue(prompt.contains("/* luna-recovery"))
         XCTAssertTrue(prompt.contains("\"url\":\"\(longURL.absoluteString)\""))
         XCTAssertTrue(prompt.contains("What went wrong: \(failure)."))
@@ -41,20 +41,14 @@ final class LLMHandoffPromptTests: XCTestCase {
         XCTAssertFalse(reader.contains("\"kind\":\"product\""))
         XCTAssertFalse(reader.contains("What went wrong"), "no failure line without a reason")
 
-        let video = LLMHandoffPrompts.recovery(url: longURL, app: .downloader, failure: nil)
-        XCTAssertTrue(video.contains("\"kind\" is \"media\""))
-        XCTAssertTrue(video.contains("\"<title>.lunad\""))
-
         let price = LLMHandoffPrompts.recovery(url: longURL, app: .priceTracker, failure: nil)
         XCTAssertTrue(price.contains("\"kind\" is \"product\""))
-        XCTAssertTrue(price.contains("\"<title>.lunas\""))
+        XCTAssertTrue(price.contains("\"recovery.lunas\""))
 
         let central = LLMHandoffPrompts.recovery(url: longURL, app: .luna, failure: nil)
         XCTAssertTrue(central.contains("Decide \"kind\" from the page"))
-        for kind in ["article", "product", "media"] {
-            XCTAssertTrue(central.contains("\"kind\":\"\(kind)\""), kind)
-        }
-        XCTAssertTrue(central.contains("\"<title>.luna\""))
+        XCTAssertTrue(central.contains("\"article\" or \"product\""))
+        XCTAssertTrue(central.contains("\"recovery.luna\""))
     }
 
     func testRecoveryPromptBoundsAnOverlongFailureSentence() {
@@ -64,9 +58,16 @@ final class LLMHandoffPromptTests: XCTestCase {
         XCTAssertTrue(prompt.contains("…"), "a cut is marked, not silent")
     }
 
-    func testEveryPromptRequiresTheSameBinaryAttachmentWithoutTextFallback() {
+    func testRecoveryOffersAnImportableFallbackAndAsksForARecipe() {
+        let prompt = LLMHandoffPrompts.recovery(url: longURL, app: .luna, failure: failure)
+        XCTAssertTrue(prompt.contains("Return the extraction recipe even when the article text is copyrighted."))
+        XCTAssertTrue(prompt.contains("UTF-8 text file or in one code block"))
+        XCTAssertTrue(prompt.contains("bytes.fromhex('894c554e410d0a1a0a01') + zlib.compress(source.encode('utf-8'))"))
+        XCTAssertFalse(prompt.contains("Copy text verbatim"))
+    }
+
+    func testPluginPromptsRequireTheSameBinaryAttachmentWithoutTextFallback() {
         let prompts = [
-            LLMHandoffPrompts.recovery(url: longURL, app: .luna, failure: failure),
             LLMHandoffPrompts.pluginCreation(description: "Save recipes", host: nil),
             LLMHandoffPrompts.pluginCorrection(description: "Save recipes", host: nil, errors: ["Missing hook"])
         ]

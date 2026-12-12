@@ -29,7 +29,8 @@ public enum RecoveryContentAdoption {
     /// or the adopter kept nothing.
     public static func outcome(for file: LunaRecoveryFile) async -> Outcome? {
         let adopted: PluginAdoptedOutcome
-        switch file.content.resolvingRelativeURLs(against: file.url) {
+        guard let content = file.content else { return nil }
+        switch content.resolvingRelativeURLs(against: file.url) {
         case let .article(article):
             guard let adopter = PluginModelAdopters.article else { return nil }
             adopted = await adopter.adopt(

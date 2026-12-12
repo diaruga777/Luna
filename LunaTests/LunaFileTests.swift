@@ -114,14 +114,25 @@ final class LunaFileTests: XCTestCase {
         XCTAssertEqual(outcome, .failure(.kindMismatch(header: .product, content: .article)))
     }
 
-    func testContentIsRequired() throws {
+    func testContentOrRecipeIsRequired() throws {
         let outcome = try recoveryOutcome(
             header: #"{ "api": 1, "url": "https://example.com/p", "kind": "article" }"#,
-            body: #"{ "recipe": { "url": "https://example.com/amp" } }"#)
+            body: "{}")
         guard case .failure(.missingField(let field, _)) = outcome else {
             return XCTFail("expected the missing content field, got \(outcome)")
         }
         XCTAssertEqual(field, "content")
+    }
+
+    func testRecipeCanRecoverAnArticleWithoutEmbeddedContent() throws {
+        let file = recoveryFile(
+            header: #"{ "api": 1, "url": "https://example.com/story", "kind": "article" }"#,
+            body: #"{ "recipe": { "url": "https://example.com/story", "javascript": "document.querySelector('article').outerHTML" } }"#)
+        let parsed = try XCTUnwrap(LunaFileIntake.classify(text: file)).get()
+        guard case .recovery(let recovery) = parsed else { return XCTFail("expected recovery file") }
+        XCTAssertNil(recovery.content)
+        XCTAssertEqual(recovery.recipe?.url, recovery.url)
+        XCTAssertEqual(recovery.recipe?.returns, .html)
     }
 
     func testOnlyFormatOneIsRead() throws {

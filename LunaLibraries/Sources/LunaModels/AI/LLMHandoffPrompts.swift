@@ -48,43 +48,34 @@ public enum LLMHandoffPrompts {
             parts.append("What went wrong: \(failure).")
         }
         parts.append("""
-        Recover it for me. Open the URL yourself. If it is blocked, try its print, AMP or mobile variant, its canonical URL, a Web Archive copy (web.archive.org), or search for its title. Never invent content: if you truly cannot read the page, say so instead of guessing.
+        Inspect the original URL and identify a way for Luna to fetch and extract the full page itself. Prefer the original URL when it loads. If the HTML extractor missed the body, give Luna a JavaScript expression using selectors or structured data you verified on the page. If needed, check a canonical, print, AMP, or archived copy. Return the extraction recipe even when the article text is copyrighted. Do not quote, summarize, or invent an article body.
 
-        Reply with ONE file named "<title>.\(ext)" and nothing else.
-        \(binaryDeliveryInstructions)
-        The source to encode is:
+        Create a downloadable "recovery.\(ext)" file with your code tool.
+        \(recoveryDeliveryInstructions)
+        Source format:
 
         /* luna-recovery
         {"api":1,"url":"\(link)","kind":"<kind>"}
         */
-        {"content":<content>,"recipe":<recipe>}
+        {"recipe":{"url":"https://…","javascript":"document.querySelector('article')?.outerHTML || ''"}}
 
         \(kindGuidance(for: app))
 
-        "recipe" is optional. Include it when a different route got you the page, so Luna can fetch it that way itself: {"url":"https://…","headers":{"user-agent":"googlebot","referer":"…"},"javascript":"…"}. The url must be on the same site, or on web.archive.org or r.jina.ai. Allowed headers: user-agent (iphone_safari, desktop_safari, googlebot, facebook_crawler, or a literal string), referer, accept-language. javascript is optional, under 8 KB, runs on that page in a browser and must return the content HTML as a string. Omit the key entirely when there is no recipe.
+        Keep the header URL exactly as shown. Set recipe.url to the verified URL on the same site or web.archive.org. Replace the example script with a verified expression (under 8 KB) returning complete article HTML including its title, or omit javascript if the URL alone is enough. For a product script, set recipe.returns to "json" and return a schema.org Product JSON-LD string with name and Offer price and priceCurrency. Optional recipe.headers: user-agent, referer, accept-language.
 
-        Source rules: valid UTF-8 JSON after the header, no comments or Markdown. Copy text verbatim; never summarize or paraphrase.
+        Use valid JSON after the header. Ask me to open Luna after sharing the file so it can run the recipe. If you cannot verify a working recipe, say what prevented it rather than making up a file.
         """)
         return parts.joined(separator: "\n")
     }
 
     private static func kindGuidance(for app: LunaApp) -> String {
-        let article = """
-        article: {"kind":"article","title":"…","author":"…","publishedAt":"YYYY-MM-DD","language":"en","leadImageURL":"https://…","html":"<p>…</p>"}. html is the COMPLETE body as clean HTML (p, h2, h3, blockquote, ul, ol, li, img with absolute src, a with absolute href), verbatim, with no navigation, ads, related links or comments.
-        """
-        let product = """
-        product: {"kind":"product","name":"…","price":{"amount":"129.99","currency":"USD"},"imageURL":"https://…","brand":"…"}. Copy the current price exactly as shown: amount is digits with a dot, currency is ISO 4217.
-        """
         switch app {
         case .reader:
-            return "\"kind\" is \"article\" (Luna Reader saves articles). \"content\" is:\n" + article
+            return "\"kind\" is \"article\"."
         case .priceTracker:
-            return "\"kind\" is \"product\" (Luna Price Tracker tracks products). \"content\" is:\n" + product
-        case .luna, .vault, .writer, .downloader:
-            return """
-            Decide "kind" from the page: article for a readable piece or product for one item with a current price. Use the same value in the header and in "content". "content" is one of:
-            \(article)\(product)
-            """
+            return "\"kind\" is \"product\"."
+        default:
+            return "Decide \"kind\" from the page: \"article\" or \"product\"."
         }
     }
 
@@ -171,7 +162,11 @@ public enum LLMHandoffPrompts {
         """
     }
 
-    /// Shared byte-level contract for recovery, plugin creation, and correction.
+    private static let recoveryDeliveryInstructions = """
+    Encode the UTF-8 source (max 1 MiB) using Python: import zlib; data = bytes.fromhex('894c554e410d0a1a0a01') + zlib.compress(source.encode('utf-8')); write data in 'wb' mode and link the result. If binary file creation is unavailable, return the complete source as a UTF-8 text file or in one code block that I can share into Luna.
+    """
+
+    /// Binary delivery contract for plugin creation and correction.
     private static let binaryDeliveryInstructions = """
     Create a BINARY attachment with your code tool, MIME application/octet-stream. source is the complete UTF-8 source below (max 1 MiB). Python: import zlib; data = bytes.fromhex('894c554e410d0a1a0a01') + zlib.compress(source.encode('utf-8')); write data in 'wb' mode. No plaintext, Base64, ZIP or code-block fallback. If binary attachments are unavailable, say so.
     """

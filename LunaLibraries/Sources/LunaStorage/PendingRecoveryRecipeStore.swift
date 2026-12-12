@@ -20,10 +20,12 @@ public struct PendingRecoveryRecipe: Codable, Equatable, Sendable {
     public let javascript: String?
     public let returns: String
     public let dateWritten: Date
+    public let recoveryKind: PluginModelKind?
 
     public init(
         pageURLString: String, recipeURLString: String, headers: [String: String],
-        javascript: String?, returns: String, dateWritten: Date
+        javascript: String?, returns: String, dateWritten: Date,
+        recoveryKind: PluginModelKind? = nil
     ) {
         self.pageURLString = pageURLString
         self.recipeURLString = recipeURLString
@@ -31,14 +33,18 @@ public struct PendingRecoveryRecipe: Codable, Equatable, Sendable {
         self.javascript = javascript
         self.returns = returns
         self.dateWritten = dateWritten
+        self.recoveryKind = recoveryKind
     }
 
-    public init(pageURL: URL, recipe: LunaRecoveryRecipe, dateWritten: Date) {
+    public init(
+        pageURL: URL, recipe: LunaRecoveryRecipe, dateWritten: Date,
+        recoveryKind: PluginModelKind? = nil
+    ) {
         self.init(
             pageURLString: pageURL.absoluteString,
             recipeURLString: recipe.url.absoluteString,
             headers: recipe.headers, javascript: recipe.javascript,
-            returns: recipe.returns.rawValue, dateWritten: dateWritten)
+            returns: recipe.returns.rawValue, dateWritten: dateWritten, recoveryKind: recoveryKind)
     }
 
     /// The recipe again, or nil when the row no longer parses as one.
@@ -54,9 +60,8 @@ public struct PendingRecoveryRecipe: Codable, Equatable, Sendable {
 
 /// The recipes waiting for the app, in `pendingRecipes.json`.
 ///
-/// The app drains this on foreground and replays each recipe for ONE reason:
-/// to learn a host rule the next failure on that site can replay. The save the
-/// recipe came with is already recovered, and is never touched again.
+/// The app drains this on foreground. A row with a recovery kind still needs
+/// to recover its save. Older rows only need to teach the app a host rule.
 public final class PendingRecoveryRecipeStore {
     public static let shared = PendingRecoveryRecipeStore()
 

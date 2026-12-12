@@ -5,8 +5,8 @@
 
 import Foundation
 
-/// A replayable way to reach the page, written beside the content so Luna can
-/// learn a host rule instead of only adopting one answer
+/// A replayable way to reach the page and learn a host rule, with optional
+/// fallback content in the recovery file
 /// (`claudedocs/luna-file.md`).
 ///
 /// The recipe is a REQUEST, not a result: whoever applies it validates the URL
@@ -45,8 +45,7 @@ public struct LunaRecoveryRecipe: Equatable, Sendable {
     }
 }
 
-/// A `luna-recovery` Luna file: the page it recovers, the content Luna adopts,
-/// and an optional recipe to replay first.
+/// A `luna-recovery` Luna file carries the page and a recipe, content, or both.
 public struct LunaRecoveryFile: Equatable, Sendable {
     /// The format version this parser reads.
     public static let supportedAPIVersion = 1
@@ -57,12 +56,12 @@ public struct LunaRecoveryFile: Equatable, Sendable {
     public let kind: PluginModelKind
     /// Free text for diagnostics. Shown nowhere.
     public let note: String?
-    public let content: PluginModel
+    public let content: PluginModel?
     public let recipe: LunaRecoveryRecipe?
 
     public init(
         url: URL, kind: PluginModelKind, note: String? = nil,
-        content: PluginModel, recipe: LunaRecoveryRecipe? = nil
+        content: PluginModel? = nil, recipe: LunaRecoveryRecipe? = nil
     ) {
         self.url = url
         self.kind = kind
@@ -122,8 +121,8 @@ public struct LunaRecoveryFile: Equatable, Sendable {
         } catch {
             return .failure(.bodyNotJSON(detail: error.localizedDescription))
         }
-        guard body.content.kind == kind else {
-            return .failure(.kindMismatch(header: kind, content: body.content.kind))
+        if let content = body.content, content.kind != kind {
+            return .failure(.kindMismatch(header: kind, content: content.kind))
         }
         return .success(LunaRecoveryFile(
             url: url, kind: kind, note: note, content: body.content, recipe: body.recipe))
@@ -131,18 +130,18 @@ public struct LunaRecoveryFile: Equatable, Sendable {
 
     /// The object below the header's `*/`.
     private struct Body: Decodable {
-        let content: PluginModel
+        let content: PluginModel?
         let recipe: LunaRecoveryRecipe?
 
         private enum CodingKeys: String, CodingKey { case content, recipe }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            guard container.contains(.content) else {
+            content = try container.decodeIfPresent(PluginModel.self, forKey: .content)
+            recipe = try container.decodeIfPresent(LunaRecoveryRecipe.self, forKey: .recipe)
+            guard content != nil || recipe != nil else {
                 throw LunaFileError.missingField(field: "content", line: 0)
             }
-            content = try container.decode(PluginModel.self, forKey: .content)
-            recipe = try container.decodeIfPresent(LunaRecoveryRecipe.self, forKey: .recipe)
         }
     }
 }

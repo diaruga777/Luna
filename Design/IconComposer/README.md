@@ -25,16 +25,16 @@ The export helper makes an opaque 1024-pixel app-icon master and the
 the system mask before compositing the Icon Composer render; the moon and glass
 remain rendered from the shared artwork.
 
-Luna Wallpaper uses the same moon and glass artwork with a muted teal tint and
-its three-row checklist. Export the default iOS 26 design and flatten it into
-the Reminders asset catalog:
+Luna Wallpaper pairs the shared moon and teal glass with a stylized iPhone
+Lock Screen. Edit `Assets/Lock Screen.svg` inside the Icon Composer package,
+then export the default iOS 26 design for the `LunaReminders` target.
 
 ```sh
-"$ICTOOL" "Design/IconComposer/Luna Reminders.icon" --export-image \
-  --output-file /tmp/reminders-icon.png --platform iOS --rendition Default \
+"$ICTOOL" "Design/IconComposer/Luna Wallpaper.icon" --export-image \
+  --output-file /tmp/wallpaper-icon.png --platform iOS --rendition Default \
   --width 1024 --height 1024 --scale 1 --design-generation 26
-swift scripts/export_reminders_icon.swift /tmp/reminders-icon.png \
-  LunaReminders/Assets.xcassets/AppIcon.appiconset/Reminders.png
+swift scripts/export_reminders_icon.swift /tmp/wallpaper-icon.png \
+  LunaReminders/Assets.xcassets/AppIcon.appiconset/Wallpaper.png
 ```
 
 Set `ICTOOL` to `Contents/Executables/ictool` inside Xcode 27's Icon Composer app.

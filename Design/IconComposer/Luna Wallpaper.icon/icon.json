@@ -29,10 +29,10 @@
               }
             }
           },
-          "image-name": "Checklist.svg",
-          "name": "Checklist",
+          "image-name": "Lock Screen.svg",
+          "name": "Lock Screen",
           "position": {
-            "scale": 1.2,
+            "scale": 1,
             "translation-in-points": [
               0,
               100

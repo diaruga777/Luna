@@ -22,6 +22,7 @@ final class CalendarSources: UITableViewController {
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
+        navigationItem.leftBarButtonItem?.accessibilityIdentifier = "calendar-sheet-close"
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 58
         loadSources()
@@ -206,6 +207,7 @@ final class CalendarInvitations: UITableViewController {
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
+        navigationItem.leftBarButtonItem?.accessibilityIdentifier = "calendar-sheet-close"
         segment.selectedSegmentIndex = 0
         segment.addAction(UIAction { [weak self] _ in self?.refresh() }, for: .valueChanged)
         navigationItem.titleView = segment

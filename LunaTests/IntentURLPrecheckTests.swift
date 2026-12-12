@@ -23,7 +23,7 @@ final class IntentURLPrecheckTests: XCTestCase {
         for value in [
             "https://example.com/article",
             "https://www.tiktok.com/@luna/video/123",
-            "https://www.youtube.com/watch?v=abc123",
+            "https://www.tiktok.com/watch?v=abc123",
             "https://www.amazon.com/dp/B000000000",
         ] {
             guard case let .handleable(urlString) = IntentURLPrecheck.verdict(
@@ -69,7 +69,7 @@ final class IntentURLPrecheckTests: XCTestCase {
             IntentURLPrecheck.predictedOwner(forKind: .document(type: "pdf")), .reader)
         XCTAssertEqual(
             IntentURLPrecheck.predictedOwner(
-                forKind: .video(.youtube, itemID: "abc")), .downloader)
+                forKind: .video(.tiktok, itemID: "abc")), .downloader)
         XCTAssertEqual(
             IntentURLPrecheck.predictedOwner(
                 forKind: .social(.x, itemID: "1")), .downloader)

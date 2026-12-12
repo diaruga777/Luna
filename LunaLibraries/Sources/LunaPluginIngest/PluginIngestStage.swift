@@ -211,17 +211,6 @@ public final class PluginIngestStage: PluginIngestStaging {
         let model = raw.resolvingRelativeURLs(against: input.url)
         let adopted: PluginAdoptedOutcome
         switch model {
-        case let .media(media):
-            guard let adopter = PluginModelAdopters.media else { return .continueWalk }
-            // A plugin that named the item in `classify` need not repeat it in
-            // the Model: it is the same item, and the card reads the id.
-            let identified = media.itemID == nil && claim.itemID != nil
-                ? MediaModel(
-                    title: media.title, author: media.author,
-                    thumbnailURL: media.thumbnailURL, platform: media.platform,
-                    itemID: claim.itemID, assets: media.assets, expiresAt: media.expiresAt)
-                : media
-            adopted = await adopter.adopt(identified, url: input.url, pluginID: plugin.id)
         case let .article(article):
             guard let adopter = PluginModelAdopters.article else { return .continueWalk }
             adopted = await adopter.adopt(
@@ -252,9 +241,6 @@ public final class PluginIngestStage: PluginIngestStaging {
         }
 
         switch (adopted, outcome) {
-        case let (.media(assets, _, _, _, _), _):
-            SaveDiagnostics.record(
-                "plugin \(plugin.id): adopted \(assets.count) media asset(s)", category: "plugin")
         case let (_, .article(content, _)):
             SaveDiagnostics.record(
                 "plugin \(plugin.id): adopted an article, \(content.bodyTextLength)ch",

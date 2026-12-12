@@ -74,7 +74,7 @@ final class PluginPriceRefreshTests: XCTestCase {
     }
 
     func testAPluginThatNoLongerProducesProductsIsNotAsked() async {
-        let invoker = self.invoker(id: "p", produces: [.media])
+        let invoker = self.invoker(id: "p", produces: [.article])
         invoker.ingestAnswers["p"] = .json("""
             {"kind":"product","name":"T","price":{"amount":"5","currency":"USD"}}
             """)

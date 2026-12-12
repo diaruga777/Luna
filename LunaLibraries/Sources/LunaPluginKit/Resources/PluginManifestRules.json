@@ -25,7 +25,6 @@
   },
   "kinds": [
     "article",
-    "media",
     "product"
   ],
   "capabilities": [
@@ -37,7 +36,6 @@
     "files",
     "crypto",
     "browser",
-    "downloads",
     "settings",
     "ui",
     "mail",
@@ -87,11 +85,6 @@
       "text",
       "html",
       "json"
-    ],
-    "media": [
-      "url",
-      "json",
-      "file"
     ],
     "product": [
       "url",

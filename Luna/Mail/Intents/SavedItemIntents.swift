@@ -5,7 +5,6 @@ import LunaAppConfig
 import LunaAudioPlayback
 import LunaIntents
 import LunaModels
-import LunaMediaDownload
 import UniformTypeIdentifiers
 import LunaStorage
 import LunaSaves
@@ -47,13 +46,13 @@ enum SavedItemKind: String, AppEnum {
     case article, media, product, link
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Saved Item Type"
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .article: "Articles and Documents", .media: "Videos, Images and Social Posts",
+        .article: "Articles and Documents", .media: "Social Links",
         .product: "Shopping Items", .link: "Web Links"
     ]
     var displayName: String {
         switch self {
         case .article: return "Article or Document"
-        case .media: return "Video, Image or Social Post"
+        case .media: return "Social Link"
         case .product: return "Shopping Item"
         case .link: return "Web Link"
         }
@@ -68,7 +67,7 @@ struct FindSavedItemsIntent: AppIntent {
     @Parameter(title: "Search", description: "Words in the saved title or URL. Leave blank to include all titles.") var search: String?
     @Parameter(title: "Item ID", description: "The ID property of a Saved Item or Data Change. Leave blank to use the search filters.") var itemID: String?
     @Parameter(title: "Saved After") var after: Date?
-    @Parameter(title: "Item Type", description: "Articles includes imported documents. Videos, Images and Social Posts includes all saved media and social links. Leave blank for all types.") var kind: SavedItemKind?
+    @Parameter(title: "Item Type", description: "Articles includes imported documents. Social Links includes all saved media and social links. Leave blank for all types.") var kind: SavedItemKind?
     @Parameter(title: "Include Archived", default: false) var includeArchived: Bool
     @Parameter(title: "Unread Only", default: false) var unreadOnly: Bool
     @Parameter(title: "Maximum Results", description: "The most items to return, from 1 to 500.", default: 20, inclusiveRange: (1, 500)) var limit: Int
@@ -203,18 +202,6 @@ struct SaveURLToReaderIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<SavedItemEntity> {
         await AppLaunchServices.shared.waitUntilReady()
         return .result(value: SavedItemEntity(try await ReaderURLSave.save(url)))
-    }
-}
-
-struct GetSavedItemVideoIntent: AppIntent {
-    static var title: LocalizedStringResource = "Get Saved Item Video"
-    static var description = IntentDescription("Get a saved item’s downloaded video as a file for sharing or saving. Download the video in Luna Reader first. Videos stored in Photos require photo library access.")
-    @Parameter(title: "Saved Item", description: "A saved video from Find Saved Items.") var item: SavedItemEntity
-    static var parameterSummary: some ParameterSummary { Summary("Get video from \(\.$item)") }
-    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let exported = try await SavedItemVideoExport.video(saveID: item.id)
-        return .result(value: IntentFile(fileURL: exported.fileURL, filename: exported.fileURL.lastPathComponent,
-                                        type: UTType(filenameExtension: exported.fileURL.pathExtension) ?? .movie))
     }
 }
 struct ShoppingItemPriceEntity: TransientAppEntity {

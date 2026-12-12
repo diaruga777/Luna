@@ -20,7 +20,6 @@ public extension PluginModel {
     /// absolute URL is unchanged.
     func resolvingRelativeURLs(against base: URL) -> PluginModel {
         switch self {
-        case let .media(model): return .media(model.resolvingRelativeURLs(against: base))
         case let .article(model): return .article(model.resolvingRelativeURLs(against: base))
         case let .product(model): return .product(model.resolvingRelativeURLs(against: base))
         }
@@ -36,32 +35,6 @@ public func pluginAbsoluteURL(_ url: URL?, base: URL) -> URL? {
     return URL(string: url.relativeString, relativeTo: base)?.absoluteURL ?? url
 }
 
-public extension MediaAssetSpec {
-    func resolvingRelativeURLs(against base: URL) -> MediaAssetSpec {
-        MediaAssetSpec(
-            url: pluginAbsoluteURL(url, base: base) ?? url,
-            type: type,
-            audioURL: pluginAbsoluteURL(audioURL, base: base),
-            dashManifestURL: pluginAbsoluteURL(dashManifestURL, base: base),
-            thumbnailURL: pluginAbsoluteURL(thumbnailURL, base: base),
-            estimatedBytes: estimatedBytes,
-            headers: headers,
-            timeRange: timeRange,
-            quality: quality)
-    }
-}
-
-public extension MediaModel {
-    func resolvingRelativeURLs(against base: URL) -> MediaModel {
-        MediaModel(
-            title: title, author: author,
-            thumbnailURL: pluginAbsoluteURL(thumbnailURL, base: base),
-            platform: platform, itemID: itemID,
-            assets: assets.map { $0.resolvingRelativeURLs(against: base) },
-            expiresAt: expiresAt)
-    }
-}
-
 public extension ArticleDocumentSpec {
     func resolvingRelativeURLs(against base: URL) -> ArticleDocumentSpec {
         ArticleDocumentSpec(
@@ -73,7 +46,6 @@ public extension ArticleTranscriptionSpec {
     func resolvingRelativeURLs(against base: URL) -> ArticleTranscriptionSpec {
         ArticleTranscriptionSpec(
             url: pluginAbsoluteURL(url, base: base) ?? url, type: type,
-            audioURL: pluginAbsoluteURL(audioURL, base: base),
             headers: headers, expiresAt: expiresAt)
     }
 }
@@ -109,40 +81,6 @@ public extension ProductModel {
 
 // MARK: - Value initializers
 
-public extension MediaAssetSpec {
-    init(
-        url: URL, type: AssetType, audioURL: URL? = nil, dashManifestURL: URL? = nil,
-        thumbnailURL: URL? = nil, estimatedBytes: Int64? = nil,
-        headers: [String: String] = [:], timeRange: TimeRange? = nil, quality: String? = nil
-    ) {
-        self.url = url
-        self.type = type
-        self.audioURL = audioURL
-        self.dashManifestURL = dashManifestURL
-        self.thumbnailURL = thumbnailURL
-        self.estimatedBytes = estimatedBytes
-        self.headers = headers
-        self.timeRange = timeRange
-        self.quality = quality
-    }
-}
-
-public extension MediaModel {
-    init(
-        title: String? = nil, author: String? = nil, thumbnailURL: URL? = nil,
-        platform: String? = nil, itemID: String? = nil, assets: [MediaAssetSpec],
-        expiresAt: Date? = nil
-    ) {
-        self.title = title
-        self.author = author
-        self.thumbnailURL = thumbnailURL
-        self.platform = platform
-        self.itemID = itemID
-        self.assets = assets
-        self.expiresAt = expiresAt
-    }
-}
-
 public extension ArticleDocumentSpec {
     init(url: URL, type: DocumentType, headers: [String: String] = [:]) {
         self.url = url
@@ -153,12 +91,11 @@ public extension ArticleDocumentSpec {
 
 public extension ArticleTranscriptionSpec {
     init(
-        url: URL, type: MediaType, audioURL: URL? = nil,
+        url: URL, type: MediaType,
         headers: [String: String] = [:], expiresAt: Date? = nil
     ) {
         self.url = url
         self.type = type
-        self.audioURL = audioURL
         self.headers = headers
         self.expiresAt = expiresAt
     }

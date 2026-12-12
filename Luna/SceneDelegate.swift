@@ -82,11 +82,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         window.makeKeyAndVisible()
         mainNavigationController?.installLunarEclipseTransition()
-        if let url = connectionOptions.urlContexts.first?.url,
-           LunaDeepLink.isResolvedMediaLink(url) || LunaDeepLink.isPluginModelLink(url),
-           LunaDeepLink.requestsReturnToSource(url) {
-            AppLaunchTransition.holdForHandoff()
-        }
         AppLaunchTransition.install(in: window)
         AppFirstFrame.perform { AppLaunchServices.shared.start() }
 
@@ -131,32 +126,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
             return
         }
-        if LunaDeepLink.isResolvedMediaLink(url) {
-            // Safari's in-page player already resolved the video and wrote the
-            // assets to the App Group; this link carries no payload, it just
-            // says "drain". An app with no media kind drains nothing — and
-            // nothing could have queued anything for it either.
-            //
-            // This launch exists only to persist the save, start the transfer
-            // and request the Live Activity — the user is going straight back to
-            // Safari — so hold the splash rather than crossfading to a deck they
-            // will never look at.
-            AppLaunchTransition.holdForHandoff()
-            mainNavigationController?.popToRootViewController(animated: false)
-            KindWiring.drainPendingResolvedMedia(
-                returningToSource: LunaDeepLink.requestsReturnToSource(url))
-            return
-        }
         if LunaDeepLink.isPluginModelLink(url) {
             // Safari's plugin walk already ran `ingest` and wrote the Model to
             // the App Group; this link carries no payload, it just says
             // "drain" (`claudedocs/plans/plugin-platform.md` §13.1).
-            if LunaDeepLink.requestsReturnToSource(url) {
-                AppLaunchTransition.holdForHandoff()
-            }
             mainNavigationController?.popToRootViewController(animated: false)
-            KindWiring.drainPendingPluginModels(
-                returningToSource: LunaDeepLink.requestsReturnToSource(url))
+            KindWiring.drainPendingPluginModels()
             return
         }
         if let caseID = LunaDeepLink.pluginRecoveryCaseID(from: url) {
@@ -167,17 +142,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             KindWiring.openPendingPluginRecoveryCase(caseID: caseID)
             return
         }
-        if let scheme = url.scheme, LunaDeepLink.allSchemes.contains(scheme),
-           url.host == "settings", url.path == "/photos" {
-            if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
-                UIApplication.shared.open(settingsURL)
-            }
-            return
-        }
-        if url.host == "media" {
-            openMediaDeepLink(url)
-            return
-        }
         if let saveURL = LunaDeepLink.saveURL(from: url) {
             // Safari's "Finish in Luna". The save runs here, in the foreground,
             // so a plugin that needs a browser step gets one straight away
@@ -186,10 +150,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
         if let articleURL = LunaDeepLink.articleURL(from: url) {
-            // Only Downloader media pill taps carry `&ret=safari`: their Live
-            // Activity continues to show the download after the app returns to
-            // Safari. Reader and Price Tracker cards are their destinations.
-            openReader(articleURL: articleURL, returnsToSource: LunaDeepLink.requestsReturnToSource(url))
+            openReader(articleURL: articleURL)
         }
     }
 
@@ -241,70 +202,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         (root.presentedViewController ?? root).present(alert, animated: true)
     }
 
-    /// The download Live Activity's tap-to-view link: centers the deck on the
-    /// saved item (a local file) or opens it in Photos (a Photos-backed save),
-    /// without a save. Still-downloading or an unknown URL simply lands on the
-    /// deck — today's behavior for any other cold/foreground launch.
-    ///
-    /// The finished card's Share button is the same route plus `&share=1`: it
-    /// centers the card AND raises the system share sheet over the downloaded
-    /// file. Every case that has no file to share (a Photos-backed save, still
-    /// downloading, an unknown URL, an app that links no media kind) reaches
-    /// exactly the behavior above instead.
-    private func openMediaDeepLink(_ url: URL) {
-        guard let urlString = LunaDeepLink.mediaViewURLString(from: url), let nav = mainNavigationController
-        else { return }
-        nav.popToRootViewController(animated: false)
-        guard case let .center(itemID) = KindWiring.mediaDeepLinkAction(forURLString: urlString)
-        else { return }
-        if LunaDeepLink.mediaShareRequested(from: url),
-           let item = SavesStore.shared.item(withID: itemID),
-           let exporter = KindWiring.mediaShareFileExporter {
-            shareDownloadedMedia(item, using: exporter, in: nav)
-        } else {
-            (nav.viewControllers.first as? CardCarouselHostViewController)?.centerCard(onItemID: itemID)
-        }
-    }
-
-    /// Centers the deck on the downloaded item, then hands a materialized copy
-    /// of its file to `UIActivityViewController`. Producing that copy is the
-    /// media kind's job (`MediaShareFileExporting`) and can fail — a file that
-    /// moved to Photos or vanished — in which case this degrades to the plain
-    /// open the link would otherwise have done.
-    private func shareDownloadedMedia(
-        _ item: SavedItem, using exporter: any MediaShareFileExporting,
-        in nav: UINavigationController
-    ) {
-        let deck = nav.viewControllers.first
-        (deck as? CardCarouselHostViewController)?.centerCard(onItemID: item.id)
-        Task { @MainActor in
-            guard let fileURL = await exporter.exportedFileURL(forItemID: item.id) else {
-                (deck as? CardCarouselHostViewController)?.openExternally(item)
-                return
-            }
-            let activity = UIActivityViewController(
-                activityItems: [fileURL], applicationActivities: nil)
-            activity.completionWithItemsHandler = { _, _, _, _ in
-                exporter.discardExportedFile(at: fileURL)
-            }
-            // On iPad this presents as a popover, which needs an anchor; the
-            // centered card is the only thing this launch pointed at.
-            let anchor = deck?.view ?? nav.view
-            activity.popoverPresentationController?.sourceView = anchor
-            activity.popoverPresentationController?.sourceRect = CGRect(
-                x: (anchor?.bounds.midX ?? 0), y: (anchor?.bounds.midY ?? 0),
-                width: 0, height: 0)
-            (nav.presentedViewController ?? nav).present(activity, animated: true)
-        }
-    }
-
     /// Saves the article (if new), then opens it the way tapping its list row does.
     /// A UI-test or debug root has no main navigation controller — nothing to open into.
-    /// `returnsToSource`: a Downloader media pill save bounces back to the
-    /// original https page in Safari once its download has started and its Live
-    /// Activity can report progress — see `SafariReturnPolicy` and
-    /// `claudedocs/safari-extension.md`.
-    private func openReader(articleURL: String, returnsToSource: Bool = false) {
+    private func openReader(articleURL: String) {
         guard let nav = mainNavigationController,
               let normalizedURL = URLUnwrapper.ingestURL(from: articleURL) else { return }
         let urlString = normalizedURL.absoluteString
@@ -326,7 +226,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             let result = await SavesIngestor.shared.handleSavePress(
                 urlString: urlString, page: page)
             let itemID: UUID?
-            var outcome: SafariReturnPolicy.Outcome = .handled
             switch result {
             case .saved(let item),
                  .sentToEreaders(let item),
@@ -345,23 +244,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             nav.popToRootViewController(animated: false)
             guard let itemID, let item = SavesStore.shared.item(withID: itemID)
             else { return }
-            if item.state == .failed { outcome = .failedOrUnsupported }
-            let kind: SafariReturnPolicy.Kind = item.isPriceTracker
-                ? .product
-                : (SavesSectioning.rendersAsReader(item) ? .article : .media)
-            if SafariReturnPolicy.shouldReturn(outcome: outcome, kind: kind, flagged: returnsToSource),
-               let originalURL = URL(string: articleURL) {
-                // The page the user was ON — never `URLUnwrapper`'s resolved
-                // result — and skip the deck-centering leg below: the user
-                // won't see it, and a deck reload right as the app backgrounds
-                // is an animation with no audience.
-                await UIApplication.shared.open(originalURL)
-                return
-            }
             // A Safari (or other app-scheme) handoff lands on the saved card.
             // It must never open the source URL in an in-app browser; that
             // would re-show the page the user just saved instead of Luna's
-            // reader/product/media card. The one deep-link exception is the
+            // saved card. The one deep-link exception is the
             // explicit price-add-seller route handled at the start of `route`.
             (nav.viewControllers.first as? CardCarouselHostViewController)?.centerCard(onItemID: item.id)
         }
@@ -374,7 +260,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// `sceneWillEnterForeground`, which a cold launch runs moments after the
     /// hold is taken.)
     func sceneDidEnterBackground(_ scene: UIScene) {
-        AppLaunchTransition.releaseHandoffHold()
         // A Safari hand-off can leave before any reveal completion. Scene
         // lifecycle apps need this fallback as well as the app delegate's.
         (UIApplication.shared.delegate as? AppDelegate)?.startLaunchMaintenance()

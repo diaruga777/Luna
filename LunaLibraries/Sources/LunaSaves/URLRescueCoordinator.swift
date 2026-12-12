@@ -40,7 +40,7 @@ public final class URLRescueCoordinator {
     /// them differently: a guardrail closes the item for good, while a model
     /// that never got to look leaves the sweep free to try again.
     public enum RescueRunResult: Equatable {
-        /// The item left `.failed` — content recovered, media downloading, or
+        /// The item left `.failed` — content recovered or
         /// handed to the interactive unlock tier.
         case advanced
         /// The model looked and could not recover it.

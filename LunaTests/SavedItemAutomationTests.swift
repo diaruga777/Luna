@@ -1,6 +1,5 @@
 import AppIntents
 import LunaModels
-import LunaMediaDownload
 import LunaStorage
 import XCTest
 @testable import Luna
@@ -11,7 +10,7 @@ final class SavedItemAutomationTests: XCTestCase {
         XCTAssertTrue(SavedItemKind.article.matches(item))
         item.documentType = "pdf"
         XCTAssertTrue(SavedItemKind.article.matches(item))
-        item.platform = .youtube
+        item.platform = .tiktok
         XCTAssertTrue(SavedItemKind.media.matches(item))
         XCTAssertFalse(SavedItemKind.article.matches(item))
         item.state = .link
@@ -32,33 +31,4 @@ final class SavedItemAutomationTests: XCTestCase {
         XCTAssertEqual(checked.storeURL, "https://shop.example/item")
     }
 
-    func testVideoExportResolvesOwnedVideoAndRejectsUnavailableOrDeletedSaves() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = SavesStore(containerURL: root), mediaStore = SavedMediaStore(containerURL: root)
-        let item = store.reserveSaveAttempt(urlString: "https://example.com/clip", at: Date()).item
-        _ = try mediaStore.ensureUndownloaded(id: item.id, sourceURLString: item.urlString, title: "Clip")
-        do {
-            _ = try await SavedItemVideoExport.video(saveID: item.id, store: store, mediaStore: mediaStore) { _ in XCTFail("Undownloaded media must not export"); return nil }
-            XCTFail("Expected unavailable video")
-        } catch { XCTAssertEqual(error as? SavedItemVideoExport.Failure, .notDownloaded) }
-        let source = root.appendingPathComponent("clip.mp4")
-        try Data("video bytes".utf8).write(to: source)
-        _ = try await mediaStore.addDownloadedFile(source, kind: .video, sourceURLString: item.urlString, title: "Clip")
-        let result = try await SavedItemVideoExport.video(saveID: item.id, store: store, mediaStore: mediaStore) { media in
-            XCTAssertEqual(media.id, item.id)
-            XCTAssertEqual(media.kind, .video)
-            return DownloadedMedia(fileURL: source, kind: .video)
-        }
-        XCTAssertEqual(result.fileURL, source)
-        do {
-            _ = try await SavedItemVideoExport.video(saveID: item.id, store: store, mediaStore: mediaStore) { _ in nil }
-            XCTFail("A failed export must report an error")
-        } catch { XCTAssertEqual(error as? SavedItemVideoExport.Failure, .unavailable) }
-        store.delete(item)
-        do {
-            _ = try await SavedItemVideoExport.video(saveID: item.id, store: store, mediaStore: mediaStore) { _ in XCTFail("Deleted media must not export"); return nil }
-            XCTFail("Deleted save must not resolve")
-        } catch { XCTAssertEqual(error as? SavedItemVideoExport.Failure, .missing) }
-    }
 }

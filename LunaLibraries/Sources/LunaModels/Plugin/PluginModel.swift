@@ -5,11 +5,10 @@
 
 import Foundation
 
-/// The three kinds a plugin may return. Render is not pluggable: each kind maps
+/// The two kinds a plugin may return. Render is not pluggable: each kind maps
 /// onto a renderer Luna already ships.
 public enum PluginModelKind: String, Codable, Sendable, CaseIterable {
     case article
-    case media
     case product
 }
 
@@ -24,7 +23,6 @@ public enum PluginModelKind: String, Codable, Sendable, CaseIterable {
 /// `PluginIngestStage` resolves it against the ingest input's URL — this type
 /// only refuses an ABSOLUTE URL whose scheme is neither http nor https.
 public enum PluginModel: Decodable, Equatable, Sendable {
-    case media(MediaModel)
     case article(ArticleModel)
     case product(ProductModel)
 
@@ -39,7 +37,6 @@ public enum PluginModel: Decodable, Equatable, Sendable {
             throw PluginModelValidationError.unknownKind(raw)
         }
         switch kind {
-        case .media: self = .media(try MediaModel(from: decoder))
         case .article: self = .article(try ArticleModel(from: decoder))
         case .product: self = .product(try ProductModel(from: decoder))
         }
@@ -47,7 +44,6 @@ public enum PluginModel: Decodable, Equatable, Sendable {
 
     public var kind: PluginModelKind {
         switch self {
-        case .media: return .media
         case .article: return .article
         case .product: return .product
         }
@@ -61,107 +57,8 @@ public extension PluginModelKind {
     var owningApp: LunaApp {
         switch self {
         case .article: return .reader
-        case .media: return .downloader
         case .product: return .priceTracker
         }
-    }
-}
-
-// MARK: - Media
-
-/// One downloadable asset a media plugin returned. The durable download engine
-/// downloads these; a plugin never starts a transfer itself.
-public struct MediaAssetSpec: Decodable, Equatable, Sendable {
-    public enum AssetType: String, Decodable, Sendable {
-        case video, image, gif, audio
-    }
-
-    /// A clip range the source asked for, in seconds from the asset's start.
-    public struct TimeRange: Decodable, Equatable, Sendable {
-        public let start: Double
-        public let end: Double
-
-        public init(start: Double, end: Double) {
-            self.start = start
-            self.end = end
-        }
-    }
-
-    public let url: URL
-    public let type: AssetType
-    /// A separate audio leg to mux with `url` (Reddit and DASH sources).
-    public let audioURL: URL?
-    public let dashManifestURL: URL?
-    public let thumbnailURL: URL?
-    public let estimatedBytes: Int64?
-    /// Sent on the download request. Only the allowlist in
-    /// `PluginModelCaps.allowedHeaderNames` may appear.
-    public let headers: [String: String]
-    public let timeRange: TimeRange?
-    /// Matches legs to one another when the engine re-resolves an expired URL.
-    public let quality: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case url, type, audioURL, dashManifestURL, thumbnailURL
-        case estimatedBytes, headers, timeRange, quality
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        url = try c.requiredPluginURL(.url, field: "assets[].url")
-        guard let rawType = try c.decodeIfPresent(String.self, forKey: .type) else {
-            throw PluginModelValidationError.missingField("assets[].type")
-        }
-        guard let type = AssetType(rawValue: rawType) else {
-            throw PluginModelValidationError.unknownKind(rawType)
-        }
-        self.type = type
-        audioURL = try c.optionalPluginURL(.audioURL, field: "assets[].audioURL")
-        dashManifestURL = try c.optionalPluginURL(.dashManifestURL, field: "assets[].dashManifestURL")
-        thumbnailURL = try c.optionalPluginURL(.thumbnailURL, field: "assets[].thumbnailURL")
-        estimatedBytes = try c.pluginByteCount(.estimatedBytes, field: "assets[].estimatedBytes")
-        headers = try c.pluginHeaders(.headers)
-        timeRange = try c.decodeIfPresent(TimeRange.self, forKey: .timeRange)
-        quality = try c.optionalPluginString(
-            .quality, field: "assets[].quality", cap: PluginModelCaps.shortString)
-    }
-}
-
-public struct MediaModel: Decodable, Equatable, Sendable {
-    public let title: String?
-    public let author: String?
-    public let thumbnailURL: URL?
-    /// Free text. The stage maps a known name onto `ContentPlatform` and
-    /// otherwise keeps the plugin id.
-    public let platform: String?
-    public let itemID: String?
-    /// Display order, 1…50.
-    public let assets: [MediaAssetSpec]
-    /// Epoch seconds after which the asset URLs are stale and the engine
-    /// re-runs the owning plugin.
-    public let expiresAt: Date?
-
-    private enum CodingKeys: String, CodingKey {
-        case title, author, thumbnailURL, platform, assets, expiresAt
-        case itemID = "itemId"
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        title = try c.optionalPluginString(.title, field: "title", cap: PluginModelCaps.title)
-        author = try c.optionalPluginString(.author, field: "author", cap: PluginModelCaps.title)
-        thumbnailURL = try c.optionalPluginURL(.thumbnailURL, field: "thumbnailURL")
-        platform = try c.optionalPluginString(
-            .platform, field: "platform", cap: PluginModelCaps.shortString)
-        itemID = try c.optionalPluginString(
-            .itemID, field: "itemId", cap: PluginModelCaps.shortString)
-        let assets = try c.decodeIfPresent([MediaAssetSpec].self, forKey: .assets) ?? []
-        guard (PluginModelCaps.assetCount).contains(assets.count) else {
-            throw PluginModelValidationError.assetCountOutOfRange(assets.count)
-        }
-        self.assets = assets
-        expiresAt = try c.decodeIfPresent(Double.self, forKey: .expiresAt)
-            .map { Date(timeIntervalSince1970: $0) }
     }
 }
 
@@ -199,13 +96,11 @@ public struct ArticleDocumentSpec: Decodable, Equatable, Sendable {
 /// the file is deleted afterwards (`claudedocs/plans/transcription-plugins.md`).
 public struct ArticleTranscriptionSpec: Decodable, Equatable, Sendable {
     public enum MediaType: String, Decodable, Sendable {
-        case audio, video
+        case audio
     }
 
     public let url: URL
     public let type: MediaType
-    /// A separate audio leg for a video. When present, only this leg is fetched.
-    public let audioURL: URL?
     /// Sent on the download request. Only the allowlist in
     /// `PluginModelCaps.allowedHeaderNames` may appear.
     public let headers: [String: String]
@@ -213,7 +108,7 @@ public struct ArticleTranscriptionSpec: Decodable, Equatable, Sendable {
     /// owning plugin before fetching.
     public let expiresAt: Date?
 
-    private enum CodingKeys: String, CodingKey { case url, type, audioURL, headers, expiresAt }
+    private enum CodingKeys: String, CodingKey { case url, type, headers, expiresAt }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -225,7 +120,6 @@ public struct ArticleTranscriptionSpec: Decodable, Equatable, Sendable {
             throw PluginModelValidationError.unknownKind(rawType)
         }
         self.type = type
-        audioURL = try c.optionalPluginURL(.audioURL, field: "transcription.audioURL")
         headers = try c.pluginHeaders(.headers)
         expiresAt = try c.decodeIfPresent(Double.self, forKey: .expiresAt)
             .map { Date(timeIntervalSince1970: $0) }
@@ -399,12 +293,9 @@ public enum PluginModelCaps {
     public static let title = 300
     public static let shortString = 200
     public static let excerpt = 1_000
-    /// A URL a plugin may write. Signed CDN links are long — a YouTube
-    /// progressive stream carries its whole signature in the query — so this is
-    /// far above the prose caps above.
+    /// A URL a plugin may write. Allows for signed query parameters.
     public static let url = 4_096
     public static let html = 4 * 1024 * 1024
-    public static let assetCount = 1...50
     public static let sellerCount = 20
     /// The longest header VALUE a plugin may set. A signed cookie is long, so
     /// this is the URL cap rather than a prose cap.
@@ -427,14 +318,12 @@ public enum PluginModelValidationError: Error, Equatable {
     /// is no URL at all.
     case invalidURL(field: String, value: String)
     case stringTooLong(field: String, limit: Int)
-    case assetCountOutOfRange(Int)
     case tooManySellers(Int)
     case htmlTooLarge(Int)
     case disallowedHeader(String)
     /// A header value over `PluginModelCaps.headerValue`.
     case headerValueTooLong(String)
     /// A byte count a plugin wrote as a negative number.
-    case negativeByteCount(field: String)
     /// `price.amount` did not parse as a decimal.
     case invalidPrice(String)
     /// Two fields that each supply the whole body were both present.
@@ -487,16 +376,6 @@ extension KeyedDecodingContainer {
             throw PluginModelValidationError.invalidURL(field: field, value: raw)
         }
         return url
-    }
-
-    /// A byte count a plugin wrote. A negative one is no size at all, and the
-    /// download engine reads this as a progress denominator.
-    fileprivate func pluginByteCount(_ key: Key, field: String) throws -> Int64? {
-        guard let value = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
-        guard value >= 0 else {
-            throw PluginModelValidationError.negativeByteCount(field: field)
-        }
-        return value
     }
 
     fileprivate func pluginHeaders(_ key: Key) throws -> [String: String] {

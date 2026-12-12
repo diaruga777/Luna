@@ -9,14 +9,6 @@ import LunaIntents
 import LunaModels
 import Foundation
 
-/// A resolved media preflight. Carrying the direct asset and verified byte count
-/// lets SaveIntent begin the actual transfer with real progress immediately,
-/// without repeating resolver, redirect, or HEAD work from Provide Context.
-struct IntentMediaCheckpoint: Codable, Equatable {
-    let asset: MediaAsset
-    let expectedByteCount: Int64?
-}
-
 /// The resumable capture state, encoded into the result entity's opaque
 /// Metadata string. The schema is additive by design: a newer producer may add
 /// fields, while an older or invalid value simply makes Save start from the top.
@@ -24,8 +16,6 @@ struct CaptureIntentMetadata: Codable, Equatable {
     enum Phase: String, Codable {
         /// Save/ingest work was prepared but did not finish inside the fast path.
         case save
-        /// The URL is saved; only media preflight/download work remains.
-        case download
         /// Save still needs the screenshot analysis route to resolve a URL.
         case screenshot
         /// The product is saved and its alternative sellers are attached. Only
@@ -45,15 +35,13 @@ struct CaptureIntentMetadata: Codable, Equatable {
     var resolvedURLString: String?
     var isDoubleSave: Bool?
     var preparedSave: IntentIngestHelper.PreparedSavePress?
-    var media: IntentMediaCheckpoint?
 
     init(
         phase: Phase,
         currentApp: String?,
         resolvedURLString: String? = nil,
         isDoubleSave: Bool? = nil,
-        preparedSave: IntentIngestHelper.PreparedSavePress? = nil,
-        media: IntentMediaCheckpoint? = nil
+        preparedSave: IntentIngestHelper.PreparedSavePress? = nil
     ) {
         schemaVersion = Self.currentSchemaVersion
         self.phase = phase
@@ -61,7 +49,6 @@ struct CaptureIntentMetadata: Codable, Equatable {
         self.resolvedURLString = resolvedURLString
         self.isDoubleSave = isDoubleSave
         self.preparedSave = preparedSave
-        self.media = media
     }
 
     var opaqueString: String? {

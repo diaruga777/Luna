@@ -12,7 +12,7 @@ import LunaModels
 enum ProvideContextOutcome: String, AppEnum {
     case done
     case screenshot
-    case download
+    case save
     case unhandled
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Intents_provideContextOutcome_typeName_Luna"
@@ -23,7 +23,7 @@ enum ProvideContextOutcome: String, AppEnum {
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .done: "Intents_provideContextOutcome_doneCase_title_Luna",
         .screenshot: "Intents_provideContextOutcome_screenshotCase_title_Luna",
-        .download: "Intents_provideContextOutcome_downloadCase_title_Luna",
+        .save: "Intents_provideContextOutcome_saveCase_title_Luna",
         .unhandled: "Intents_provideContextOutcome_unhandledCase_title_Luna",
     ]
 }
@@ -39,7 +39,7 @@ struct ProvideContextResultEntity: TransientAppEntity {
         switch outcome {
         case .done: return DisplayRepresentation(title: L10n.resource("Intents_provideContextOutcome_doneCase_title"))
         case .screenshot: return DisplayRepresentation(title: L10n.resource("Intents_provideContextOutcome_screenshotCase_title"))
-        case .download: return DisplayRepresentation(title: L10n.resource("Intents_provideContextOutcome_downloadCase_title"))
+        case .save: return DisplayRepresentation(title: L10n.resource("Intents_provideContextOutcome_saveCase_title"))
         case .unhandled: return DisplayRepresentation(title: L10n.resource("Intents_provideContextOutcome_unhandledCase_title"))
         }
     }
@@ -60,7 +60,7 @@ struct ProvideContextResultEntity: TransientAppEntity {
         case .done:
             self.media = media
             self.metadata = nil
-        case .screenshot, .download:
+        case .screenshot, .save:
             self.media = nil
             self.metadata = metadata
         case .unhandled:

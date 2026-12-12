@@ -19,8 +19,6 @@ public enum PluginExportInputAvailability {
         switch kind {
         // Every article format comes from a builder LunaSend already ships.
         case .article: return [.url, .epub, .pdf, .docx, .markdown, .text, .html, .json]
-        // A media save is a row plus the file it downloaded.
-        case .media: return [.url, .json, .file]
         // A tracker is its stores and their price points.
         case .product: return [.url, .json]
         }

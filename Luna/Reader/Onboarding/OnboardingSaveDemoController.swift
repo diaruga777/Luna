@@ -10,11 +10,6 @@ import LunaStorage
 import UIKit
 
 enum OnboardingSaveDemoTiming {
-    /// How long a downloaded video plays over the sheet before the lesson moves
-    /// on. Long enough to read as playback rather than a poster that twitched.
-    static let videoPlaybackDuration: TimeInterval = 2.0
-    /// The fade in and out of that overlay.
-    static let videoFadeDuration: TimeInterval = 0.22
     /// How long the sheet holds on a finished screen — a reader, a price editor,
     /// an error — before sliding away. Shares its duration with
     /// `OnboardingShortcutRunTiming.extensionSheetHoldDuration` so both holds
@@ -22,12 +17,7 @@ enum OnboardingSaveDemoTiming {
     static var terminalHoldDuration: TimeInterval {
         OnboardingShortcutRunTiming.extensionSheetHoldDuration
     }
-    /// How often the wait re-checks whether the media kind still owes the host
-    /// something. There is deliberately no ceiling on top of it: the surface's own
-    /// 15s attachment watchdog and the pipeline's 28s ingest budget are the real
-    /// backstops, and inventing a shorter one here would cut a slow save off
-    /// mid-work and call it a demonstration.
-    static let mediaSettleInterval: TimeInterval = 0.15
+
 }
 
 /// THE SAVE LESSON'S ENGINE: it runs a real save through the real share
@@ -68,8 +58,6 @@ final class OnboardingSaveDemoController {
     /// `present`.
     private(set) var surface: ShareViewController?
     private var sheet: OnboardingHostedShareSheetView?
-    private var playback: VideoCardContentViewController?
-    private var pendingVideoFileURL: URL?
     /// The row the hosted flow created, so cleanup deletes THIS save and not
     /// whatever else happens to sit at the same URL.
     private var temporarySaveID: UUID?
@@ -103,12 +91,6 @@ final class OnboardingSaveDemoController {
         guard !didStart else { return }
         didStart = true
         self.host = host
-
-        // The media kind, if this app has one, can begin resolving and
-        // downloading before anything is on screen at all.
-        if !link.isOffline {
-            ShareMediaSideEffects.preloadDownload(forURLString: link.urlString)
-        }
 
         HostedShareSession.current = session
         session.delegate = self
@@ -180,7 +162,6 @@ final class OnboardingSaveDemoController {
     /// Slides the sheet away and takes this pass's save back out of the store.
     func dismiss(completion: @escaping () -> Void) {
         presentationGeneration += 1
-        cancelPlayback()
         guard let sheet else {
             removeTemporarySave()
             completion()
@@ -199,7 +180,6 @@ final class OnboardingSaveDemoController {
     func abortPresentation() {
         presentationGeneration += 1
         waitCompletion = nil
-        cancelPlayback()
         sheet?.hideImmediately()
         removeTemporarySave()
     }
@@ -218,7 +198,6 @@ final class OnboardingSaveDemoController {
         session.delegate = nil
         session.beatReplayer = nil
         session.releaseArtifacts()
-        ShareMediaSideEffects.deleteSavedContents(forURLString: link.urlString)
         if HostedShareSession.current === session {
             HostedShareSession.current = nil
         }
@@ -242,20 +221,6 @@ final class OnboardingSaveDemoController {
               didReachTerminal
         else { return }
 
-        if let fileURL = pendingVideoFileURL {
-            pendingVideoFileURL = nil
-            playVideo(at: fileURL, generation: generation)
-            return
-        }
-        guard !session.awaitsMediaPlayback else {
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + OnboardingAnimationClock.delay(
-                    OnboardingSaveDemoTiming.mediaSettleInterval)
-            ) { [weak self] in
-                self?.settleOrFinishWait(generation: generation)
-            }
-            return
-        }
         afterDelay(
             OnboardingSaveDemoTiming.terminalHoldDuration,
             generation: generation
@@ -270,57 +235,6 @@ final class OnboardingSaveDemoController {
         else { return }
         waitCompletion = nil
         completion()
-    }
-
-    // MARK: - Playback
-
-    /// The saved video, playing over the sheet: muted, looping, no chrome. A
-    /// still poster says "a file arrived"; this says "it is yours now".
-    private func playVideo(at fileURL: URL, generation: Int) {
-        guard let host, let sheet else {
-            finishWait(generation: generation)
-            return
-        }
-        cancelPlayback()
-        let player = VideoCardContentViewController(fileURL: fileURL)
-        playback = player
-        host.addChild(player)
-        player.view.frame = sheet.convert(sheet.cardFrame, to: host.view)
-        player.view.backgroundColor = .black
-        player.view.isUserInteractionEnabled = false
-        player.view.alpha = 0
-        host.view.addSubview(player.view)
-        player.didMove(toParent: host)
-        player.setMuted(true)
-        player.setPlaying(true)
-        UIView.animate(
-            withDuration: OnboardingSaveDemoTiming.videoFadeDuration
-        ) {
-            player.view.alpha = 1
-        }
-        afterDelay(
-            OnboardingSaveDemoTiming.videoPlaybackDuration,
-            generation: generation
-        ) { [weak self] in
-            guard let self else { return }
-            self.session.awaitsMediaPlayback = false
-            UIView.animate(
-                withDuration: OnboardingSaveDemoTiming.videoFadeDuration,
-                animations: { player.view.alpha = 0 }
-            ) { _ in
-                self.cancelPlayback()
-                self.settleOrFinishWait(generation: generation)
-            }
-        }
-    }
-
-    private func cancelPlayback() {
-        guard let playback else { return }
-        self.playback = nil
-        playback.setPlaying(false)
-        playback.willMove(toParent: nil)
-        playback.view.removeFromSuperview()
-        playback.removeFromParent()
     }
 
     // MARK: - The rehearsal's own save
@@ -350,7 +264,6 @@ final class OnboardingSaveDemoController {
                 contentStore.delete(item)
             }
         }
-        ShareMediaSideEffects.deleteSavedContents(forURLString: link.urlString)
         temporarySaveID = nil
         onboardingStore.clearTemporarySaveIdentifier()
     }
@@ -378,9 +291,5 @@ extension OnboardingSaveDemoController: HostedShareSessionDelegate {
 
     func hostedShareSessionReachedTerminal() {
         surfaceDidReachTerminal()
-    }
-
-    func hostedShareSession(mediaFileReadyAt fileURL: URL) {
-        pendingVideoFileURL = fileURL
     }
 }

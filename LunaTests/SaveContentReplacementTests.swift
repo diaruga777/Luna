@@ -10,9 +10,7 @@
 //
 
 import LunaHTMLClassification
-import LunaMediaDownload
 import LunaModels
-import LunaPlatforms
 import LunaPriceCompare
 import LunaStorage
 import XCTest
@@ -91,66 +89,7 @@ final class SaveContentReplacementTests: XCTestCase {
 
     // MARK: - Media
 
-    /// A media save that already downloaded the wrong file must let go of it:
-    /// the library row and the already-downloaded marker are what the download
-    /// gate reads, and they would otherwise keep the preview clip forever.
-    func testReplacingAReadyMediaSaveDropsTheFileItAlreadyHas() async throws {
-        let urlString = "https://www.tiktok.com/@luna/video/7100000000000000000"
-        let item = try seedDownloadedMediaSave(urlString: urlString, ready: true)
-        defer { clearSharedMedia(urlString: urlString) }
 
-        await PlatformItemIngestor().ingest(
-            try XCTUnwrap(SavesStore.shared.item(withID: item.id)), platform: .tiktok,
-            platformItemID: "7100000000000000000", store: SavesStore.shared)
 
-        XCTAssertNil(
-            SavedMediaStore.shared.existingDownloadedItem(forURLString: urlString),
-            "the wrong file's row is gone")
-        XCTAssertFalse(
-            AutoDownloadSettings.wasDownloaded(urlString),
-            "the gate must let a fresh transfer through")
-    }
 
-    /// The same handler on a save still being ingested leaves a download alone
-    /// — that row is not being corrected, and re-fetching it would be a second
-    /// transfer for a file Luna already holds.
-    func testAFirstMediaSaveKeepsAnAlreadyDownloadedFile() async throws {
-        let urlString = "https://www.tiktok.com/@luna/video/7200000000000000000"
-        let item = try seedDownloadedMediaSave(urlString: urlString, ready: false)
-        defer { clearSharedMedia(urlString: urlString) }
-
-        await PlatformItemIngestor().ingest(
-            try XCTUnwrap(SavesStore.shared.item(withID: item.id)), platform: .tiktok,
-            platformItemID: "7200000000000000000", store: SavesStore.shared)
-
-        XCTAssertNotNil(SavedMediaStore.shared.existingDownloadedItem(forURLString: urlString))
-        XCTAssertTrue(AutoDownloadSettings.wasDownloaded(urlString))
-    }
-
-    /// A media row is keyed by its save, so both stores are seeded together and
-    /// both are the SHARED ones — `SavedMediaStore` has no container of its own
-    /// to point at a temporary directory.
-    private func seedDownloadedMediaSave(urlString: String, ready: Bool) throws -> SavedItem {
-        let item = SavedItem(
-            seed: urlString, urlString: urlString, title: "A preview", dateAdded: Date(),
-            state: ready ? .ready : .pending, platform: .tiktok,
-            platformItemID: "seeded")
-        SavesStore.shared.seedForTesting(items: [item], contents: [:])
-        // Keep this file distinct from any prior fixture still queued for reaping.
-        let fileName = "\(UUID().uuidString).mp4"
-        try Data("fixture".utf8).write(
-            to: SavedMediaStore.shared.mediaDirectory.appendingPathComponent(fileName))
-        SavedMediaStore.shared.seedForTesting(items: [SavedMediaItem(
-            id: item.id, sourceURLString: urlString, title: "A preview", dateSaved: Date(),
-            kind: .video, storageState: .localFile(fileName: fileName),
-            thumbnailFileName: nil)])
-        AutoDownloadSettings.markDownloaded(urlString)
-        return item
-    }
-
-    private func clearSharedMedia(urlString: String) {
-        SavedMediaStore.shared.wipeForTesting()
-        SavesStore.shared.seedForTesting(items: [], contents: [:])
-        AutoDownloadSettings.unmarkDownloaded(urlString)
-    }
 }

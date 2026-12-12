@@ -51,7 +51,6 @@ final class URLRescueTests: LegacyURLBehaviorTestCase {
         session: RescueModelSession,
         scriptRunner: RescueScriptRunning = FakeRescueScriptRunner(),
         ruleStore: RescueRuleStoring = InMemoryRescueRuleStore(),
-        media: FakeMediaResolver = FakeMediaResolver(),
         fetcher: HTMLFetching = FakeRescueHTMLFetcher(html: "<html></html>"),
         traceStore: RescueTraceStoring = FakeRescueTraceStore(),
         stats: RescueStatsStore? = nil,
@@ -60,7 +59,7 @@ final class URLRescueTests: LegacyURLBehaviorTestCase {
     ) -> (URLRescueEngine, RecordingPipeline) {
         let engine = URLRescueEngine(
             session: session, scriptRunner: scriptRunner, ruleStore: ruleStore,
-            fetcher: fetcher, mediaResolver: media,
+            fetcher: fetcher,
             traceStore: traceStore, stats: stats ?? RescueStatsStore(containerURL: scratch),
             search: search, runPipeline: pipeline)
         return (engine, pipeline)
@@ -220,17 +219,6 @@ final class URLRescueTests: LegacyURLBehaviorTestCase {
         XCTAssertEqual(pipe.inputs.first?.page.html, "<html><body>rendered</body></html>")
     }
 
-    func testMediaJSResultProducesAssets() async {
-        let media = FakeMediaResolver(assets: [])
-        let runner = FakeRescueScriptRunner(result: "https://cdn.net/clip.mp4")
-        let session = FakeRescueModelSession(responses: [
-            .plan(RescuePlanResponse(kind: "webjs", javascript: "return url;", scriptResultKind: "media_url"))
-        ])
-        let (engine, _) = makeEngine(session: session, scriptRunner: runner, media: media)
-        let outcome = await engine.rescue(request(failure: .mediaNoAssets))
-        guard case .rescuedMedia(let assets, .webJS) = outcome else { return XCTFail("expected media rescue") }
-        XCTAssertEqual(assets.first?.url.absoluteString, "https://cdn.net/clip.mp4")
-    }
 
     func testSuccessfulRerouteStoresRule() async {
         let good = IngestResult(url: URL(string: "https://amp.example.com/story")!,
@@ -702,13 +690,6 @@ final class URLRescueTests: LegacyURLBehaviorTestCase {
         if let p = productIdx, let g = genericIdx { XCTAssertLessThan(p, g) }
     }
 
-    func testTheDigestGrepsMediaURLs() {
-        let html = """
-        <html><body><script>var x = {"playable_url":"https://cdn.net/v.mp4"};</script></body></html>
-        """
-        let digest = builder.buildDigest(url: url, html: html, budget: .privateCloud)
-        XCTAssertTrue(digest.contains("playable_url") || digest.contains("v.mp4"))
-    }
 
     func testCandidateURLsCappedAt30() {
         var links = ""
@@ -753,39 +734,7 @@ final class URLRescueTests: LegacyURLBehaviorTestCase {
         XCTAssertTrue(shell.contains("{\"@type\":\"Product\"}"))
     }
 
-    func testDirectAssetKindInference() {
-        XCTAssertEqual(RescueDirectiveApplier.directAsset(from: URL(string: "https://x/y.mp4")!)?.kind, .video)
-        XCTAssertEqual(RescueDirectiveApplier.directAsset(from: URL(string: "https://x/y.jpg")!)?.kind, .image)
-        XCTAssertEqual(RescueDirectiveApplier.directAsset(from: URL(string: "https://x/y.mp3")!)?.kind, .audio)
-        XCTAssertNil(RescueDirectiveApplier.directAsset(from: URL(string: "https://x/y.html")!))
-    }
 
-    /// Pins `directAsset` to `DirectMediaURL`'s own table (both directions), so
-    /// a rescued direct-media URL is never accepted or rejected differently
-    /// here than the download pipeline would accept or reject it.
-    func testDirectAssetMatchesDirectMediaURLTableBothWays() {
-        let accepted: [(String, MediaAsset.Kind)] = [
-            ("clip.mp4", .video), ("clip.m4v", .video), ("clip.mov", .video),
-            ("photo.jpg", .image), ("photo.jpeg", .image), ("photo.png", .image),
-            ("photo.webp", .image), ("photo.heic", .image), ("photo.heif", .image),
-            ("photo.avif", .image),
-            ("clip.gif", .gif),
-            ("track.mp3", .audio), ("track.m4a", .audio), ("track.aac", .audio),
-            ("track.aif", .audio), ("track.aiff", .audio), ("track.caf", .audio),
-            ("track.flac", .audio), ("track.wav", .audio),
-        ]
-        for (filename, expectedKind) in accepted {
-            let url = URL(string: "https://x/\(filename)")!
-            XCTAssertEqual(RescueDirectiveApplier.directAsset(from: url)?.kind, expectedKind, filename)
-        }
-
-        // The download pipeline can't handle either format; a hand-rolled table
-        // once accepted both anyway.
-        for filename in ["stream.m3u8", "clip.webm"] {
-            let url = URL(string: "https://x/\(filename)")!
-            XCTAssertNil(RescueDirectiveApplier.directAsset(from: url), filename)
-        }
-    }
 
     // MARK: - ShareSurfaceDriverRescue
     //

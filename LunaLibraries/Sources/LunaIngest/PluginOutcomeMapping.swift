@@ -29,14 +29,6 @@ public enum PluginOutcomeMapping {
         switch adopted {
         case .declined, .failed:
             return nil
-        case let .media(assets, platform, itemID, _, _):
-            // The same two outcomes the Swift platform path produces, so the
-            // media card, the Live Activity and the auto-download policy see no
-            // difference between a plugin save and a native one.
-            let hasTimeline = assets.contains { $0.kind == .video || $0.kind == .audio }
-            return hasTimeline
-                ? .video(platform ?? .web, itemID: itemID)
-                : .social(platform ?? .web, itemID: itemID)
         case let .article(content, sourceHTML):
             return .article(content, html: sourceHTML ?? "")
         case let .transcription(request):

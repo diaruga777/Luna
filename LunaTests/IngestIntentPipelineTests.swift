@@ -9,19 +9,11 @@ import LunaModels
 import LunaPluginIngest
 import LunaPluginKit
 
-/// The one pipeline rule an intent adds (`claudedocs/plans/transcription-plugins.md`
-/// decision 5): a transcribe request that every plugin passed on FAILS, where a
-/// plain save of the same URL reaches the Swift classifier and becomes a
-/// download.
-///
-/// The URL is a YouTube watch link, which the Swift classifier decides from the
-/// URL alone, so neither run touches the network; the session refuses every
-/// request anyway.
 final class IngestIntentPipelineTests: LegacyURLBehaviorTestCase {
 
     private var previousStage: PluginIngestStaging?
     private var previousURLPolicy = true
-    private let url = URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!
+    private let url = URL(string: "https://audio.example.com/episode")!
 
     override func setUp() {
         super.setUp()
@@ -39,7 +31,7 @@ final class IngestIntentPipelineTests: LegacyURLBehaviorTestCase {
 
     private func installDecliningStage() -> FakePluginInvoker {
         let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "media", hosts: ["www.youtube.com", "youtube.com"])]
+        invoker.loadedPlugins = [.fake(id: "media", hosts: ["audio.example.com"])]
         invoker.classifyAnswers["media"] = .json("false")
         IngestPipeline.pluginStage = PluginIngestStage(invoker: invoker, processKind: .app)
         return invoker
@@ -59,26 +51,7 @@ final class IngestIntentPipelineTests: LegacyURLBehaviorTestCase {
         XCTAssertEqual(invoker.calls.map(\.hook), [.classify], "the plugin was asked, and declined")
     }
 
-    func testAPlainSaveOfTheSameURLStillReachesTheSwiftClassifier() async {
-        _ = installDecliningStage()
-        let outcome = await process(intent: nil)
-        guard case let .video(platform, itemID) = outcome else {
-            return XCTFail("expected the Swift floor's .video, got \(outcome)")
-        }
-        XCTAssertEqual(platform, .youtube)
-        XCTAssertEqual(itemID, "dQw4w9WgXcQ")
-    }
 
-    /// Under legacy/native policy with no plugin stage, intent-specific failure
-    /// only applies after a stage has actually declined. Reader's current
-    /// plugin-only policy is covered separately below.
-    func testWithoutAStageTheIntentRuleNeverFires() async {
-        IngestPipeline.pluginStage = nil
-        let outcome = await process(intent: .transcribe)
-        guard case .video(.youtube, _) = outcome else {
-            return XCTFail("expected the Swift floor's .video, got \(outcome)")
-        }
-    }
     func testPluginOnlyReaderFailsUnclassifiedSavesWhenPluginsDecline() async {
         URLBehaviorPolicy.pluginsOnly = true
         _ = installDecliningStage()

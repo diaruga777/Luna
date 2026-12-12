@@ -52,9 +52,6 @@
 "Common_delete_Luna" = "Delete";
 "Common_document_Luna" = "Document";
 "Common_done_Luna" = "Done";
-"Common_download_Luna" = "Open in Luna";
-"Common_downloading_Luna" = "Fetching video…";
-"Common_downloads_Luna" = "Video";
 "Common_email_Luna" = "Email";
 "Common_emailPlaceholderExample_Luna" = "you@example.com";
 "Common_installShortcut_Luna" = "Install Shortcut";
@@ -187,7 +184,6 @@
 /* ===================== CardDeck — chrome shared by every deck's card
  * (video scrub bar, mute toggle, locked badge, progress spinner).
  * ===================== */
-"CardDeck_videoPositionAccessibilityLabel_Luna" = "Video position";
 "CardDeck_muteAccessibilityLabel_Luna" = "Mute";
 "CardDeck_unmuteAccessibilityLabel_Luna" = "Unmute";
 "CardDeck_lockedBadge_Luna" = "Locked";
@@ -224,7 +220,6 @@
 "Platform_tikTok_Luna" = "TikTok";
 "Platform_instagram_Luna" = "Instagram";
 "Platform_facebook_Luna" = "Facebook";
-"Platform_youTube_Luna" = "YouTube";
 "Platform_web_Luna" = "Web";
 
 /* ===================== SaveFailure — a failed save card's headline (what
@@ -243,7 +238,7 @@
 "SaveFailure_nothingToSave_Luna" = "There's nothing on this page to save";
 "SaveFailure_notReadableWebPage_Luna" = "The link isn't a readable web page";
 "SaveFailure_tooLarge_Luna" = "This page is too large to open";
-"SaveFailure_noMediaFound_Luna" = "Couldn’t find a playable video";
+"SaveFailure_noMediaFound_Luna" = "Couldn’t save this link";
 "SaveFailure_couldntStoreDownload_Luna" = "Couldn’t save the file. Check your available storage.";
 "SaveFailure_sentToSubscribePage_Luna" = "The site sent Luna to its subscribe page";
 "SaveFailure_noTranscriptSource_Luna" = "Nothing here could be transcribed";
@@ -281,22 +276,18 @@
 "Onboarding_Intro_headline1Initial_Luna" = "Found a link?";
 "Onboarding_Intro_headline1Initial_Core" = "Found a link?";
 "Onboarding_Intro_headline1Initial_Reader" = "Read.";
-"Onboarding_Intro_headline1Initial_Downloader" = "Watch any video.";
 "Onboarding_Intro_headline1Initial_PriceTracker" = "Want the best price?";
 "Onboarding_Intro_headline2Final_Luna" = "Save a link for later.";
 "Onboarding_Intro_headline2Final_Core" = "Save a link for later.";
 "Onboarding_Intro_headline2Final_Reader" = "Read more.";
-"Onboarding_Intro_headline2Final_Downloader" = "Watch any video.\nNo sign in required.";
 "Onboarding_Intro_headline2Final_PriceTracker" = "Get the best price.";
 "Onboarding_Intro_orSeparator_Luna" = "or";
 "Onboarding_Intro_paste_Luna" = "Paste a link";
 "Onboarding_Intro_safariAction_Luna" = "Set up Safari";
 "Onboarding_Intro_safariAction_Reader" = "Unlock & read in Safari";
-"Onboarding_Intro_safariAction_Downloader" = "Watch in Safari";
 "Onboarding_Intro_safariAction_PriceTracker" = "Show better prices right in Safari";
 "Onboarding_Intro_shortcutAction_Luna" = "Set up save shortcut";
 "Onboarding_Intro_shortcutAction_Reader" = "Save for later in 1 click";
-"Onboarding_Intro_shortcutAction_Downloader" = "Watch videos in 1 click";
 "Onboarding_Intro_shortcutAction_PriceTracker" = "Track prices in 1 click";
 "Onboarding_Intro_unableToLoadPage_Luna" = "Couldn’t open this page.";
 
@@ -324,19 +315,6 @@
 "Onboarding_Demo_amayzonStock_Luna" = "In stock";
 "Onboarding_Demo_amayzonStore_Luna" = "Visit the Pearless Devices Store";
 "Onboarding_Demo_amayzonURL_Luna" = "https://amayzon.web/eyephone-air";
-"Onboarding_Demo_instaTokBrand_Luna" = "InstaTok";
-"Onboarding_Demo_instaTokCaption_Luna" = "One whole month of the Moon in eight seconds 🌒 #moon #timelapse";
-"Onboarding_Demo_instaTokCommentCount_Luna" = "912";
-"Onboarding_Demo_instaTokCreateAccount_Luna" = "Create account";
-"Onboarding_Demo_instaTokHandle_Luna" = "@moonwatch";
-"Onboarding_Demo_instaTokHost_Luna" = "instatok.com";
-"Onboarding_Demo_instaTokLikeCount_Luna" = "84K";
-"Onboarding_Demo_instaTokLogin_Luna" = "Already have an account? Log in";
-"Onboarding_Demo_instaTokResourceName_Luna" = "InstaTok";
-"Onboarding_Demo_instaTokSeedTitle_Luna" = "InstaTok";
-"Onboarding_Demo_instaTokSignupBody_Luna" = "Create an account to see the full video, follow creators, and share with friends.";
-"Onboarding_Demo_instaTokSignupTitle_Luna" = "Sign up to keep watching";
-"Onboarding_Demo_instaTokURL_Luna" = "https://instatok.com/@moonwatch/moon-phases";
 "Onboarding_Demo_lunaHost_Luna" = "luna.app";
 "Onboarding_Demo_lunaSeedTitle_Luna" = "Anything";
 "Onboarding_Demo_lunaURL_Luna" = "https://luna.app/about";
@@ -352,17 +330,14 @@
 "Onboarding_Safari_explainerChunk1_Luna" = "Unlock content.";
 "Onboarding_Safari_explainerChunk1_Core" = "Unlock content.";
 "Onboarding_Safari_explainerChunk1_Reader" = "Unlock content.";
-"Onboarding_Safari_explainerChunk1_Downloader" = "Watch reels without signing in (or up).";
 "Onboarding_Safari_explainerChunk1_PriceTracker" = "Automatically scan for better deals.";
 "Onboarding_Safari_explainerChunk2_Luna" = "\n\nStop popups and blocking ads.";
 "Onboarding_Safari_explainerChunk2_Core" = "\n\nStop popups and blocking ads.";
 "Onboarding_Safari_explainerChunk2_Reader" = "\n\nStop popups and blocking ads.";
-"Onboarding_Safari_explainerChunk2_Downloader" = "\n\nWatch in one tap.";
 "Onboarding_Safari_explainerChunk2_PriceTracker" = "\n\nOne tap to get alerted when the price drops.";
 "Onboarding_Safari_explainerChunk3_Luna" = "\n\n";
 "Onboarding_Safari_explainerChunk3_Core" = "\n\n";
 "Onboarding_Safari_explainerChunk3_Reader" = "\n\n";
-"Onboarding_Safari_explainerChunk3_Downloader" = "\n\n";
 "Onboarding_Safari_explainerChunk3_PriceTracker" = "\n\n";
 "Onboarding_Safari_explainerChunk4_Luna" = "All on device. No data leaves your phone.";
 "Onboarding_Safari_explainerChunk5_Luna" = "\n\n";
@@ -382,7 +357,6 @@
 "Onboarding_Safari_newsletterSubtitle_Luna" = "We promise to spam you";
 "Onboarding_Safari_newsletterTitle_Luna" = "Subscribe to our newsletter";
 "Onboarding_Safari_pageMenuStep_Luna" = "Tap the page menu in the address bar";
-"Onboarding_Safari_playerDownload_Luna" = "Open in Luna";
 "Onboarding_Safari_pricePillFoundTemplate_Luna" = "%@ at %@";
 "Onboarding_Safari_pricePillLooking_Luna" = "Finding other sellers…";
 "Onboarding_Safari_setUpInSafari_Luna" = "Set up in Safari";
@@ -394,7 +368,6 @@
 "Onboarding_Safari_subscriptionTitle_Luna" = "Subscribe to keep reading";
 "Onboarding_Safari_title_Luna" = "The web, for readers.";
 "Onboarding_Safari_title_Core" = "The web. As it should be.";
-"Onboarding_Safari_title_Downloader" = "Share videos, not links";
 "Onboarding_Safari_title_PriceTracker" = "Always get the best deal";
 
 /* ===== Onboarding_Messages — mock Messages conversation walking through the Action Button save setup (Luna/UtilCard, OnboardingStrings.Messages) ===== */
@@ -417,7 +390,6 @@
 "Onboarding_Messages_shortcutSetup_Luna" = "You can use this to save any links on your screen";
 "Onboarding_Messages_shortcutSetup_Core" = "You can use this to save any links on your screen";
 "Onboarding_Messages_shortcutSetup_Reader" = "You can use this to save any article links on your screen";
-"Onboarding_Messages_shortcutSetup_Downloader" = "You can use this to save any video links on your screen";
 "Onboarding_Messages_shortcutSetup_PriceTracker" = "You can use this to save any shopping links on your screen";
 "Onboarding_Messages_skipPillAccessibilityLabel_Luna" = "Skip setup";
 "Onboarding_Messages_skipPillTitle_Luna" = "skip setup";
@@ -511,12 +483,6 @@
 
 /* ===== Settings_downloads — Settings → Video: automatic streaming policy and
  * storage/retention. Luna/Settings/DownloadsSettingsScreen.swift ===== */
-"Settings_downloads_autoDownloadLabel_Luna" = "Begin Streaming";
-"Settings_downloads_autoDownloadFooter_Luna" = "Start streaming immediately when you save a link, or wait until you're on Wi-Fi or you tap to view.";
-"Settings_downloads_storageLabel_Luna" = "Storage";
-"Settings_downloads_storageFooter_Luna" = "Files stored in Luna can be deleted automatically. Photos manages its own storage.";
-"Settings_downloads_storagePermissionErrorLabel_Luna" = "Photos access needed";
-"Settings_video_notifySaveProgressLabel_Luna" = "Notify save progress";
 
 /* ===== Settings_email — Settings → Email: the Sharing Account section (also
  * the inline sign-in form until an account exists), Import from Email, and
@@ -667,7 +633,6 @@
  * suggestion-button label. ===== */
 "Settings_shortcut_safariButtonName_Luna" = "Luna";
 "Settings_shortcut_safariButtonName_Reader" = "Read in Luna";
-"Settings_shortcut_safariButtonName_Downloader" = "Open in Luna";
 "Settings_shortcut_safariButtonName_PriceTracker" = "Track in Luna";
 
 "Settings_shortcut_titleWithSetup_Luna" = "Safari & One-click save";
@@ -676,9 +641,6 @@
 "Settings_shortcut_cookiePopupsSectionHeader_Luna" = "Cookie Popups";
 "Settings_shortcut_cookiePopupsToggleLabel_Luna" = "Decline cookies for me";
 "Settings_shortcut_cookiePopupsFooter_Luna" = "Choose necessary cookies only and dismiss cookie prompts. Turn this off to choose for yourself. Newsletter and app-install popups are still hidden.";
-"Settings_shortcut_videoPlayerSectionHeader_Luna" = "Video Player";
-"Settings_shortcut_videoPlayerToggleLabel_Luna" = "Play in Safari";
-"Settings_shortcut_videoPlayerFooter_Luna" = "When this is off, use “%@” to watch videos in Luna.";
 "Settings_shortcut_onScreenURLsSectionHeader_Luna" = "Apple Intelligence";
 "Settings_shortcut_onScreenURLsToggleLabel_Luna" = "On-Screen URLs";
 "Settings_shortcut_onScreenURLsFooter_Luna" = "Use Apple Intelligence to find links on your screen when you press the Action Button. It runs on your phone and may miss some links.";
@@ -742,8 +704,6 @@
 "MailAccount_mailProvider_genericSetupInstructions_Luna" = "Enter your mail server settings and password. If your provider requires an app password, create one first.";
 
 /* ===== Email & Sending — Action Button media handoff errors (MediaIntentHandoff.swift) ===== */
-"MediaIntentHandoff_downloadFailedMessage_Luna" = "Luna saved the link but couldn't fetch the video.";
-"MediaIntentHandoff_notAuthorizedMessage_Luna" = "Luna needs permission to save media to your photo library.";
 
 /* ===== App Intents metadata — ArticleEntity.swift (concrete _Luna keys, no runtime fallback) ===== */
 "Intents_articleEntity_titleProperty_title_Luna" = "Title";
@@ -753,12 +713,12 @@
 /* ===== App Intents metadata — CaptureIntentResult.swift ===== */
 "Intents_provideContextOutcome_doneCase_title_Luna" = "Done";
 "Intents_provideContextOutcome_screenshotCase_title_Luna" = "Screenshot";
-"Intents_provideContextOutcome_downloadCase_title_Luna" = "Save";
+"Intents_provideContextOutcome_saveCase_title_Luna" = "Save";
 "Intents_provideContextOutcome_unhandledCase_title_Luna" = "Unhandled";
-"Intents_provideContextResultEntity_mediaProperty_title_Luna" = "Media";
+"Intents_provideContextResultEntity_mediaProperty_title_Luna" = "File";
 "Intents_provideContextResultEntity_outcomeProperty_title_Luna" = "Outcome";
 "Intents_provideContextResultEntity_metadataProperty_title_Luna" = "Metadata";
-"Intents_saveResultEntity_mediaProperty_title_Luna" = "Media";
+"Intents_saveResultEntity_mediaProperty_title_Luna" = "File";
 
 /* ===== App Intents metadata — ProvideContextIntent.swift ===== */
 "Intents_provideContext_description_Luna" = "Find a link in the current app to save with Luna.";
@@ -901,67 +861,9 @@
 "Reader_export_sendModeAllSavesTitle_Luna" = "All Saved Articles";
 "Reader_export_sendModeDoubleSaveTitle_Luna" = "2x Save";
 
-/* ===== Downloader_mediaCard — MediaCardFactory.swift / MediaCardPresenter.swift / PhotosReferenceBadgeView.swift (Downloader's + central app's media card) ===== */
-"Downloader_mediaCard_downloadAccessibilityLabel_Luna" = "Open video in Luna";
-"Downloader_mediaCard_menu_saveToPhotos_Luna" = "Save to Photos";
-"Downloader_mediaCard_photosAccess_deleteMessage_Luna" = "Allow Photos access in Settings to delete this media from Photos.";
-"Downloader_mediaCard_photosAccess_playMessage_Luna" = "Allow Photos access to play this archived item.";
-"Downloader_mediaCard_photosAccess_saveMessage_Luna" = "Allow photo library access in Settings to save media.";
-"Downloader_mediaCard_photosAccess_title_Luna" = "Photos Access Needed";
-"Downloader_mediaCard_photosBadgeAccessibilityLabel_Luna" = "Open in Photos";
-"Downloader_mediaCard_saveFailedAlert_message_Luna" = "Couldn't save to Photos.";
-"Downloader_mediaCard_saveFailedAlert_title_Luna" = "Save Failed";
-"Downloader_mediaCard_savedToPhotosAlert_message_Luna" = "The media was added to your Photos library.";
-"Downloader_mediaCard_savedToPhotosAlert_title_Luna" = "Saved to Photos";
-"Downloader_mediaCard_shareCircleAccessibilityLabel_Luna" = "Share Current Media";
-"Downloader_mediaCard_shareFailedAlert_message_Luna" = "Couldn't prepare for sharing.";
-"Downloader_mediaCard_shareFailedAlert_title_Luna" = "Share Failed";
-"Downloader_mediaCard_shareFile_audioTitle_Luna" = "Share audio";
-"Downloader_mediaCard_shareFile_gifTitle_Luna" = "Share GIF";
-"Downloader_mediaCard_shareFile_imageTitle_Luna" = "Share image";
-"Downloader_mediaCard_shareFile_videoTitle_Luna" = "Share video";
 
-/* ===== Downloader_liveActivity — LiveMediaDownloadJob.swift / LiveMediaDownloadManager.swift / LiveMediaDownloadManager+ActivityKit.swift (the download's Live Activity + its status line, shared with the Downloader footer view) ===== */
-"Downloader_liveActivity_alert_downloadFinishedTitle_Luna" = "Save finished";
-"Downloader_liveActivity_alert_downloadStartedTitle_Luna" = "Saving video";
-"Downloader_liveActivity_defaultTitle_Luna" = "Fetching video";
-"Downloader_liveActivity_status_downloadFailed_Luna" = "Couldn't fetch video";
-"Downloader_liveActivity_status_resolving_Luna" = "Fetching video";
-"Downloader_liveActivity_status_savedToPhotos_Luna" = "Saved to Photos";
-"Downloader_liveActivity_status_savingToLuna_Luna" = "Saving to Luna";
-"Downloader_liveActivity_status_savingToPhotos_Luna" = "Saving to Photos";
-"Downloader_liveActivity_status_suspended_Luna" = "Paused. Please resume.";
-"Downloader_liveActivity_status_waiting_Luna" = "Waiting to resume";
 
-/* ===== Settings_autoDownload — AutoDownloadSettings.swift / MediaStorageSettings.swift (Downloader Settings' "Download automatically" + "Storage" rows) ===== */
-"Settings_autoDownload_policy_always_Luna" = "Always";
-"Settings_autoDownload_policy_wifiOnly_Luna" = "On Wi-Fi Only";
-"Settings_autoDownload_storageOption_deleteAfterTitle_Luna" = "Delete after %@";
-"Settings_autoDownload_storageOption_photosTitle_Luna" = "Save to Photos";
 
-/* ===== Downloader_media — MediaDownload.swift / SavedMediaStore.swift / SavedNonTextualViewController.swift (download errors, retention ages, and the action/share extension's inline media preview) ===== */
-"Downloader_media_error_deleteFailed_Luna" = "Couldn't delete.";
-"Downloader_media_error_downloadFailed_Luna" = "Couldn't fetch video.";
-"Downloader_media_error_insufficientStorage_Luna" = "Not enough storage. Free at least %@ and try again.";
-"Downloader_media_error_noMedia_Luna" = "Couldn't find video to fetch.";
-"Downloader_media_error_permissionDenied_Luna" = "Allow Photos access in Settings to save media.";
-"Downloader_media_error_saveFailed_Luna" = "Couldn't save to your Photos library.";
-"Downloader_media_error_saveMediaFailed_Luna" = "Couldn't save.";
-"Downloader_media_error_unsupported_Luna" = "This link has no playable video.";
-"Downloader_media_preview_deletingStatus_Luna" = "Deleting…";
-"Downloader_media_preview_downloadButtonTitle_Luna" = "Open in Luna";
-"Downloader_media_preview_openInYouTubeButtonTitle_Luna" = "Open in YouTube";
-"Downloader_media_preview_downloadingStatus_Luna" = "Fetching video…";
-"Downloader_media_preview_saveAccessibilityLabel_Luna" = "Save to Photos";
-"Downloader_media_preview_saveButtonTitleFormat_Luna" = "Save to %@ Photos";
-"Downloader_media_preview_savedAccessibilityLabel_Luna" = "Saved to Photos";
-"Downloader_media_preview_savedButtonTitleFormat_Luna" = "Saved to %@ Photos";
-"Downloader_media_preview_savingStatus_Luna" = "Saving to Photos…";
-"Downloader_media_preview_unavailableMessage_Luna" = "Unable to preview";
-"Downloader_media_retention_oneDay_Luna" = "1 day";
-"Downloader_media_retention_oneMonth_Luna" = "1 month";
-"Downloader_media_retention_threeDays_Luna" = "3 days";
-"Downloader_media_retention_twoWeeks_Luna" = "2 weeks";
 
 /* ===== LunaFile — SceneDelegate.swift + ShareViewController.swift + RecoveryFileApplier.swift (what a surface says about an arriving .luna file) ===== */
 "LunaFile_notALunaFileMessage_Luna" = "This is not a Luna file.";
@@ -1105,7 +1007,6 @@
 /* ===== CardDeck_archiveTray — the swipe-in archive drawer (ArchiveTrayController.swift) ===== */
 "CardDeck_archiveTray_header_accessibilityLabel_Luna" = "Archive";
 "CardDeck_archiveTray_header_title_Luna" = "archive";
-"CardDeck_archiveTray_item_downloadHint_Luna" = "Saves item";
 "CardDeck_archiveTray_item_openHint_Luna" = "Opens item";
 "CardDeck_archiveTray_unarchiveAction_Luna" = "Unarchive";
 
@@ -1129,27 +1030,6 @@
 "CardDeck_failedSave_previewUnavailable_Luna" = "Page preview unavailable";
 "CardDeck_failedSave_itemTitle_Luna" = "Couldn’t save this item";
 
-/* ===== LiveActivity_downloader — non-intent-literal strings in LunaLiveActivityWidget.swift ===== */
-"LiveActivity_downloader_openPhotosSettingsLabel_Luna" = "Open Photos Settings";
-"LiveActivity_downloader_cancelButtonAccessibilityLabel_Luna" = "Cancel save";
-"LiveActivity_downloader_resumeButtonAccessibilityLabel_Luna" = "Resume save";
-/* The finished card, live for five seconds before the activity ends. */
-"LiveActivity_downloader_finishedAccessibilityLabel_Luna" = "Save complete";
-"LiveActivity_downloader_playButtonLabel_Luna" = "Play";
-"LiveActivity_downloader_playButtonAccessibilityLabel_Luna" = "Play video";
-"LiveActivity_downloader_shareButtonLabel_Luna" = "Share";
-"LiveActivity_downloader_shareButtonAccessibilityLabel_Luna" = "Share video";
-
-/* ===== Intents_cancelLiveDownload / Intents_resumeLiveDownload — App Intents metadata baked
-   as concrete already-suffixed literals directly in LunaLiveActivityWidget.swift
-   (the metadata processor requires Swift literals, so these keys ARE the source literals) ===== */
-"Intents_cancelLiveDownload_title_Luna" = "Cancel Save";
-"Intents_cancelLiveDownload_description_Luna" = "Cancels this video save.";
-"Intents_cancelLiveDownload_jobIDParam_title_Luna" = "Save ID";
-"Intents_resumeLiveDownload_title_Luna" = "Resume Save";
-"Intents_resumeLiveDownload_description_Luna" = "Resumes a paused Luna video save.";
-"Intents_resumeLiveDownload_jobIDParam_title_Luna" = "Save ID";
-
 /* ===== Saves_emailShare — EmailShareCenter.swift ===== */
 "Saves_emailShare_setupNeededMessage_Luna" = "Set up your email account first.";
 "Saves_emailShare_noRecipientsMessage_Luna" = "Choose at least one recipient.";
@@ -1171,8 +1051,6 @@
 "ShareExtension_share_noLinkFoundMessage_Luna" = "No link found to save.";
 "ShareExtension_share_sharedTextFallbackTitle_Luna" = "Shared Text";
 "ShareExtension_share_missingFileMessage_Luna" = "Couldn't read the shared file.";
-"ShareExtension_share_startingDownloadStatus_Luna" = "Fetching video…";
-"ShareExtension_share_savingMediaStatus_Luna" = "Saving media…";
 "ShareExtension_share_loadTimeoutMessage_Luna" = "Sharing timed out. Try again.";
 "ShareExtension_share_hostedOfflineDetail_Luna" = "This is a practice save. Go online to load the page.";
 
@@ -1222,7 +1100,6 @@
 "Plugins_importTitle_Luna" = "Add a Plugin";
 "Plugins_installedSectionHeader_Luna" = "Installed";
 "Plugins_kindArticle_Luna" = "Article";
-"Plugins_kindMedia_Luna" = "Media";
 "Plugins_kindProduct_Luna" = "Product";
 "Plugins_pairButton_Luna" = "Pair";
 "Plugins_pairedDeviceNotPaired_Luna" = "Not paired";
@@ -1262,7 +1139,6 @@
 "PluginCapability_bluetooth_Luna" = "Connect to Bluetooth accessories.";
 "PluginCapability_browser_Luna" = "Open a page for you to sign in or complete a security check. The plugin can read that page and use its sign-in cookies.";
 "PluginCapability_crypto_Luna" = "Perform basic encryption and hashing.";
-"PluginCapability_downloads_Luna" = "See the status of your downloads.";
 "PluginCapability_exports_Luna" = "Deliver your queued sends.";
 "PluginCapability_fetch_Luna" = "Download web pages and files.";
 "PluginCapability_files_Luna" = "Create temporary files while it runs.";
@@ -1680,6 +1556,5 @@
 "Gemini_timedOut_Luna" = "Google took too long to create the audio. Try again or use the device voice.";
 "Gemini_preparingProgress_Luna" = "Creating readout… %d%%";
 
-"Plugins_autoShowSafariPlayer_Luna" = "Open player automatically in Safari";
 
 "Settings_privacyPolicy" = "Privacy Policy";

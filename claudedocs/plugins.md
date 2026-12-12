@@ -11,7 +11,7 @@ runtime that extends two of the three ingest pipeline steps — **ingest**
 transport for one bundled reader integration. The former Reader, Downloader
 and Price Tracker app targets are retired; all three feature sets live in core Luna.
 
-This is the CURRENT reference. `claudedocs/plans/plugin-platform.md` is now
+The [plugin API reference](../docs/plugins/api.md) describes the supported contract. `claudedocs/plans/plugin-platform.md` is now
 history — it records the design decisions and each wave's departures from
 plan; where the two disagree, this document and the code win. Read the plan
 once for the "why"; read this for the "what, exactly."
@@ -22,35 +22,10 @@ Kindle and Xteink appear in Settings → Plugins as soon as Reader is installed.
 They are enabled by default and retain the user's on/off and destination settings
 across launches. Imported plugins keep their own consent and settings.
 
-## One-time media installation (TestFlight build 132)
+## Plugin bundles
 
-TestFlight 0.1 (132), source commit `b0b7cc41d`, temporarily packaged
-`Luna/Resources/Luna-Media.lunabundle` in the core app only. Its
-`MediaPluginBootstrap` installed fourteen media/transcript plugins into the
-App Group's ordinary plugin store before loading the runtime, without a consent
-screen. Existing imported sources, settings, permissions and disabled states won.
-Per-plugin completion markers under `Plugins/media-bootstrap-132` prevented
-relaunches from restoring a plugin the user removed; failed members retried.
-
-The following source revision (build 133) removed the bootstrap and packaged
-bundle. A fresh installation of that build got the six then-bundled scripts. App updates retain the
-installed media sources, permissions, settings and completion markers in the
-App Group; the app and extensions load them through the normal imported-plugin
-path. No cleanup or migration deletes them. Build 133 is prepared in source,
-not uploaded as part of this release.
-
-A device must launch build 132 at least once to receive the automatic install.
-Skipping it, deleting the plugins, or erasing the shared app data cannot preserve
-these plugins. The portable bundle and all sources remain in the repository.
-
-## Plugin bundles and optional media (2026-10-18)
-
-Only `kindle` and `xteink` ship as app resources. The former bundled ingest
-sources live under `docs/plugins/ingest`. The seven media plugins and their seven transcript twins
-are preserved under `docs/plugins/media`, outside all SwiftPM resource targets.
-Install `docs/plugins/bundles/Luna-Media.lunabundle` through Settings → Plugins →
-Import from Files, or open it in Luna. Rebuild it with
-`python3 scripts/build_media_plugin_bundle.py` after editing its sources.
+Kindle and Xteink ship with Reader. Other supported scripts can be installed through
+Settings → Plugins → Import from Files.
 
 A `.lunabundle` is an ordinary ZIP of UTF-8 JavaScript plugin files. Nested
 folders are supported; README and macOS metadata files are ignored. There is no
@@ -863,57 +838,6 @@ alive while either is active. `PluginIngestScope` is keyed the same way, so
 `luna.browser.open` files its deferred request against the right save; with
 several ingests of one plugin in flight the request must name a `saveId`, or
 it rejects `bad-argument`.
-
-### 6.1 `PluginMediaResolver` — the media port
-
-`PluginMediaResolver` (`LunaLibraries/Sources/LunaPluginIngest/PluginMediaResolver.swift`)
-implements both `SocialMediaResolving` and `MediaReresolving` by running the
-SAME classify+ingest walk and reading a `media` Model's assets. Central
-Luna's `PluginPlatformComposition.install()` sets it as
-`PluginMediaSeams.resolver` and `.reresolver`; `MediaAssetResolution`
-(LunaMediaDownload) is what actually decides which resolver
-`MediaShellWiring` uses — it reads `PluginMediaSeams.resolver` and falls
-back to the Swift `SocialMediaResolver` when nil, so the ONE file
-`MediaShellWiring` (shared by central Luna and the Downloader) never names
-either answer directly. `PluginPlatformBootTests` pins that neither
-`KindWiring+Luna` nor `MediaShellWiring` names a Swift resolver. The
-Downloader app and the three sibling Safari appexes keep using the Swift
-`SocialMediaResolver` in `LunaMediaResolve` unchanged.
-
-**A cost worth knowing:** because a bundled media plugin's `ingest` runs at
-SAVE time (through the walk), saving a YouTube/TikTok/Facebook/etc. link in
-central Luna now pays that resolver's network round trips inline, where the
-old Swift path decided the KIND from the URL shape alone and resolved the
-asset later. A resolver failure still falls through to the Swift classifier
-(and then a generic media save), so this is a latency cost, not a
-correctness one.
-
-The optional media bundle contains seven media plugins under `docs/plugins/media/`:
-`direct-media.js` (`any:true`, priority 90 — a URL that is itself an
-image/video/audio file; it runs last among matched plugins regardless of
-priority, which is exactly the fallback ordering an `any` plugin wants),
-`x.js` (fxtwitter; declines a long-form text post so `XPostIngestProcessor`
-keeps it), `instagram.js`, `tiktok.js`, `facebook.js`, `reddit.js` (video +
-separate DASH audio leg), `youtube.js`. The two export/transport plugins `kindle.js` and `xteink.js`
-(§8, §9) remain bundled with the app. None sets `headers` on its
-returned assets — `LiveMediaDownloadManager` already sends the
-per-platform User-Agent/Referer these CDNs need, keyed off the save's own
-URL; `headers` exists in the Model for a CDN the engine's defaults miss.
-
-`MediaAsset` reresolution (`LiveMediaDownloadManager.reresolver: MediaReresolving?`)
-fires on a 401/403/410 task failure, a job whose `expires_at` has passed
-before start, and once per job older than 6 hours on
-`resumeUnfinishedDownloads`; assets are matched by `(kind, quality)` — schema
-13's `media_download_jobs.quality` column exists for exactly this, one TEXT
-column since a job persists exactly one asset, not a list. A re-resolve is
-capped by `mediaAttempts` — the same counter `retryOrFail` bumps for a
-transient download failure — so a plugin that keeps answering with a dead URL
-falls into the retry ladder (and then fails the job) rather than looping
-forever. `MediaReresolving.reresolve`'s `saveID` is the save that owns the
-download, looked up from the job's source URL at the moment of the
-re-resolve, not the download engine's own job id — it is nil only when that
-save has since been deleted, so a plugin can otherwise correlate it with the
-`saveId` it saw at save time.
 
 ### 6.2 Price refresh
 

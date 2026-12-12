@@ -2,21 +2,7 @@
 //  PluginModelDrain.swift
 //  Luna
 //
-//  Adopts a Model the Safari content script queued through `plugins.queueModel`
-//  (`claudedocs/plans/plugin-platform.md` §13.1). Safari can neither write a
-//  save nor start a download, so it hands the already-`ingest`ed Model over and
-//  this drain adopts it the same way `PluginIngestStage` would have, then hands
-//  the mapped `Outcome` to `SavesIngestor.applyRescued` — the media download,
-//  the article write, and the product tracker are the SAME code path a
-//  same-process save reaches, so nothing here re-implements them.
-//
-//  Universal (no membership exception): every type it names is universal-tier
-//  (LunaModels/LunaStorage/LunaIngest/LunaSaves/LunaHTMLClassification), so it
-//  compiles into all four app targets even though only `KindWiring+Luna` ever
-//  calls it. The one piece that needs the plugin-only tier — building a
-//  `ProductInfo` from a plugin's `ProductModel` — rides in as a call argument
-//  instead of a seam this file would otherwise have to declare and leave unset
-//  everywhere else.
+//  Adopts a plugin result handed off by the Safari extension.
 //
 
 import Foundation
@@ -27,44 +13,14 @@ import LunaSaves
 import LunaStorage
 import UIKit
 
-/// Reopens the page a completed drain returns to. `KindWiring+Luna` installs
-/// the witness; a process with none never leaves the app.
-protocol PluginModelReturnOpening {
-    func open(_ url: URL) async
-}
-
-/// The app's witness: an ordinary `open` of the page's https URL, because iOS
-/// has no "return to the previous app" API.
-struct SystemPluginModelReturnOpener: PluginModelReturnOpening {
-    func open(_ url: URL) async {
-        _ = await UIApplication.shared.open(url)
-    }
-}
-
 enum PluginModelDrain {
 
-    /// Where a completed drain sends the user back to.
-    static var returnOpener: (any PluginModelReturnOpening)?
-
-    /// Takes every queued Model and adopts it. `returningToSource` mirrors the
-    /// Safari hand-off's `ret=safari` flag: once every row is settled, the
-    /// first row's page is reopened in Safari.
-    ///
-    /// The bounce also needs the row's own `returnToSourceUntil` to still be in
-    /// the future, the way `PendingResolvedMediaReturnPolicy` reads its marker:
-    /// a row lives an hour, and a manual launch tomorrow must not be thrown at
-    /// yesterday's page.
-    ///
-    /// `pendingStore`/`store`/`ingestor` are parameters so a test can exercise
-    /// this against its own, the same reason `PendingResolvedMediaDownloads
-    /// .persistSave` takes them.
+    /// Takes each queued result and applies it through the saves ingestor.
     static func run(
-        returningToSource: Bool,
         productInfoBuilder: @escaping (ProductModel, URL?) -> ProductInfo,
         pendingStore: PendingPluginModelStore = .shared,
         store: SavesStore = .shared,
-        ingestor: SavesIngestor = .shared,
-        now: Date = Date()
+        ingestor: SavesIngestor = .shared
     ) {
         let rows = pendingStore.takeAll()
         guard !rows.isEmpty else { return }
@@ -72,12 +28,6 @@ enum PluginModelDrain {
             for row in rows {
                 await adopt(row, productInfoBuilder: productInfoBuilder, store: store, ingestor: ingestor)
             }
-            guard returningToSource, let opener = returnOpener,
-                  (rows[0].returnToSourceUntil ?? .distantPast) > now,
-                  let sourceURL = URL(string: rows[0].originalURLString ?? rows[0].urlString),
-                  sourceURL.scheme?.hasPrefix("http") == true
-            else { return }
-            await opener.open(sourceURL)
         }
     }
 
@@ -96,12 +46,6 @@ enum PluginModelDrain {
         let model = decoded.resolvingRelativeURLs(against: url)
         let adopted: PluginAdoptedOutcome
         switch model {
-        case let .media(media):
-            guard let adopter = PluginModelAdopters.media else {
-                await fallBackToNormalIngest(urlString: row.urlString, store: store, ingestor: ingestor)
-                return
-            }
-            adopted = await adopter.adopt(media, url: url, pluginID: row.pluginID)
         case let .article(article):
             guard let adopter = PluginModelAdopters.article else {
                 await fallBackToNormalIngest(urlString: row.urlString, store: store, ingestor: ingestor)

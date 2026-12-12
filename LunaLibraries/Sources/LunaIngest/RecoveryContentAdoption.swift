@@ -34,9 +34,6 @@ public enum RecoveryContentAdoption {
             guard let adopter = PluginModelAdopters.article else { return nil }
             adopted = await adopter.adopt(
                 article, url: file.url, page: .none, pluginID: pluginID)
-        case let .media(media):
-            guard let adopter = PluginModelAdopters.media else { return nil }
-            adopted = await adopter.adopt(media, url: file.url, pluginID: pluginID)
         case let .product(product):
             guard let adopter = PluginModelAdopters.product else { return nil }
             adopted = await adopter.adopt(product, url: file.url, pluginID: pluginID)

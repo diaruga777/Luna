@@ -64,7 +64,7 @@ public final class PluginTranscriptionReresolver: TranscriptionReresolving {
             return .request(request)
         case let .article(content, _):
             return .article(content)
-        case .media, .product, .declined, .failed:
+        case .product, .declined, .failed:
             return nil
         }
     }

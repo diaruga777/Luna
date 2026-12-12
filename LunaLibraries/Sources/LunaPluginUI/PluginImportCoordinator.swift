@@ -95,10 +95,10 @@ public final class PluginImportCoordinator: NSObject {
 
     private func handle(_ preview: PluginImportPreview, origin: PluginImportOrigin) {
         if bundleNavigationController != nil,
-            preview.requiresConsent || preview.replacesVersion != nil || preview.summary.produces.contains(.media)
+            preview.requiresConsent || preview.replacesVersion != nil
         {
             presentBundleConsent(preview, origin: origin)
-        } else if preview.requiresConsent || preview.summary.produces.contains(.media) {
+        } else if preview.requiresConsent {
             pendingOrigin = origin
             let screen = PluginConsentViewController(preview: preview)
             screen.delegate = self

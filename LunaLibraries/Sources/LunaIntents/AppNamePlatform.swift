@@ -31,7 +31,7 @@ public enum AppNamePlatform {
         // LunaApp enumerates shared-shell surfaces, not every companion app.
         // Keep installed legacy app names recognizable after consolidation too.
         let names = LunaApp.allCases.map(\.displayName)
-            + ["Luna Music", "Luna Keyboard", "Luna", "Luna Video", "Luna Price Tracker"]
+            + ["Luna Music", "Luna Keyboard", "Luna", "Luna Price Tracker"]
         return names.contains { normalizedName($0) == name }
     }
 
@@ -104,7 +104,7 @@ public enum AppNamePlatform {
             return "Look at the Reddit post on screen. Answer with ONE line in exactly this form: subreddit ; title ; author. subreddit is the community name without r/. title is the post title copied verbatim. author is the poster's username without u/. Use \" ; \" (space, semicolon, space) as the only separator. No quotes, no labels, no other text. If no post is identifiable, answer exactly: none"
         case .x, .tiktok, .instagram, .facebook:
             return "Look at the social post on screen. Answer with ONE line in exactly this form: handle ; phrase. handle is the author's @handle or username as shown. phrase is 5 to 10 words copied verbatim from the post's own text, not from a reply or a quoted post. If the post's date is visible, append \" ; \" and that date as shown (for example Jun 14, 2026). Use \" ; \" (space, semicolon, space) as the only separator. No quotes, no labels, no other text. If no post is identifiable, answer exactly: none"
-        case .youtube, .web:
+        case .web:
             return nil
         }
     }

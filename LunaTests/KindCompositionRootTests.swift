@@ -6,7 +6,6 @@
 import XCTest
 import LunaHTMLClassification
 import LunaIngest
-import LunaMediaDownload
 import LunaModels
 import LunaPriceUI
 import LunaReaderUI
@@ -31,7 +30,6 @@ final class KindCompositionRootTests: LegacyURLBehaviorTestCase {
     /// The kind packs. Each is the single definition of one kind's registrations.
     private static let packs = [
         "article": "ArticleKindComposition",
-        "media": "MediaKindComposition",
         "product": "ProductKindComposition",
     ]
 
@@ -277,7 +275,6 @@ final class KindCompositionRootTests: LegacyURLBehaviorTestCase {
     /// same save in two places and drifting apart.
     private static let presenters = [
         "article": "ArticleCardPresenter",
-        "media": "MediaCardPresenter",
         "product": "ProductCardPresenter",
     ]
 
@@ -431,18 +428,6 @@ final class KindCompositionRootTests: LegacyURLBehaviorTestCase {
         XCTAssertNotNil(ShareKindPresenters.product)
     }
 
-    /// Media registers a presenter only — it is classified from the URL alone, so
-    /// there is no media slot in `IngestKindProcessors` to fill.
-    @MainActor
-    func testMediaPackRegistersItsPresenter() {
-        let presenter = ShareKindPresenters.media
-        defer { ShareKindPresenters.media = presenter }
-        ShareKindPresenters.media = nil
-
-        MediaKindComposition.install()
-
-        XCTAssertNotNil(ShareKindPresenters.media)
-    }
 
     // MARK: - The URL shape X's own share sheet produces
 

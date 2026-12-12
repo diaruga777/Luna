@@ -26,7 +26,7 @@ PBX = Xcodeproj::Project::Object
 GROUPS = {
   'LunaKit' => {
     app: 'Luna',
-    clients: %w[LunaShare LunaAction LunaSafari LunaLiveActivity LunaTests],
+    clients: %w[LunaShare LunaAction LunaSafari LunaTests],
   },
 }.freeze
 

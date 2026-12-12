@@ -564,10 +564,7 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
             showsOnboarding: utilCardShowsOnboardingAtLaunch,
             // Normal launch shows the headline and actions in its first frame.
             // Keep the animated treatment available to explicit visual stages.
-            animatesIntro: LunaStage.isActive && !utilCardHasSaves && !AppLaunchTransition.hasFinished,
-            // Nil in the two apps that download nothing, so their card never
-            // offers the storage line (`claudedocs/util-card.md`).
-            storageChoice: DownloadStorageChoice.installed)
+            animatesIntro: LunaStage.isActive && !utilCardHasSaves && !AppLaunchTransition.hasFinished)
         card.dataSource = self
         card.delegate = self
         return card

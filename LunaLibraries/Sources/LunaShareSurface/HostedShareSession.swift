@@ -38,7 +38,6 @@ public protocol HostedShareSessionDelegate: AnyObject {
     /// muted and looping, over the sheet: the point of the media lesson is
     /// that the thing the user saved is now theirs, and a still poster
     /// does not say that.
-    func hostedShareSession(mediaFileReadyAt fileURL: URL)
 }
 
 /// A kind screen that can play its own beat again from what it already
@@ -120,7 +119,6 @@ public final class HostedShareSession {
     /// download in flight, or a ready video whose playback has not run
     /// yet. The host keeps the sheet open until this clears, so the
     /// lesson never dismisses mid-fetch.
-    public var awaitsMediaPlayback = false
 
     // MARK: - Reporting back to the host
 

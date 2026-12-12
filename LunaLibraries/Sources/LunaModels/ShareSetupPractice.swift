@@ -11,33 +11,13 @@ import Foundation
 /// preview, and record setup evidence in the shared App Group.
 public enum ShareSetupPractice {
     public static let lunaURLString = "https://luna.app/about"
-    public static let instaTokURLString =
-        "https://instatok.com/@moonwatch/moon-phases"
     public static let amayzonURLString =
         "https://amayzon.web/eyephone-air"
 
     public static let urlStrings: Set<String> = [
         lunaURLString,
-        instaTokURLString,
         amayzonURLString,
     ]
-
-    /// The bundled clip the InstaTok practice link stands for — the video the
-    /// mock post plays, the onboarding panel plays, and the media rehearsal
-    /// "downloads". One name, because all three have to be showing the same
-    /// video for any of it to mean anything. `InstaTok.html` names the same file
-    /// in markup, which `ShareSetupPracticeMediaTests` checks.
-    public static let videoResourceName = "LunaMoonPhases"
-
-    /// That clip on disk, or nil in a bundle that does not carry it. Only Luna
-    /// and LunaDownloader do: those are the only two whose own practice link
-    /// (`OnboardingSurfaceConfiguration.practiceURLString`) is ever the InstaTok
-    /// one, so the Reader or Price Tracker app's own save lesson, and every
-    /// share/action appex, resolve nil here and fall back to the article
-    /// preview.
-    public static var bundledVideoURL: URL? {
-        Bundle.main.url(forResource: videoResourceName, withExtension: "mp4")
-    }
 
     public static let title = L10n.string("ShareSetupPractice_articleSubjectLine")
     public static let byline = L10n.string("ShareSetupPractice_bylineExample")
@@ -135,14 +115,6 @@ public enum ShareSetupPractice {
 
     public static func matches(_ url: URL) -> Bool {
         urlStrings.contains(canonicalString(for: url))
-    }
-
-    /// Whether this is the practice link that stands for a VIDEO POST, rather
-    /// than for a page. It decides which rehearsal the share/action surface
-    /// shows, so it is asked by URL and not by app: what a link IS does not
-    /// change with who opened it.
-    public static func matchesVideoPractice(_ url: URL) -> Bool {
-        canonicalString(for: url) == instaTokURLString
     }
 
     /// The mock Amayzon page is a priced product, rather than the generic

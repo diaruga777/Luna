@@ -9,7 +9,7 @@ in the standalone [Orbit](https://github.com/diaruga777/Orbit) product.
 
 | App | Xcode scheme | What it does |
 | --- | --- | --- |
-| Luna Reader | `LunaReader` | Saves articles, documents, social/video/audio links and products; includes readers, Kindle export, friend sharing and price tracking. Media and transcript plugins are installed separately. |
+| Luna Reader | `LunaReader` | Saves articles, documents, social links, and products. Includes readers, audio transcription, Kindle export, friend sharing, and price tracking. |
 | Luna Keyboard | `LunaKeyboard` | A standalone keyboard with shortcuts, swipe typing, emoji, and Luna link/video suggestions. |
 | Luna Music | `LunaMusic` | A MusicKit and MediaPlayer library player with search, playlists, Siri, widgets, and a queue Live Activity. |
 | Luna Vault | `LunaVault` | An encrypted, search-first file library for on-device, iCloud, or a user-owned Mac storage. |
@@ -136,6 +136,6 @@ is now supplied through `LUNA_MAC_SIGNING_IDENTITY` when needed. Apple credentia
 Repository-specific agent instructions are in [`AGENTS.md`](AGENTS.md).
 Feature notes and manual workflows are in [`claudedocs/`](claudedocs/).
 
-Vault and Music keep last-known Mac disk usage, and Music keeps YouTube audio
-availability. Pages show saved data while refreshing and keep it if the Mac is
-offline. These display caches are scoped to the paired Mac.
+Vault and Music keep last-known disk usage for the paired Mac. Music also copies
+audio from the Mac’s Podcasts folder, resumes interrupted transfers, and removes
+episodes from both devices after listening finishes.

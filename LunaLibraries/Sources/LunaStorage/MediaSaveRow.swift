@@ -99,7 +99,7 @@ enum MediaSaveRow {
             sourceURLString: sourceURLString,
             title: row.string(2),
             dateSaved: dateSaved,
-            kind: row.string(5).flatMap(MediaAsset.Kind.init(rawValue:)),
+            kind: row.string(5).flatMap(SavedMediaKind.init(rawValue:)),
             storageState: storageState,
             thumbnailFileName: row.string(9),
             platform: row.string(10).flatMap(ContentPlatform.init(rawValue:)),

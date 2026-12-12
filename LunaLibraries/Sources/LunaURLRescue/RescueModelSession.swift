@@ -11,7 +11,7 @@ import Foundation
 /// returns `String`. Every field is UNTRUSTED until it passes
 /// `RescueDirectiveValidator`.
 public struct RescuePlanResponse: Equatable {
-    /// "article" | "product" | "reroute" | "webjs" | "media_url" | "search" |
+    /// "article" | "product" | "reroute" | "webjs" | "search" |
     /// "inspect_url" | "open_in_browser" | "give_up".
     public var kind: String
     /// For reroute/webjs, and for the URL an `inspect_url` plan wants digested.
@@ -26,9 +26,8 @@ public struct RescuePlanResponse: Equatable {
     public var acceptLanguage: String?
     public var xForwardedFor: String?
     public var javascript: String?
-    /// "html" | "json" | "media_url".
+    /// "html" | "json".
     public var scriptResultKind: String?
-    public var mediaURLString: String?
     public var productName: String?
     /// Decimal string; validated verbatim against the digest.
     public var productPriceAmount: String?
@@ -46,7 +45,6 @@ public struct RescuePlanResponse: Equatable {
         xForwardedFor: String? = nil,
         javascript: String? = nil,
         scriptResultKind: String? = nil,
-        mediaURLString: String? = nil,
         productName: String? = nil,
         productPriceAmount: String? = nil,
         productCurrency: String? = nil,
@@ -62,7 +60,6 @@ public struct RescuePlanResponse: Equatable {
         self.xForwardedFor = xForwardedFor
         self.javascript = javascript
         self.scriptResultKind = scriptResultKind
-        self.mediaURLString = mediaURLString
         self.productName = productName
         self.productPriceAmount = productPriceAmount
         self.productCurrency = productCurrency

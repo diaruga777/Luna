@@ -25,7 +25,6 @@ public struct RescueDirectiveValidator {
         case rerouteEqualsOriginal
         case noRerouteFields
         case badJavaScript
-        case badMediaURL
         case articleNotAllowedOnDevice
         case articleTooShort
         case articleNotEvidenced
@@ -107,9 +106,6 @@ public struct RescueDirectiveValidator {
             else { return .failure(.badInspectURL) }
             return .success(.needsInspection(url: url))
 
-        case "media_url":
-            return validateMediaURL(plan, digest: digest).map { .directive($0) }
-
         case "product":
             return validateProduct(plan, digest: digest).map { .directive($0) }
 
@@ -177,18 +173,6 @@ public struct RescueDirectiveValidator {
         let resultKind = RescueScript.ResultKind(rawValue: (plan.scriptResultKind ?? "html").lowercased()) ?? .html
         let headers = validatedHeaders(plan)
         return .success(.webJS(RescueScript(pageURL: pageURL, headers: headers, javascript: js, resultKind: resultKind)))
-    }
-
-    // MARK: - Media URL
-
-    private func validateMediaURL(_ plan: RescuePlanResponse, digest: String) -> Result<RescueDirective, Rejection> {
-        guard let raw = plan.mediaURLString, let url = httpOrHTTPSURL(raw) else { return .failure(.badMediaURL) }
-        // CDN hosts legitimately differ from the page domain, so evidence is either
-        // a known media extension OR the URL appearing verbatim in the digest.
-        let hasMediaExtension = Self.mediaExtensions.contains(url.pathExtension.lowercased())
-        let evidenced = digest.contains(raw) || digest.contains(url.absoluteString)
-        guard hasMediaExtension || evidenced else { return .failure(.badMediaURL) }
-        return .success(.mediaURL(url))
     }
 
     // MARK: - Product
@@ -359,9 +343,6 @@ public struct RescueDirectiveValidator {
     static let maxJavaScriptBytes = 8 * 1024
     static let minArticleTextLength = 600
     static let minArticleBlocks = 3
-    static let mediaExtensions: Set<String> = [
-        "mp4", "m3u8", "mov", "webm", "jpg", "jpeg", "png", "webp", "gif", "mp3", "m4a",
-    ]
 }
 
 private extension String {

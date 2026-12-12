@@ -1294,14 +1294,11 @@ final class ArticleCardsChromeTests: XCTestCase {
     func testCrossKindEclipseIntoReaderRevealsATitleCopy() throws {
         let installed = (
             CardKindPresenters.article,
-            CardKindPresenters.media,
             CardKindPresenters.product)
         defer {
-            (CardKindPresenters.article, CardKindPresenters.media,
-             CardKindPresenters.product) = installed
+            (CardKindPresenters.article, CardKindPresenters.product) = installed
         }
         CardKindPresenters.article = ArticleCardPresenter()
-        CardKindPresenters.media = MediaCardPresenter()
         CardKindPresenters.product = ProductCardPresenter()
 
         let fixture = UITestState.mixed.fixture

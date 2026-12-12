@@ -1,7 +1,6 @@
 import XCTest
 import LunaModels
 import LunaIngest
-import LunaMediaDownload
 import LunaPluginIngest
 import LunaPluginKit
 import LunaPluginRuntime
@@ -26,7 +25,6 @@ final class CorePluginOwnershipTests: XCTestCase {
         URLBehaviorPolicy.pluginsOnly = true
         oldStage = IngestPipeline.pluginStage
         adopters = PluginAdopterScope()
-        PluginModelAdopters.media = MediaModelAdopter()
     }
     override func tearDown() {
         URLBehaviorPolicy.pluginsOnly = oldPolicy
@@ -190,24 +188,6 @@ final class CorePluginOwnershipTests: XCTestCase {
         }
     }
 
-    func testForegroundMediaRedispatchIsBoundedAndOwnerCannotChangeOnExpiry() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "wrapper", hosts: ["wrap.test"], produces: [.article]),
-                                 .fake(id: "media", hosts: ["new.test"])]
-        invoker.classifyAnswers["wrapper"] = .json("{\"kind\":\"article\"}")
-        invoker.classifyAnswers["media"] = .json("{\"kind\":\"media\"}")
-        invoker.ingestAnswers["wrapper"] = .json("{\"rewriteURL\":\"https://new.test/content\"}")
-        invoker.ingestAnswers["media"] = .json("{\"kind\":\"media\",\"assets\":[{\"url\":\"/asset.mp4\",\"type\":\"video\"}]}")
-        let resolver = PluginMediaResolver(invoker: invoker, processKind: .app)
-        let assets = await resolver.resolveAssets(for: URL(string: "https://wrap.test/x")!)
-        XCTAssertEqual(assets.first?.url.absoluteString, "https://new.test/asset.mp4")
-        XCTAssertEqual(assets.first?.pluginID, "media")
-        let wrongOwner = await resolver.reresolve(sourceURL: URL(string: "https://wrap.test/x")!, pluginID: "wrapper", saveID: nil)
-        XCTAssertNil(wrongOwner)
-        invoker.ingestAnswers["media"] = .json("{\"rewriteURL\":\"https://wrap.test/x\"}")
-        let cycle = await resolver.resolveAssets(for: URL(string: "https://wrap.test/x")!)
-        XCTAssertTrue(cycle.isEmpty)
-    }
 
     func testBrowserInstructionsRoundTripAndRejectOversizedPayloads() throws {
         let request = try XCTUnwrap(PluginBrowserRequest(jsObject:["url":"https://example.test/p", "detect":"'done'", "scripts":["document.body.dataset.test='yes'"], "blockURLs":[".*meter[.]js"]]))

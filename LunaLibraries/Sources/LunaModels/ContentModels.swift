@@ -1,11 +1,11 @@
 import Foundation
 
 public enum ContentPlatform: String, Codable, CaseIterable, Sendable {
-    case x, bluesky, reddit, tiktok, instagram, facebook, youtube, web
+    case x, bluesky, reddit, tiktok, instagram, facebook, web
 
     public var kind: PlatformKind {
         switch self {
-        case .tiktok, .facebook, .youtube, .web: .video
+        case .tiktok, .facebook, .web: .video
         case .x, .bluesky, .reddit, .instagram: .social
         }
     }
@@ -18,7 +18,6 @@ public enum ContentPlatform: String, Codable, CaseIterable, Sendable {
         case .tiktok: return L10n.string("Platform_tikTok")
         case .instagram: return L10n.string("Platform_instagram")
         case .facebook: return L10n.string("Platform_facebook")
-        case .youtube: return L10n.string("Platform_youTube")
         case .web: return L10n.string("Platform_web")
         }
     }
@@ -31,7 +30,7 @@ public enum ContentPlatform: String, Codable, CaseIterable, Sendable {
         case .tiktok: return "logo-tiktok"
         case .instagram: return "logo-instagram"
         case .facebook: return "logo-facebook"
-        case .youtube, .web: return nil
+        case .web: return nil
         }
     }
 
@@ -43,8 +42,7 @@ public enum ContentPlatform: String, Codable, CaseIterable, Sendable {
         case .tiktok: return "music.note"
         case .instagram: return "camera.fill"
         case .facebook: return "play.tv.fill"
-        case .youtube: return "play.rectangle.fill"
-        case .web: return "arrow.down.circle.fill"
+        case .web: return "link"
         }
     }
 }

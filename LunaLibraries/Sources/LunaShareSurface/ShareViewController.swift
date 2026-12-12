@@ -581,19 +581,7 @@ open class ShareViewController: UIViewController {
             "completed share-sheet onboarding practice", category: "share")
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            // The Downloader's practice post is mock data flowing through
-            // the same saved-media controller an action extension normally
-            // shows. The kind module owns that controller, so the
-            // kind-neutral share surface only asks its registered
-            // presenter to mount it.
-            if ShareSetupPractice.matchesVideoPractice(url),
-               app.handlesMedia,
-               let videoURL = ShareSetupPractice.bundledVideoURL,
-               ShareKindPresenters.media?.presentPracticeVideo(
-                    videoURL: videoURL, host: self) == true {
-                return
-            }
-            let preview = Self.practicePreview(for: url, app: app)
+            let preview = ShareSetupPracticePreviewViewController(app: app)
             preview.completionDelegate = self
             self.presentModally(preview)
         }
@@ -635,22 +623,6 @@ open class ShareViewController: UIViewController {
         imageURL: nil,
         brand: "Pearless",
         productID: "eyephone-air-256-moonmist")
-
-    /// Which rehearsal a practice link stands for. The InstaTok link is a
-    /// video post, and an app that downloads videos must rehearse
-    /// downloading one, not show a page of prose that teaches the Reader's
-    /// lesson instead. Everything else, and every bundle without the clip
-    /// (see `ShareSetupPractice.bundledVideoURL`), keeps the article
-    /// preview.
-    private static func practicePreview(
-        for url: URL, app: LunaApp
-    ) -> UIViewController & ShareSetupPracticePresenting {
-        guard ShareSetupPractice.matchesVideoPractice(url),
-              app.handlesMedia,
-              let videoURL = ShareSetupPractice.bundledVideoURL
-        else { return ShareSetupPracticePreviewViewController(app: app) }
-        return ShareSetupPracticeDownloadViewController(app: app, videoURL: videoURL)
-    }
 
     /// The stored document's file name, and so its title, since
     /// `SavesStore.addImportedDocument` takes the title from the file
@@ -909,74 +881,6 @@ open class ShareViewController: UIViewController {
         } else {
             completeSilently()
         }
-    }
-
-    /// When auto-download is on for the shared link's platform, hands the
-    /// media download to the system background-transfer service and Live
-    /// Activity before dismissing. The extension process is deliberately
-    /// not the owner of the transfer, since it may be killed as soon as
-    /// this request completes. The handoff itself comes from the
-    /// registered media presenter (`ShareKindPresenters`, kind-neutral
-    /// here); no presenter, or auto-download off, means there is nothing
-    /// to start, so this just confirms the save, matching a non-media app.
-    public func autoDownloadThenComplete(urlString: String) {
-        cancelLoadWatchdog()
-        guard let media = ShareKindPresenters.media, media.shouldAutoDownload(urlString: urlString) else {
-            confirmSavedThenComplete()
-            return
-        }
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let downloading = self.showDownloadingBadge(
-                text: L10n.string("ShareExtension_share_startingDownloadStatus"))
-            Task {
-                await media.startAutoDownload(urlString: urlString)
-                await MainActor.run {
-                    downloading.removeFromSuperview()
-                    self.showSavedBadge()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) { self.finishRequest() }
-                }
-            }
-        }
-    }
-
-    /// A liquid-glass badge with a spinner and label, returned so it can
-    /// be swapped for the saved checkmark once the in-flight work
-    /// finishes.
-    @discardableResult
-    private func showDownloadingBadge(
-        text: String = L10n.string("ShareExtension_share_savingMediaStatus")
-    ) -> UIVisualEffectView {
-        let badge = UIVisualEffectView(effect: GlassStyle.barEffect())
-        badge.translatesAutoresizingMaskIntoConstraints = false
-        badge.layer.cornerRadius = 24
-        badge.layer.cornerCurve = .continuous
-        badge.clipsToBounds = true
-
-        let spinner = HorizonSpinnerView(side: 36)
-        spinner.color = GlassStyle.readingAccent
-        spinner.startAnimating()
-        let label = UILabel()
-        label.text = text
-        label.font = .systemFont(ofSize: 16, weight: .semibold)
-        label.textColor = LunaColors.primaryText
-        let stack = UIStackView(arrangedSubviews: [spinner, label])
-        stack.axis = .vertical
-        stack.spacing = 8
-        stack.alignment = .center
-        stack.translatesAutoresizingMaskIntoConstraints = false
-
-        badge.contentView.addSubview(stack)
-        view.addSubview(badge)
-        NSLayoutConstraint.activate([
-            badge.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            badge.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            badge.widthAnchor.constraint(equalToConstant: 160),
-            badge.heightAnchor.constraint(equalToConstant: 122),
-            stack.centerXAnchor.constraint(equalTo: badge.contentView.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: badge.contentView.centerYAnchor),
-        ])
-        return badge
     }
 
     private func armLoadWatchdog() {

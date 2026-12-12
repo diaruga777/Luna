@@ -4,7 +4,6 @@
 //
 
 import LunaShareSurface
-import LunaMediaDownload
 import LunaPriceCompare
 import LunaPriceUI
 import LunaReaderUI
@@ -168,76 +167,9 @@ final class ShareSurfaceDriverTests: LegacyURLBehaviorTestCase {
                        "a non-downloadable platform still takes the (no-op) auto-download/confirm path")
     }
 
-    /// A downloadable social post in the share extension persists its platform +
-    /// item id and opens the same explicit media-download UI as the action extension.
-    func testShareExtensionPresentsDownloadUIForSocialMedia() {
-        let urlString = "https://x.com/jack/status/20"
-        _ = store.add(urlString: urlString)
-        let (driver, host) = makeDriver(isActionExtension: false)
 
-        driver.present(.social(.x, itemID: "20"), url: url(urlString))
 
-        let saved = store.item(forURLString: urlString)
-        XCTAssertEqual(saved?.contentPlatform, .x)
-        XCTAssertEqual(saved?.platformItemID, "20")
-        XCTAssertTrue(host.presented.first is SavedNonTextualViewController)
-        XCTAssertNil(host.autoDownloadedURL)
-    }
 
-    /// TikTok is a video platform but is not a social post. Its identity must
-    /// survive extension presentation so it receives the download UI.
-    func testShareExtensionPresentsDownloadUIForTikTokVideo() {
-        let urlString = "https://www.tiktok.com/@u/video/7212345678901234567"
-        _ = store.add(urlString: urlString)
-        let (driver, host) = makeDriver(isActionExtension: false)
-
-        driver.present(.video(.tiktok, itemID: "7212345678901234567"), url: url(urlString))
-
-        XCTAssertEqual(store.item(forURLString: urlString)?.contentPlatform, .tiktok)
-        XCTAssertTrue(host.presented.first is SavedNonTextualViewController)
-        XCTAssertNil(host.autoDownloadedURL)
-    }
-
-    /// YouTube is not a special extension embed/poster case. It follows the same
-    /// shared video outcome into the extension's normal media playback controls.
-    func testBothExtensionsPresentStandardDownloadUIForYouTubeVideo() {
-        let urlString = "https://youtu.be/dQw4w9WgXcQ?t=30"
-
-        for isActionExtension in [false, true] {
-            if let existing = store.item(forURLString: urlString) {
-                store.delete(existing)
-            }
-            _ = store.add(urlString: urlString)
-            let (driver, host) = makeDriver(isActionExtension: isActionExtension)
-
-            driver.present(
-                .video(.youtube, itemID: "dQw4w9WgXcQ"),
-                url: url(urlString))
-
-            let saved = store.item(forURLString: urlString)
-            XCTAssertEqual(saved?.contentPlatform, .youtube)
-            XCTAssertEqual(saved?.platformItemID, "dQw4w9WgXcQ")
-            XCTAssertTrue(host.presented.first is SavedNonTextualViewController)
-            XCTAssertFalse(host.presented.contains { $0 is ShareReaderViewController })
-            XCTAssertNil(host.autoDownloadedURL)
-        }
-    }
-
-    /// The action extension shows the saved-non-textual screen for a video (the reader
-    /// VC must never see a video) AND persists the classification.
-    func testActionExtensionVideoShowsSavedNonTextualAndPersists() {
-        let urlString = "https://www.tiktok.com/@u/video/7212345678901234567"
-        _ = store.add(urlString: urlString)
-        let (driver, host) = makeDriver(isActionExtension: true)
-
-        driver.present(.video(.tiktok, itemID: "7212345678901234567"), url: url(urlString))
-
-        XCTAssertTrue(host.presented.first is SavedNonTextualViewController,
-                      "action ext shows the saved-non-textual screen for a video")
-        XCTAssertFalse(host.presented.contains { $0 is ShareReaderViewController },
-                       "a video must NEVER reach the article reader")
-        XCTAssertEqual(store.item(forURLString: urlString)?.platformItemID, "7212345678901234567")
-    }
 
     // MARK: - Bug 3: the action extension presents the price-tracking UI
 

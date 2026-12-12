@@ -34,7 +34,6 @@
             "matches": ["http://*/*", "https://*/*"],
             "js": [
                 "news_hosts.generated.js",
-                "platform_hosts.generated.js",
                 "product_rules.generated.js",
                 "content.js"
             ],

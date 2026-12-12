@@ -4,7 +4,6 @@
 //
 
 import AVFoundation
-import LunaMediaDownload
 import LunaTranscribe
 import XCTest
 
@@ -61,19 +60,6 @@ final class AudioTrackReaderTests: XCTestCase {
         XCTAssertEqual(Double(frames), 0.3 * 44_100, accuracy: 0.15 * 44_100)
     }
 
-    func testAVideoWithSoundYieldsItsAudioTrack() async throws {
-        let video = try makeVideoFile(duration: 0.6)
-        let audio = try makeAudioFile(duration: 0.6)
-        let muxed = directory.appendingPathComponent("muxed.mp4")
-        try await MediaMuxer.mux(videoURL: video, audioURL: audio, outputURL: muxed)
-
-        let decoded = try await AudioTrackReader.open(fileURL: muxed)
-        var frames: AVAudioFrameCount = 0
-        for try await chunk in decoded.chunks { frames += chunk.buffer.frameLength }
-
-        XCTAssertGreaterThan(frames, 0)
-        XCTAssertEqual(Double(frames), 0.6 * 16_000, accuracy: 0.2 * 16_000)
-    }
 
     func testAVideoWithoutSoundHasNoAudioTrack() async throws {
         let video = try makeVideoFile(duration: 0.3)

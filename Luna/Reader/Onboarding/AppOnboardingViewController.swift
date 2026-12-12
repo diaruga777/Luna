@@ -1524,7 +1524,6 @@ final class AppOnboardingViewController: UIViewController {
                 // isn't necessarily the one currently on screen either.
                 restoreSharedSafariSetupPopupIfNeeded()
                 for replica in safariReplicas.values {
-                    replica.resumeVideoLessonAfterExternalReturn()
                 }
                 resumeSafariLessonLoopIfNeeded()
                 return

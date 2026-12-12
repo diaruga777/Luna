@@ -354,7 +354,7 @@ enum CardKindPresenters {
         case .failed: return nil
         case .link: return PlainLinkCardPresenter.shared
         case .product: return product
-        case .media: return media
+        case .media: return PlainLinkCardPresenter.shared
         case .article: return article
         }
     }

@@ -44,7 +44,7 @@ public enum ShareTextURL {
     /// `extract` answers "is this text just a link?", the right question for a
     /// shared text FILE (a note that mentions a link is a note). A share sheet
     /// payload is different: a host that shares a link as text commonly captions
-    /// it — the YouTube share sheet sends `<video title>\n<link>` — and there the
+    /// it with a title and a link and there the
     /// link IS the share; importing the caption as a text document instead loses
     /// it. So this accepts a link with prose around it, as long as everything
     /// that ISN'T the link stays within `captionLimit`. Longer surrounding text is

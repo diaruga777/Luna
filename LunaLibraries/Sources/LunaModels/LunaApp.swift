@@ -10,7 +10,7 @@ import LunaAppConfig
 /// (`com.hsanabria.luna`) with no content suffix, so "no suffix" resolves to
 /// `.luna` — which is also the right default for the unit-test host.
 public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
-    /// Luna Reader (formerly Core) — accepts and processes every content kind.
+    /// Luna Reader (formerly Core) — handles articles, documents, links and product saves.
     /// Keep `.luna` and its stored identifiers stable for existing installs.
     case luna
     case reader
@@ -33,7 +33,7 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
     /// Feature-family order for core Luna's lessons and weekly picks. These
     /// legacy facet identities label examples; they are no longer app targets.
     public static let onboardingRankedSiblings: [LunaApp] = [
-        .reader, .downloader, .priceTracker,
+        .reader, .priceTracker,
     ]
 
     /// The URL/content-kind apps that share the legacy shell, onboarding and
@@ -79,7 +79,7 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
     /// a build-time fact (which per-kind SwiftPM products the target links), and
     /// the same three-way split `SurfaceSupport` gates on.
     public var handlesArticles: Bool { self == .luna || self == .reader }
-    public var handlesMedia: Bool { self == .luna || self == .downloader }
+    public var handlesMedia: Bool { false }
     public var handlesProducts: Bool { self == .luna || self == .priceTracker }
     /// Vault owns arbitrary files rather than URL-classified saves.
     public var handlesVaultFiles: Bool { self == .vault }
@@ -129,7 +129,7 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
     public var acceptedFileTypeIdentifiers: [String] {
         switch self {
         case .luna:
-            return ([.reader, .downloader, .priceTracker, .luna] as [LunaApp])
+            return ([.reader, .priceTracker, .luna] as [LunaApp])
                 .compactMap { $0.fileTypeIdentifier }
         default: return fileTypeIdentifier.map { [$0] } ?? []
         }

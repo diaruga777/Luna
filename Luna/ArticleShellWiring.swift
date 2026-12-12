@@ -43,7 +43,7 @@ enum ArticleShellWiring {
     static func install() {
         IngestorKindHandlers.article = ArticleKindHandler()
         // The ONE readiness path. Every kind's report — a persisted article, a
-        // landed media download, a new price tracker — arrives here, and each
+        // new price tracker — arrives here, and each
         // installed destination decides for itself whether it takes that save.
         // The two apps with no send tier leave this nil, where a report is a
         // no-op.

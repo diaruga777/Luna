@@ -70,7 +70,7 @@ final class SurfaceSupportTests: XCTestCase {
         XCTAssertEqual(Outcome.needsArchive(title: "T").owningApp, .reader)
         XCTAssertEqual(Outcome.document(type: "pdf").owningApp, .reader)
         XCTAssertEqual(Outcome.social(.bluesky, itemID: "1").owningApp, .downloader)
-        XCTAssertEqual(Outcome.video(.youtube, itemID: "1").owningApp, .downloader)
+        XCTAssertEqual(Outcome.video(.tiktok, itemID: "1").owningApp, .downloader)
         XCTAssertEqual(Outcome.product(product, html: "").owningApp, .priceTracker)
         XCTAssertNil(Outcome.failed(nil).owningApp, "a genuine failure belongs to nobody")
     }

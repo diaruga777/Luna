@@ -21,7 +21,7 @@ let package = Package(
         .library(name: "LunaMusicFiles", targets: ["LunaMusicFiles"]),
         .library(name: "LunaMusicKit", type: .dynamic, targets: [
             "LunaMusicCore", "LunaMusicUI", "LunaPodcastCore", "LunaMusicFiles",
-            "LunaMusicSharing", "LunaCompanionShareCore", "LunaCompanionSharing",
+            "LunaCompanionShareCore", "LunaCompanionSharing",
             "LunaModels", "LunaStorage", "LunaDesignSystem",
             "LunaAudioPlayback",
         ]),
@@ -42,8 +42,8 @@ let package = Package(
             "LunaAppConfig", "LunaArchiveReader", "LunaArticleIngest", "LunaAudioPlayback",
             "LunaBundledPlugins", "LunaDesignSystem", "LunaDocuments", "LunaEpub",
             "LunaFetch", "LunaGaze", "LunaHTMLClassification", "LunaIngest",
-            "LunaIntents", "LunaMailAccount", "LunaMailTransport", "LunaMediaDownload",
-            "LunaMediaResolve", "LunaModels", "LunaPaywallBypass", "LunaPlatforms",
+            "LunaIntents", "LunaMailAccount", "LunaMailTransport",
+            "LunaModels", "LunaPaywallBypass",
             "LunaPluginExport", "LunaPluginIngest", "LunaPluginKit", "LunaPluginRuntime",
             "LunaPluginTransport", "LunaPluginUI", "LunaPriceCompare", "LunaPriceIngest",
             "LunaPriceMetadata", "LunaPriceUI", "LunaReaderEngine", "LunaReaderUI",
@@ -78,9 +78,6 @@ let package = Package(
         .library(name: "LunaMailAccount", targets: ["LunaMailAccount"]),
         .library(name: "LunaMailTransport", targets: ["LunaMailTransport"]),
         .library(name: "LunaDesignSystem", targets: ["LunaDesignSystem"]),
-        .library(name: "LunaPlatforms", targets: ["LunaPlatforms"]),
-        .library(name: "LunaMediaResolve", targets: ["LunaMediaResolve"]),
-        .library(name: "LunaMediaDownload", targets: ["LunaMediaDownload"]),
         .library(name: "LunaSocial", targets: ["LunaSocial"]),
         .library(name: "LunaWeekly", targets: ["LunaWeekly"]),
         .library(name: "LunaReaderEngine", targets: ["LunaReaderEngine"]),
@@ -134,13 +131,12 @@ let package = Package(
     ],
     targets: [
         .target(name: "LunaCompanionShareCore", dependencies: ["LunaAppConfig"]),
-        .target(name: "LunaCompanionSharing", dependencies: ["LunaCompanionShareCore", "LunaMusicSharing", "LunaStorage"]),
+        .target(name: "LunaCompanionSharing", dependencies: ["LunaCompanionShareCore", "LunaStorage"]),
         .target(name: "LunaKeyboardCore", dependencies: ["LunaStorage"], resources: [.process("Resources")]),
         .target(name: "LunaKeyboardUI", dependencies: ["LunaKeyboardCore", "LunaStorage"]),
         .target(name: "LunaMusicFiles"),
-        .target(name: "LunaMusicSharing", dependencies: ["LunaMusicFiles", "LunaCompanionShareCore", "LunaAppConfig"]),
         .target(name: "LunaPodcastCore"),
-        .target(name: "LunaMusicCore", dependencies: ["LunaMusicSharing", "LunaCompanionShareCore", "LunaAppConfig", "LunaMusicFiles", "LunaPodcastCore", "LunaAudioPlayback", "LunaModels", "LunaStorage"], resources: [.copy("Resources/PodcastDownloadWait.caf")]),
+        .target(name: "LunaMusicCore", dependencies: ["LunaCompanionShareCore", "LunaAppConfig", "LunaMusicFiles", "LunaPodcastCore", "LunaAudioPlayback", "LunaModels", "LunaStorage"], resources: [.copy("Resources/PodcastDownloadWait.caf")]),
         .target(name: "LunaMusicUI", dependencies: ["LunaAppConfig", "LunaMusicCore", "LunaPodcastCore", "LunaDesignSystem", "LunaModels"]),
         // Single source of truth for the shared App Group / iCloud container ids,
         // read from build-injected Info.plist keys (see Config/Luna.xcconfig).
@@ -215,24 +211,6 @@ let package = Package(
             name: "LunaDesignSystem",
             dependencies: ["LunaAppConfig", "LunaModels"],
             resources: [.process("Resources")]),
-        // LunaMediaDownload: the media ingest handler (`PlatformItemIngestor`)
-        // hands recognized items to the auto-download pipeline.
-        .target(name: "LunaPlatforms", dependencies: ["LunaModels", "LunaURLClassification", "LunaHTMLClassification", "LunaFetch", "LunaStorage", "LunaDesignSystem", "LunaAppConfig", "LunaPriceMetadata", "LunaMediaDownload", .product(name: "SwiftSoup", package: "SwiftSoup")]),
-        // LunaDesignSystem: the extension's saved-non-textual screen
-        // (`SavedNonTextualViewController`) + `ExtensionMediaPresenter` live
-        // here with the download machinery they present.
-        // Post-URL media RESOLUTION only (post URL → direct CDN asset), split out
-        // of LunaMediaDownload so the Safari extension can call it without the
-        // download machinery: resolution is Foundation + URLSession, while the
-        // machinery around it pulls UIKit / Photos / ActivityKit / SwiftSoup, none
-        // of which an appex under a hard memory ceiling can run.
-        // LunaMediaDownload re-exports it, so no call site names the split
-        // (`claudedocs/safari-extension.md`).
-        .target(name: "LunaMediaResolve", dependencies: ["LunaModels", "LunaURLClassification"]),
-        .target(
-            name: "LunaMediaDownload",
-            dependencies: ["LunaAppConfig", "LunaModels", "LunaURLClassification", "LunaMediaResolve", "LunaStorage", "LunaDesignSystem", "LunaShareSurface"],
-            resources: [.process("Resources")]),
         .target(name: "LunaSocial", dependencies: ["LunaAppConfig", "LunaModels", "LunaStorage", "LunaURLClassification"]),
         // Luna’s pick (claudedocs/save-of-the-week.md): the signed,
         // CloudKit-public-database-backed weekly pick, its local mirror, and the
@@ -268,8 +246,7 @@ let package = Package(
         .target(name: "LunaPriceUI", dependencies: ["LunaModels", "LunaDesignSystem", "LunaHTMLClassification", "LunaStorage", "LunaFetch", "LunaURLClassification", "LunaIngest", "LunaPriceIngest", "LunaPriceCompare", "LunaAppConfig", "LunaPriceMetadata", "LunaSocial", "LunaShareSurface", .product(name: "SwiftSoup", package: "SwiftSoup")]),
         // KIND-NEUTRAL extension surface: the share/action host chrome, the
         // `ShareSurfaceDriver` ingest+present flow, and the `ShareKindPresenters`
-        // registry. The kind-specific presentation (readers, saved-media screen,
-        // price editor) lives in LunaReaderUI / LunaMediaDownload / LunaPriceUI
+        // registry. The kind-specific presentation (readers and price editor) lives in LunaReaderUI and LunaPriceUI
         // behind the registry, registered per target by the `ShareEntry+*` /
         // `ActionEntry+*` composition roots — so a single-content app's
         // extensions never link another kind's UI.
@@ -281,11 +258,6 @@ let package = Package(
         // applied by re-entering the raw IngestPipeline exactly once. MAIN-APP ONLY —
         // never link this into the share/action extensions (WKWebView runner, long
         // budgets, FoundationModels). Same tier as LunaPriceUI.
-        // LunaMediaDownload: the engine's media-directive application resolves
-        // assets through `SocialMediaResolving` — a behavioral dependency, not
-        // just a payload type (the payload, `MediaAsset`, lives in LunaModels).
-        // Known follow-up: article/product-only apps still BUILD the media
-        // module through this edge.
         .target(name: "LunaURLRescue", dependencies: [
             "LunaAppConfig", "LunaModels", "LunaURLClassification", "LunaHTMLClassification",
             "LunaFetch", "LunaPaywallBypass", "LunaIngest", "LunaStorage",

@@ -26,7 +26,7 @@ public enum SafariPageSave {
     /// screen read anyway. `google.*` is matched by prefix to catch every
     /// country TLD (google.co.uk, google.de, …).
     static let nonArticleHosts: [String] = [
-        "duckduckgo.com", "bing.com", "youtube.com", "youtu.be",
+        "duckduckgo.com", "bing.com",
     ]
 
     /// Builds the DuckDuckGo query: the title quoted for an exact-phrase match,

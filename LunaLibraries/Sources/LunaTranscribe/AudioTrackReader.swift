@@ -47,8 +47,13 @@ public enum AudioTrackReader {
         let tracks: [AVAssetTrack]
         let duration: CMTime
         do {
+            guard try await asset.loadTracks(withMediaType: .video).isEmpty else {
+                throw TranscriptionError.noAudioTrack
+            }
             tracks = try await asset.loadTracks(withMediaType: .audio)
             duration = try await asset.load(.duration)
+        } catch let error as TranscriptionError {
+            throw error
         } catch {
             throw TranscriptionError.decodingFailed(error.localizedDescription)
         }

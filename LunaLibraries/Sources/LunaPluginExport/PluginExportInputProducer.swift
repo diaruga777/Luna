@@ -10,20 +10,11 @@ import LunaPluginKit
 import LunaSend
 import LunaStorage
 
-/// Where a media save's downloaded file is.
-///
-/// LunaPluginExport sits beside the media module rather than above it, so
-/// central Luna's `KindWiring` — the one place that sees both — hands the
-/// answer over. Without it a `file` export of a media save refuses.
-public protocol PluginExportMediaFileLocating: AnyObject {
-    func mediaFileURL(forSaveID saveID: UUID) -> URL?
-}
-
 /// Why an export input could not be built.
 public enum PluginExportInputError: Error, Equatable {
     /// The save is gone.
     case noSave
-    /// The save has no readable article content, or no downloaded file.
+    /// The save has no readable article content, .
     case noContent
     /// `Luna` cannot build that format for that kind. The manifest parser
     /// refuses such a declaration, so this is a wiring fault.
@@ -44,14 +35,12 @@ public struct PluginExportInputProducer {
 
     private let store: SavesStore
     private let images: ArticleExportService
-    private let mediaFiles: (any PluginExportMediaFileLocating)?
 
     public init(
-        store: SavesStore = .shared, mediaFiles: (any PluginExportMediaFileLocating)? = nil
+        store: SavesStore = .shared
     ) {
         self.store = store
         images = ArticleExportService(store: store)
-        self.mediaFiles = mediaFiles
     }
 
     /// The kind an export hook is told a save is. The derivation is the save's
@@ -100,8 +89,7 @@ public struct PluginExportInputProducer {
         case .json:
             json = try jsonPayload(kind: kind, item: item)
         case .file:
-            file = try mediaFile(
-                item: item, scratch: scratch, pluginID: pluginID, generation: generation)
+            throw PluginExportInputError.formatUnavailable(kind: kind, format: format)
         }
 
         return PluginExportInput(
@@ -188,47 +176,6 @@ public struct PluginExportInputProducer {
                   let json = PluginExportJSON.encoding(tracker)
             else { throw PluginExportInputError.noContent }
             return json
-        case .media:
-            guard let media = store.mediaItem(saveID: item.id),
-                  let mediaJSON = PluginExportJSON.encoding(media)
-            else { throw PluginExportInputError.noContent }
-            return .object(["media": mediaJSON, "assets": assetsJSON(for: item)])
-        }
-    }
-
-    /// What resolution found for this save, read off its download jobs — the
-    /// only record of the CDN assets behind a media row.
-    private func assetsJSON(for item: SavedItem) -> PluginExportJSON {
-        let jobs = store.mediaDownloadJobs(forSourceURLString: item.urlString)
-        var assets: [PluginExportJSON] = []
-        for job in jobs {
-            guard let url = job.assetURLString else { continue }
-            var asset: [String: PluginExportJSON] = ["url": .string(url)]
-            if let kind = job.mediaKind { asset["type"] = .string(kind.rawValue) }
-            if let quality = job.quality { asset["quality"] = .string(quality) }
-            if let audio = job.audioURLString { asset["audioUrl"] = .string(audio) }
-            if let bytes = job.expectedByteCount { asset["bytes"] = .number(Double(bytes)) }
-            assets.append(.object(asset))
-        }
-        return .array(assets)
-    }
-
-    // MARK: - Media file
-
-    private func mediaFile(
-        item: SavedItem, scratch: PluginScratchStore?, pluginID: String, generation: String
-    ) throws -> PluginExportFileHandle {
-        guard let scratch else { throw PluginExportInputError.noScratchStore }
-        let locator = mediaFiles ?? PluginExportMediaFiles.locator
-        guard let url = locator?.mediaFileURL(forSaveID: item.id),
-              FileManager.default.fileExists(atPath: url.path)
-        else { throw PluginExportInputError.noContent }
-        do {
-            let descriptor = try scratch.adoptFile(
-                at: url, mime: nil, pluginID: pluginID, generation: generation)
-            return PluginExportFileHandle(descriptor)
-        } catch {
-            throw PluginExportInputError.writeFailed("\(error)")
         }
     }
 

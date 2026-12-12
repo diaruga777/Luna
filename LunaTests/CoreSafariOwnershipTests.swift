@@ -14,7 +14,7 @@ final class CoreSafariOwnershipTests: XCTestCase {
             js.load(html: "<article><h1>Story</h1><p>" + String(repeating: "Article prose. ", count: 200)
                     + "</p><video></video></article><script type='application/ld+json'>"
                     + "{\"@type\":\"Product\",\"name\":\"Widget\",\"offers\":{\"price\":50,\"priceCurrency\":\"USD\"}}</script>",
-                    urlString: url, scripts: [SafariJSSource.platformHosts, SafariJSSource.newsHosts,
+                    urlString: url, scripts: [SafariJSSource.newsHosts,
                                                SafariJSSource.productRules, SafariJSSource.content])
             js.evaluate("""
                 window.calls=[];
@@ -22,11 +22,11 @@ final class CoreSafariOwnershipTests: XCTestCase {
                     calls.push(message.type);
                     return Promise.resolve({stamp:'disabled',plugins:[]});
                 }},storage:{local:{get:function(key){
-                    var value={}; value[key]={stamp:'old',plugins:[{id:'stale',any:true,produces:['media']}]};
+                    var value={}; value[key]={stamp:'old',plugins:[{id:'stale',any:true,produces:['article']}]};
                     return Promise.resolve(value);
                 },set:function(){return Promise.resolve();}}}};
                 window.__lunaStartPillDecision({scheme:'luna',supportsPlugins:true,
-                    supportsArticles:true,supportsProducts:true,supportsMedia:true});
+                    supportsArticles:true,supportsProducts:true});
                 void 0
                 """)
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))

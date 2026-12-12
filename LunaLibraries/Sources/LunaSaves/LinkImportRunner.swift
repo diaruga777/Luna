@@ -8,35 +8,6 @@ import LunaIngest
 import LunaModels
 import LunaStorage
 
-/// The media leg of an import: watching a transfer, silencing its alerts for the
-/// length of the run, and asking for the storage permission the batch will need.
-/// Installed by the media `KindWiring`s so this module keeps linking no kind
-/// package.
-public protocol LinkImportMediaHandling: Sendable {
-    /// The live state of the media download for `urlString`, or nil when none is
-    /// running.
-    func downloadState(forURLString urlString: String) -> LinkImportRunner.MediaDownloadState?
-
-    /// Silences the media Live Activity's start/finish alerts — banner, sound,
-    /// and **haptic** — for the length of a run. Call with `true` when the
-    /// run begins and `false` when it ends. Without this, an import of a few
-    /// hundred social links buzzes the device twice per link while the user
-    /// watches this sheet's own progress bar report the same thing.
-    func setAlertsSuspended(_ suspended: Bool)
-
-    /// Asks once, before the run starts, for whatever system permission this
-    /// batch's downloads will need — Photos access, when downloads are set to
-    /// land there and the file holds at least one downloadable link.
-    ///
-    /// This belongs at the top of the run, not in the pipeline. The media
-    /// path's own prompts otherwise arrive either at a transfer's start gate
-    /// or, in the Downloader, when the first transfer finishes — a system
-    /// alert over the progress bar minutes in, with a queue behind it that
-    /// fails as `.photosPermission` while the user is still reading the
-    /// prompt.
-    func preflightStorage(forURLStrings urlStrings: [String]) async
-}
-
 /// The import's pass over the saves that came back hard-paywalled. Installed by
 /// the article `KindWiring`s.
 public protocol LinkImportArticleUnlocking: Sendable {
@@ -60,9 +31,6 @@ public protocol LinkImportArticleUnlocking: Sendable {
 /// that fails ends the run as a recoverable failure; its own `.failed` fires
 /// the ordinary automatic rescue, the same as any other save.
 ///
-/// See `claudedocs/import-export.md`. Deliberately kind-neutral: a media
-/// download is observed through an installed protocol witness (`media`), so this
-/// module keeps linking no kind package.
 public final class LinkImportRunner {
 
     // MARK: - Inputs
@@ -149,51 +117,20 @@ public final class LinkImportRunner {
 
     // MARK: - Injected seams
 
-    /// The live state of a media download, or nil when none is running for that URL.
-    public struct MediaDownloadState: Equatable, Sendable {
-        public let fraction: Double
-        /// Raw transfer progress when the downloader knows it. Unlike a rounded
-        /// fraction, this advances for unknown/very large payloads and lets the
-        /// import distinguish a slow stream from thirty seconds of silence.
-        public let receivedByteCount: Int64?
-        /// True once the transfer has finished or failed.
-        public let isFinished: Bool
-
-        public init(
-            fraction: Double, receivedByteCount: Int64? = nil, isFinished: Bool
-        ) {
-            self.fraction = fraction
-            self.receivedByteCount = receivedByteCount
-            self.isFinished = isFinished
-        }
-    }
-
-    /// The media leg of an import, installed by the media `KindWiring`s over
-    /// `LiveMediaDownloadManager` / `MediaPhotosPreflight`
-    /// (`Luna/MediaShellWiring.swift`). Left uninstalled in Reader and Price
-    /// Tracker, where a media link can never pass the content gate.
-    public static var media: (any LinkImportMediaHandling)?
-
     /// The article-unlock leg of an import, installed by the article
     /// `KindWiring`s over `UnattendedArticleUnlock`. Left uninstalled in the
-    /// Downloader and Price Tracker, where no article save exists to unlock.
+    /// Price Tracker, where no article save exists to unlock.
     public static var articleUnlocker: (any LinkImportArticleUnlocking)?
 
     // MARK: - Tunables
 
     /// The share of an item's slice its ingest owns; the rest belongs to whatever
-    /// follows — a media download, or a browser unlock.
+    /// follows in the browser.
     static let ingestShare = 0.55
-    /// Where a download's or an unlock's share ends. Not 1.0: the last sliver lands
+    /// Where the browser unlock's share ends. Not 1.0: the last sliver lands
     /// when the item is scored, so a finished slice always looks finished.
     static let followUpShare = 0.95
-    /// How long an item's own download is waited on before the run moves on and
-    /// lets the background transfer finish by itself.
-    static let downloadWait: TimeInterval = 180
-    /// A transfer may exceed `downloadWait` while it continues in the background,
-    /// but the import itself stops waiting after this much silence.
     public static let perLinkIdleTimeout: TimeInterval = 30
-    private static let downloadPoll: TimeInterval = 0.25
     /// How long an ingest is assumed to take, for the clock-based creep.
     private static let expectedIngestDuration: TimeInterval = 6
     /// The same, for a web unlock — a real page load plus an archive round trip,
@@ -277,7 +214,7 @@ public final class LinkImportRunner {
     /// The current overall fraction.
     ///
     /// The progress sheet pulls this on a display cadence rather than being
-    /// pushed to: a push per byte of several concurrent downloads would post
+    /// pushed to: a push for each callback would post
     /// thousands of notifications a second, and the two legs that advance on
     /// a clock — a page fetch, a model call — have nothing to push anyway.
     public func currentProgress() -> Progress {
@@ -344,15 +281,12 @@ public final class LinkImportRunner {
         // Quiet for the whole run, restored however it ends — finished,
         // stopped, or the caller's task cancelled. An import is one operation
         // with one progress bar; it does not need a system alert per link.
-        Self.media?.setAlertsSuspended(true)
-        defer { Self.media?.setAlertsSuspended(false) }
 
         // Asks for every permission this batch could need, here and nowhere
         // else — before the first write, so the answer is in hand by the
         // time a transfer wants it, and before the progress bar starts
         // moving, so the prompt is not an interruption of something already
         // underway.
-        await Self.media?.preflightStorage(forURLStrings: candidates.map(\.urlString))
 
         // 1. One coordinated write for the whole batch, in the file's order.
         let placements = store.insertImported(
@@ -542,13 +476,7 @@ public final class LinkImportRunner {
             // a URL another save already held, and it merged into that one.
             return .imported
         }
-        // Only a platform save can have started a transfer, and finding out costs
-        // a two-second wait — so an article never pays it.
-        if fresh.platform != nil {
-            await awaitDownload(for: fresh, slice: slice)
-        }
-        guard let settled = store.item(withID: item.id) else { return .imported }
-        return fate(of: settled)
+        return fate(of: fresh)
     }
 
     /// The stored state read as an import outcome. `.needsCaptcha` is never a
@@ -560,41 +488,6 @@ public final class LinkImportRunner {
         case .link, .ready: return .imported
         case .needsCaptcha: return Self.articleUnlocker == nil ? .imported : .locked
         case .failed, .pending: return .failed
-        }
-    }
-
-    /// Watches this link's media transfer so real bytes drive its slice,
-    /// instead of the item reading as done the moment its metadata landed.
-    ///
-    /// The first look is decisive: the media ingest handler awaits
-    /// `LiveMediaDownloadManager.start` before returning, so by the time
-    /// this runs the job either exists or was never going to. That is why
-    /// there is no grace period here — one would cost every social save that
-    /// is not downloadable a pointless pause, and a few hundred of them add
-    /// up to minutes. If that handler ever becomes fire-and-forget, the only
-    /// consequence is a coarser bar, not a wrong result.
-    private func awaitDownload(for item: SavedItem, slice: Int) async {
-        guard let media = Self.media,
-              media.downloadState(forURLString: item.urlString) != nil else { return }
-        let started = clock()
-        var lastActivity = started
-        var lastFraction = -1.0
-        var lastReceivedByteCount: Int64?
-        let span = Self.followUpShare - Self.ingestShare
-        while clock().timeIntervalSince(started) < Self.downloadWait,
-              clock().timeIntervalSince(lastActivity) < idleTimeout,
-              !isCancelled {
-            // Finished and reaped.
-            guard let state = media.downloadState(forURLString: item.urlString) else { return }
-            if state.fraction > lastFraction
-                || state.receivedByteCount.map({ $0 > (lastReceivedByteCount ?? -1) }) == true {
-                lastActivity = clock()
-                lastFraction = state.fraction
-                lastReceivedByteCount = state.receivedByteCount
-            }
-            setSlice(slice, to: Self.ingestShare + span * min(1, max(0, state.fraction)))
-            if state.isFinished { return }
-            try? await Task.sleep(nanoseconds: UInt64(Self.downloadPoll * 1_000_000_000))
         }
     }
 
@@ -613,7 +506,7 @@ public final class LinkImportRunner {
         lock.unlock()
     }
 
-    /// The web-unlock leg takes the same stretch a download would, and
+    /// The web-unlock leg
     /// reports nothing while it runs — a page load, an archive round trip, a DOM
     /// probe — so it is estimated on the clock like an ingest.
     private func beginUnlock(slice: Int) {

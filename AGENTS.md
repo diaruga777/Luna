@@ -10,10 +10,10 @@ Luna is a family of native apps (UIKit, deployment target iOS 26).
 
 - **Luna Reader** (`com.hsanabria.luna`, Xcode target `LunaReader`) — the
   single link app, combining articles/documents, scrolling and RSVP readers,
-  Send to Kindle, social/video/audio saves, friend sharing, and product price
+  Send to Kindle, social links and audio transcription, friend sharing, and product price
   tracking. This is the former Luna Core app, now called Luna Reader in code,
   on the phone, and in chats. Its App Store listing is **Luna Reader**.
-  The former standalone Reader, Shopping/Price Tracker, and Downloader apps
+  The former standalone Reader and Shopping/Price Tracker apps
   and their extensions are retired. The shared App Group and `saves.sqlite` stay
   unchanged. Legacy surface identifiers and file types remain for compatibility.
 - **Luna Keyboard** (`com.hsanabria.luna.keyboard`, target `LunaKeyboard`) —
@@ -59,8 +59,8 @@ Luna Reader accepts every content kind. The store uses SQLite, typed columns,
 child tables under `ON DELETE CASCADE`, trigger-queued file reaping and WAL.
 See `claudedocs/saves.md`. Keep feature docs in `claudedocs/` current.
 
-**Targets.** `LunaReader` links `LunaKit` and embeds its own Share, Action, Safari and
-Live Activity extensions. `LunaTests` hosts on Luna Reader. Vault, Music,
+**Targets.** `LunaReader` links `LunaKit` and embeds its own Share, Action, Safari
+extensions. `LunaTests` hosts on Luna Reader. Vault, Music,
 Keyboard, Writer and Reminders remain independent. Dev uses Xcode 27 beta; archive/upload
 uses stable Xcode 26.2. Preserve the existing handmade Action extension icons.
 
@@ -80,12 +80,8 @@ guessing or signing ad hoc. Verify the staged app's signature before launch
 with `codesign -dv --verbose=2`.
 
 **Plugins.** Only Kindle and Xteink under
-`LunaLibraries/Sources/LunaBundledPlugins/Plugins` ship in app resources. Media
-and transcript sources live under `docs/plugins/media`; regenerate the optional
-`docs/plugins/bundles/Luna-Media.lunabundle` with
-`scripts/build_media_plugin_bundle.py` after changing those sources. Never copy
-that bundle into app resources. Plugin bundle import previews and consents each
-member before activation.
+`LunaLibraries/Sources/LunaBundledPlugins/Plugins` ship in app resources.
+Plugin bundle import previews each member before activation.
 
 ## User-facing copy
 

@@ -134,7 +134,7 @@ public enum ProvideContextOnScreenURL {
         // The extension's tracked URL is the exact page URL but its freshness
         // window is days wide, so it may name a page the user left long ago. The
         // on-screen value is current but truncated: Safari's address bar hides the
-        // scheme and path, so it reads as the bare domain (`youtube.com`), which
+        // scheme and path, so it reads as the bare domain, which
         // classifies as an unrecognized page and dies in the article route.
         //
         // They corroborate each other. When the tracked URL is on the SAME SITE as
@@ -166,8 +166,7 @@ public enum ProvideContextOnScreenURL {
     }
 
     /// Whether two URLs name the same site, ignoring the `www.`/`m.`/`mobile.`
-    /// prefixes Safari and YouTube swap freely (`youtube.com` vs
-    /// `m.youtube.com`). Compared in both directions so either value may be the
+    /// prefixes Safari can hide. Compared in both directions so either value may be the
     /// bare registrable domain.
     private static func sameSite(_ lhs: String, _ rhs: String) -> Bool {
         func host(_ value: String) -> String? {

@@ -3,7 +3,6 @@
 //  LunaTests
 //
 
-import LunaMediaDownload
 import LunaPriceUI
 import LunaReaderUI
 import LunaShareSurface
@@ -18,7 +17,6 @@ import LunaShareSurface
 enum ShareKindPresenterTestSupport {
     static func registerAll() {
         ShareKindPresenters.article = ExtensionArticlePresenter()
-        ShareKindPresenters.media = ExtensionMediaPresenter()
         ShareKindPresenters.product = ExtensionProductPresenter()
     }
 }

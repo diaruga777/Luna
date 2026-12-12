@@ -14,7 +14,6 @@
 //  having been made interactively.
 //
 
-import LunaMediaDownload
 import LunaModels
 import LunaStorage
 import UIKit
@@ -28,12 +27,10 @@ final class NewSaveCenteringTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UIView.setAnimationsEnabled(false)
-        SavedMediaDeckFixtures.emptySharedMediaStore()
     }
 
     override func tearDown() {
         SavesStore.shared.seedForTesting(items: [], contents: [:])
-        SavedMediaDeckFixtures.emptySharedMediaStore()
         super.tearDown()
     }
 
@@ -207,65 +204,10 @@ final class NewSaveCenteringTests: XCTestCase {
 
     // MARK: - The media deck, end to end
 
-    /// The Downloader had no end-to-end case at all. Its rows are keyed by the
-    /// MEDIA store's ids, so this also pins that the shared diff works on a deck
-    /// whose slot ids come from somewhere other than the saves list.
-    @MainActor
-    func testMediaDeckMovesToASaveMadeElsewhere() {
-        seedMedia(count: 3)
-        let deck = MediaCardDeck.makeRoot()
-        let window = UITestSupport.host(UINavigationController(rootViewController: deck))
-        deck.view.layoutIfNeeded()
 
-        deck.carousel.reloadData(centeringAt: 2)
-        XCTAssertEqual(deck.carousel.currentIndex, 2)
-
-        seedMedia(count: 1, prefix: "elsewhere", startingAt: Date().addingTimeInterval(60))
-        NotificationCenter.default.post(name: .savedMediaChanged, object: nil)
-
-        XCTAssertEqual(
-            deck.carousel.currentIndex, 1,
-            "a media save made outside the app takes the center from the card the user was on")
-        _ = window
-    }
-
-    /// A failed save is a card on this deck too, and one that arrives while the
-    /// user is parked elsewhere is still a save that just arrived.
-    @MainActor
-    func testMediaDeckMovesToAFailedSaveThatJustArrived() {
-        seedMedia(count: 2)
-        let deck = MediaCardDeck.makeRoot()
-        let window = UITestSupport.host(UINavigationController(rootViewController: deck))
-        deck.view.layoutIfNeeded()
-
-        deck.carousel.reloadData(centeringAt: 2)
-        XCTAssertEqual(deck.carousel.currentIndex, 2)
-
-        let broken = SavedItem(
-            seed: "new-save-broken",
-            urlString: "https://broken.example.com/new-save",
-            title: nil,
-            dateAdded: Date().addingTimeInterval(60),
-            state: .failed)
-        SavedMediaDeckFixtures.reseedSaves([broken])
-        NotificationCenter.default.post(name: .savesChanged, object: nil)
-
-        XCTAssertEqual(
-            deck.slots[deck.carousel.currentIndex - deck.cardOffset].id, broken.id,
-            "the deck comes to rest on the save that just arrived, broken or not")
-        _ = window
-    }
 
     // MARK: - Fixtures
 
-    @discardableResult
-    private func seedMedia(
-        count: Int,
-        prefix: String = "new-save",
-        startingAt date: Date = Date()
-    ) -> [SavedMediaItem] {
-        SavedMediaDeckFixtures.seedMedia(count: count, prefix: prefix, startingAt: date)
-    }
 
     @discardableResult
     private func seedArticles(

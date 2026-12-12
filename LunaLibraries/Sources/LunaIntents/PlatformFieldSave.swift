@@ -89,10 +89,7 @@ public enum PlatformFieldSave {
                 url, doubleSaveActionSurface: doubleSaveActionSurface,
                 saveTimeout: saveTimeout, attemptDate: attemptDate,
                 onResolvedURL: onResolvedURL)
-        case .youtube, .web:
-            // YouTube saves arrive as URLs (Safari/on-screen URL extraction); the
-            // screenshot search path has no stable keyless video search contract.
-            // Direct web media likewise already arrives as its URL.
+        case .web:
             throw SaveError.notFound
         }
     }

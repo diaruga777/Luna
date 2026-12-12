@@ -61,7 +61,12 @@ enum SaveRow {
         item.incomingSenderEmail = row.string(22)
         item.sharedByUsername = row.string(23)
         item.lastSaveAttemptDate = row.date(24)
-        item.platform = row.string(25).flatMap(ContentPlatform.init(rawValue:))
+        if let storedPlatform = row.string(25) {
+            item.platform = ContentPlatform(rawValue: storedPlatform)
+            if item.platform == nil, item.state == .ready, item.contentFileName == nil {
+                item.state = .link
+            }
+        }
         item.platformItemID = row.string(26)
         item.captureSource = row.string(27).flatMap(CaptureSource.init(rawValue:))
         item.pluginID = row.string(28)

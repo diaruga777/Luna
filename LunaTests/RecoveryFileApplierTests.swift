@@ -72,7 +72,7 @@ final class RecoveryFileApplierTests: XCTestCase {
     private var adopter: StubArticleAdopter!
     private var handler: StubArticleHandler!
 
-    private var savedAdopters: (ArticleModelAdopting?, MediaModelAdopting?, ProductModelAdopting?)!
+    private var savedAdopters: (ArticleModelAdopting?, ProductModelAdopting?)!
     private var savedArticleHandler: IngestorArticleHandling?
     private var savedReplay: (any RecoveryRecipeReplaying)!
 
@@ -89,14 +89,13 @@ final class RecoveryFileApplierTests: XCTestCase {
         recipes = PendingRecoveryRecipeStore(containerURL: directory)
 
         savedAdopters = (
-            PluginModelAdopters.article, PluginModelAdopters.media, PluginModelAdopters.product)
+            PluginModelAdopters.article, PluginModelAdopters.product)
         savedArticleHandler = IngestorKindHandlers.article
         savedReplay = RecoveryFileApplier.recipeReplay
 
         adopter = StubArticleAdopter()
         handler = StubArticleHandler()
         PluginModelAdopters.article = adopter
-        PluginModelAdopters.media = nil
         PluginModelAdopters.product = nil
         IngestorKindHandlers.article = handler
         RecoveryFileApplier.recipeReplay = NoRecipeReplay()
@@ -104,8 +103,7 @@ final class RecoveryFileApplierTests: XCTestCase {
 
     override func tearDown() {
         PluginModelAdopters.article = savedAdopters.0
-        PluginModelAdopters.media = savedAdopters.1
-        PluginModelAdopters.product = savedAdopters.2
+        PluginModelAdopters.product = savedAdopters.1
         IngestorKindHandlers.article = savedArticleHandler
         RecoveryFileApplier.recipeReplay = savedReplay
         try? FileManager.default.removeItem(at: directory)
@@ -127,8 +125,6 @@ final class RecoveryFileApplierTests: XCTestCase {
         switch kind {
         case .article:
             content = #"{"kind":"article","title":"Recovered","html":"<p>body</p>"}"#
-        case .media:
-            content = #"{"kind":"media","title":"Clip","assets":[{"url":"https://cdn.test/v.mp4","type":"video"}]}"#
         case .product:
             content = #"{"kind":"product","name":"Widget","price":{"amount":"12.00","currency":"USD"}}"#
         }

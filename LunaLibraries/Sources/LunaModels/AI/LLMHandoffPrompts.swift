@@ -75,20 +75,15 @@ public enum LLMHandoffPrompts {
         let product = """
         product: {"kind":"product","name":"…","price":{"amount":"129.99","currency":"USD"},"imageURL":"https://…","brand":"…"}. Copy the current price exactly as shown: amount is digits with a dot, currency is ISO 4217.
         """
-        let media = """
-        media: {"kind":"media","title":"…","assets":[{"url":"https://…/file.mp4","type":"video"}]}. Direct file URLs only; type is video, image, gif or audio.
-        """
         switch app {
         case .reader:
             return "\"kind\" is \"article\" (Luna Reader saves articles). \"content\" is:\n" + article
         case .priceTracker:
             return "\"kind\" is \"product\" (Luna Price Tracker tracks products). \"content\" is:\n" + product
-        case .downloader:
-            return "\"kind\" is \"media\" (Luna Video saves videos, images and audio). \"content\" is:\n" + media
-        case .luna, .vault, .writer:
+        case .luna, .vault, .writer, .downloader:
             return """
-            Decide "kind" from the page: article for a readable piece, product for one item with a current price, media for a page whose point is a video, image or audio file. Use the same value in the header and in "content". "content" is one of:
-            \(article)\(product)\(media)
+            Decide "kind" from the page: article for a readable piece or product for one item with a current price. Use the same value in the header and in "content". "content" is one of:
+            \(article)\(product)
             """
         }
     }
@@ -99,7 +94,7 @@ public enum LLMHandoffPrompts {
     /// own words (plus, from a failed card, the URL and what failed); `host`
     /// is the site to name in the manifest skeleton when known.
     public static func pluginCreation(description: String, host: String?) -> String {
-        let intro = "Write a Luna JavaScript plugin to extract articles/products/media or export saves. Read first: \(pluginAPIReferenceURL)"
+        let intro = "Write a Luna JavaScript plugin to extract articles or products or export saves. Read first: \(pluginAPIReferenceURL)"
         return pluginPrompt(intro: intro, description: description, limit: maxDescriptionCharacters,
                             suffix: pluginContract(host: host))
     }

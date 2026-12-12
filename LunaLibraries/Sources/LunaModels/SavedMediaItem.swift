@@ -60,7 +60,7 @@ public struct SavedMediaItem: Codable, Identifiable, Equatable {
     /// the value so playback availability never implicitly unarchives it.
     public var archivedAt: Date?
     /// Nil until resolution/download establishes the actual resource type.
-    public var kind: MediaAsset.Kind?
+    public var kind: SavedMediaKind?
     public var storageState: StorageState
     public var thumbnailFileName: String?
     /// The content platform this save belongs to, recognized from
@@ -96,7 +96,7 @@ public struct SavedMediaItem: Codable, Identifiable, Equatable {
 
     public init(
         id: UUID, sourceURLString: String, title: String?, dateSaved: Date,
-        kind: MediaAsset.Kind?, storageState: StorageState,
+        kind: SavedMediaKind?, storageState: StorageState,
         thumbnailFileName: String?,
         platform: ContentPlatform? = nil, platformItemID: String? = nil
     ) {
@@ -119,7 +119,7 @@ public struct SavedMediaItem: Codable, Identifiable, Equatable {
         title = try container.decodeIfPresent(String.self, forKey: .title)
         dateSaved = try container.decode(Date.self, forKey: .dateSaved)
         archivedAt = try container.decodeIfPresent(Date.self, forKey: .archivedAt)
-        kind = try container.decodeIfPresent(MediaAsset.Kind.self, forKey: .kind)
+        kind = try container.decodeIfPresent(SavedMediaKind.self, forKey: .kind)
         thumbnailFileName = try container.decodeIfPresent(String.self, forKey: .thumbnailFileName)
         platform = try? container.decodeIfPresent(ContentPlatform.self, forKey: .platform)
         platformItemID = try container.decodeIfPresent(String.self, forKey: .platformItemID)

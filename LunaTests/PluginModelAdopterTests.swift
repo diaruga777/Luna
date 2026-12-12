@@ -6,7 +6,6 @@
 import XCTest
 import LunaHTMLClassification
 import LunaIngest
-import LunaMediaDownload
 import LunaModels
 import LunaPluginIngest
 import LunaPriceIngest
@@ -20,69 +19,9 @@ final class PluginModelAdopterTests: XCTestCase {
 
     // MARK: - Media
 
-    func testMediaAdoptionCarriesTheHeadersQualityAndExpiry() async {
-        let expiry = Date(timeIntervalSince1970: 1_800_000_000)
-        let model = MediaModel(
-            title: "A clip", platform: "instagram", itemID: "abc",
-            assets: [
-                MediaAssetSpec(
-                    url: URL(string: "https://cdn.example.com/v.mp4")!, type: .video,
-                    thumbnailURL: URL(string: "https://cdn.example.com/t.jpg")!,
-                    estimatedBytes: 4096,
-                    headers: ["Referer": "https://example.com/", "User-Agent": "Bot"],
-                    quality: "1080p"),
-            ],
-            expiresAt: expiry)
 
-        guard case let .media(assets, platform, itemID, title, _) =
-            await MediaModelAdopter().adopt(model, url: url, pluginID: "app.luna.ig")
-        else { return XCTFail("expected .media") }
 
-        XCTAssertEqual(assets.count, 1)
-        let asset = assets[0]
-        XCTAssertEqual(asset.kind, .video)
-        XCTAssertEqual(asset.requestHeaders["Referer"], "https://example.com/")
-        XCTAssertEqual(asset.quality, "1080p")
-        XCTAssertEqual(asset.estimatedByteCount, 4096)
-        XCTAssertEqual(asset.pluginID, "app.luna.ig")
-        XCTAssertEqual(asset.expiresAt, expiry)
-        XCTAssertEqual(platform, .instagram)
-        XCTAssertEqual(itemID, "abc")
-        XCTAssertEqual(title, "A clip")
-    }
 
-    func testAnUnknownPlatformNameUsesWebWithoutURLInference() async {
-        let model = MediaModel(
-            platform: "somewhere-new",
-            assets: [MediaAssetSpec(url: URL(string: "https://cdn.test/v.mp4")!, type: .video)])
-
-        guard case let .media(_, unknownHost, _, _, _) =
-            await MediaModelAdopter().adopt(model, url: url, pluginID: "p")
-        else { return XCTFail("expected .media") }
-        XCTAssertEqual(unknownHost, .web, "an unrecognized name and host settle on .web")
-
-        let onReddit = URL(string: "https://www.reddit.com/r/x/comments/abc/t/")!
-        guard case let .media(_, recognized, _, _, _) =
-            await MediaModelAdopter().adopt(model, url: onReddit, pluginID: "p")
-        else { return XCTFail("expected .media") }
-        XCTAssertEqual(recognized, .web, "the adapter must not infer a platform from the URL")
-    }
-
-    func testTwitterIsSpelledXInternally() async {
-        let model = MediaModel(
-            platform: "twitter",
-            assets: [MediaAssetSpec(url: URL(string: "https://cdn.test/v.mp4")!, type: .video)])
-        guard case let .media(_, platform, _, _, _) =
-            await MediaModelAdopter().adopt(model, url: url, pluginID: "p")
-        else { return XCTFail("expected .media") }
-        XCTAssertEqual(platform, .x)
-    }
-
-    func testAModelWithNoAssetsIsDeclined() async {
-        let model = MediaModel(assets: [])
-        guard case .declined = await MediaModelAdopter().adopt(model, url: url, pluginID: "p")
-        else { return XCTFail("a media Model with nothing to download keeps nothing") }
-    }
 
     // MARK: - Article
 
@@ -128,18 +67,15 @@ final class PluginModelAdopterTests: XCTestCase {
             leadImageURL: URL(string: "https://example.com/poster.jpg")!,
             language: "en",
             transcription: ArticleTranscriptionSpec(
-                url: URL(string: "https://cdn.example.com/v.mp4")!, type: .video,
-                audioURL: URL(string: "https://cdn.example.com/a.m4a")!,
+                url: URL(string: "https://cdn.example.com/a.m4a")!, type: .audio,
                 headers: ["Referer": "https://example.com/"], expiresAt: expiry))
 
         guard case let .transcription(request) = await ArticleModelAdopter().adopt(
             model, url: url, page: .none, pluginID: "app.luna.yt.transcript")
         else { return XCTFail("expected .transcription") }
 
-        XCTAssertEqual(request.mediaURL.absoluteString, "https://cdn.example.com/v.mp4")
-        XCTAssertEqual(request.mediaKind, .video)
-        XCTAssertEqual(request.audioURL?.absoluteString, "https://cdn.example.com/a.m4a")
-        XCTAssertEqual(request.fetchURL, request.audioURL, "the audio leg is what gets fetched")
+        XCTAssertEqual(request.mediaURL.absoluteString, "https://cdn.example.com/a.m4a")
+        XCTAssertEqual(request.mediaKind, .audio)
         XCTAssertEqual(request.requestHeaders["Referer"], "https://example.com/")
         XCTAssertEqual(request.expiresAt, expiry)
         XCTAssertEqual(request.language, "en")

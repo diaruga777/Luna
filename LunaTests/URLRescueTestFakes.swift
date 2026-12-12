@@ -6,7 +6,6 @@
 import Foundation
 import LunaFetch
 import LunaIngest
-import LunaMediaDownload
 import LunaModels
 @testable import LunaURLRescue
 
@@ -145,12 +144,3 @@ final class FakeRescueSearch: RescueSearching {
 }
 
 /// A media resolver returning canned assets.
-final class FakeMediaResolver: SocialMediaResolving {
-    var assets: [MediaAsset]
-    private(set) var resolvedURLs: [URL] = []
-    init(assets: [MediaAsset] = []) { self.assets = assets }
-    func resolveAssets(for url: URL) async -> [MediaAsset] {
-        resolvedURLs.append(url)
-        return assets
-    }
-}

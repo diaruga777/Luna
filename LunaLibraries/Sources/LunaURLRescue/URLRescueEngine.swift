@@ -52,7 +52,6 @@ public final class URLRescueEngine {
         scriptRunner: RescueScriptRunning = RescueWebScriptRunner(),
         ruleStore: RescueRuleStoring = RescueRuleStore.shared,
         fetcher: HTMLFetching = ArticleFetcher(),
-        mediaResolver: SocialMediaResolving = NoMediaResolver(),
         traceStore: RescueTraceStoring = SaveDiagnosticsStore.shared,
         stats: RescueStatsStore = .shared,
         search: any RescueSearching = DuckDuckGoRescueSearch(),
@@ -64,7 +63,7 @@ public final class URLRescueEngine {
         self.validator = RescueDirectiveValidator()
         self.applier = RescueDirectiveApplier(
             fetcher: fetcher, scriptRunner: scriptRunner,
-            mediaResolver: mediaResolver, runPipeline: runPipeline)
+            runPipeline: runPipeline)
         self.ruleStore = ruleStore
         self.fetcher = fetcher
         self.traceStore = traceStore
@@ -455,7 +454,7 @@ public final class URLRescueEngine {
                 javascript: script.javascript, scriptResultKind: script.resultKind.rawValue,
                 createdAt: stamp, lastSuccessAt: stamp)
         default:
-            return nil   // payloads / media URLs don't generalize to a host rule
+            return nil   // payloads don't generalize to a host rule
         }
     }
 
@@ -550,7 +549,6 @@ public final class URLRescueEngine {
     private func recordStats(for outcome: RescueOutcome) {
         switch outcome {
         case .rescued(_, let method): stats.record(.rescued, method: method.rawValue)
-        case .rescuedMedia(_, let method): stats.record(.rescued, method: method.rawValue)
         case .needsBrowser: stats.record(.browserHandoff, method: RescueMethod.browserHandoff.rawValue)
         case .unrescuable: stats.record(.unrescuable)
         case .unavailable: stats.record(.modelUnavailable)
@@ -600,7 +598,6 @@ public final class URLRescueEngine {
     static func relabel(_ outcome: RescueOutcome, as method: RescueMethod) -> RescueOutcome {
         switch outcome {
         case .rescued(let result, _): return .rescued(result, method: method)
-        case .rescuedMedia(let assets, _): return .rescuedMedia(assets, method: method)
         default: return outcome
         }
     }
@@ -608,7 +605,6 @@ public final class URLRescueEngine {
     private func outcomeLabel(_ outcome: RescueOutcome) -> String {
         switch outcome {
         case .rescued(_, let m): return "rescued(\(m.rawValue))"
-        case .rescuedMedia(_, let m): return "rescuedMedia(\(m.rawValue))"
         case .needsBrowser: return "needsBrowser"
         case .unrescuable: return "unrescuable"
         case .unavailable: return "unavailable"
@@ -628,14 +624,4 @@ public final class URLRescueEngine {
         guard let outcome else { throw URLRescueError.timedOut }
         return try outcome.get()
     }
-}
-
-/// The media-less default resolver: apps that don't handle media (Reader,
-/// Price Tracker) build the rescue engine without a real resolver, so a media
-/// directive resolves no assets and the rescue stays unrescuable — matching
-/// the surface split. Media apps inject `LunaMediaDownload.SocialMediaResolver`
-/// through `URLRescueWiring.mediaResolver`.
-public struct NoMediaResolver: SocialMediaResolving {
-    public init() {}
-    public func resolveAssets(for url: URL) async -> [MediaAsset] { [] }
 }

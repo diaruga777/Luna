@@ -60,28 +60,18 @@ enum RescuePrompts {
     a real current price is present.
     """
 
-    private static let mediaOption = """
-    - "media_url": a direct media file URL (mp4, m3u8, jpg, …) found in the \
-    digest, or a page or endpoint (embed page, oEmbed) whose data exposes the \
-    video, image or audio asset.
-    """
-
     /// The model owns the classification and has to be told so; otherwise the
     /// payload options read as a menu and it picks whichever the digest mentions
     /// first.
     private static let classifyInstruction = """
     FIRST decide what kind of content this page is, from the URL and the digest: \
-    a readable article, a product listing with a current price, or a page whose \
-    point is a video, image or audio file. Nothing has told you which. THEN pick \
-    the strategy for that kind: never return an article for a product page, or a \
-    media URL for an article.
+    a readable article or a product listing with a current price. Then pick the matching strategy.
     """
 
     private static let planRules = """
     Rules: a reroute URL is https on the same website. Never invent a price, a URL \
     or text the digest does not show. Never guess a kind the digest does not \
-    support: a page with no price is not a product, a page with no media file is \
-    not media. If nothing here can work, answer "give_up".
+    support. If nothing here can work, answer "give_up".
     """
 
     /// The plan-call instructions for a tier. `allowsArticlePayload` gates the
@@ -93,7 +83,6 @@ enum RescuePrompts {
         var parts = [planPreamble, classifyInstruction]
         if allowsArticlePayload { parts.append(articleOption) }
         parts.append(productOption)
-        parts.append(mediaOption)
         parts.append(evidenceRule)
         parts.append(planRules)
         return parts.joined(separator: "\n")
@@ -140,7 +129,7 @@ enum RescuePrompts {
     /// model is still asked, with this marker in the digest's place.
     static func unavailableDigest(reason: String) -> String {
         "PAGE DIGEST: unavailable (fetch failed: \(reason)). "
-            + "No page content could be read, so product, media_url and article are impossible; "
+            + "No page content could be read, so product and article are impossible; "
             + "reroute, search, inspect_url and open_in_browser remain."
     }
 

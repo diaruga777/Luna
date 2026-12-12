@@ -272,7 +272,7 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
     /// Then the Action-Button shortcut's URL preference, double-save action,
     /// and actions, which are here only on a device that can run the shortcut.
     private enum Section: Int, CaseIterable {
-        case suggestionButton, cookiePopups, videoPlayer, onScreenURLs, doubleSave, shortcut
+        case suggestionButton, cookiePopups, onScreenURLs, doubleSave, shortcut
     }
     private enum Row: Int, CaseIterable { case install, openShortcuts, refreshStatus }
     private var safariStatusText = ""
@@ -315,12 +315,6 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
         // their extensions never read the key, so an "off" here cannot
         // reach them through the shared App Group suite.
         if LunaApp.current.handlesArticles { sections.append(.cookiePopups) }
-        // The in-page video player is media handling, and only the two
-        // media-handling apps' extensions ever open one
-        // (`claudedocs/safari-extension.md`).
-        if LunaApp.current.handlesMedia && PluginFeatureAvailability.hasVideoPlugin {
-            sections.append(.videoPlayer)
-        }
         guard showsShortcutSetup else { return sections }
         sections.append(.onScreenURLs)
         // Double save is a behavior of the Action Button shortcut, so it
@@ -354,7 +348,6 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
         switch visibleSections[section] {
         case .suggestionButton: return 1
         case .cookiePopups: return 1
-        case .videoPlayer: return 1
         case .onScreenURLs: return 1
         case .doubleSave: return 1
         case .shortcut: return Row.allCases.count
@@ -365,7 +358,6 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
         switch visibleSections[section] {
         case .suggestionButton: return L10n.string("Settings_shortcut_suggestionButtonSectionHeader", safariButtonName)
         case .cookiePopups: return L10n.string("Settings_shortcut_cookiePopupsSectionHeader")
-        case .videoPlayer: return L10n.string("Settings_shortcut_videoPlayerSectionHeader")
         case .onScreenURLs: return L10n.string("Settings_shortcut_onScreenURLsSectionHeader")
         case .doubleSave: return L10n.string("Settings_shortcut_doubleSaveSectionHeader")
         case .shortcut: return L10n.string("Settings_shortcut_shortcutSectionHeader")
@@ -378,8 +370,6 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
             return nil
         case .cookiePopups:
             return L10n.string("Settings_shortcut_cookiePopupsFooter")
-        case .videoPlayer:
-            return L10n.string("Settings_shortcut_videoPlayerFooter", safariButtonName)
         case .onScreenURLs:
             return L10n.string("Settings_shortcut_onScreenURLsFooter")
         case .doubleSave:
@@ -424,19 +414,6 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
             cell.accessoryView = makeToggle(
                 isOn: SafariSuggestionSettings.cookieAutoDeclineEnabled,
                 action: #selector(cookieAutoDeclineToggled(_:)))
-            return cell
-        }
-
-        if visibleSections[indexPath.section] == .videoPlayer {
-            let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-            cell.selectionStyle = .none
-            var content = cell.defaultContentConfiguration()
-            content.text = L10n.string("Settings_shortcut_videoPlayerToggleLabel")
-            content.image = UIImage(systemName: "play.rectangle")
-            cell.contentConfiguration = content
-            cell.accessoryView = makeToggle(
-                isOn: SafariSuggestionSettings.videoPlayerEnabled,
-                action: #selector(videoPlayerToggled(_:)))
             return cell
         }
 
@@ -550,10 +527,6 @@ final class ShortcutSettingsScreen: NavHeaderTableController {
 
     @objc private func cookieAutoDeclineToggled(_ sender: UISwitch) {
         SafariSuggestionSettings.cookieAutoDeclineEnabled = sender.isOn
-    }
-
-    @objc private func videoPlayerToggled(_ sender: UISwitch) {
-        SafariSuggestionSettings.videoPlayerEnabled = sender.isOn
     }
 
     @objc private func handleOnScreenURLsToggled(_ sender: UISwitch) {

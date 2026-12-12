@@ -4,38 +4,36 @@
 //
 
 import LunaModels
-import LunaPlatforms
 import LunaURLClassification
 import XCTest
 @testable import Luna
-@testable import LunaPlatforms
 
 final class PlatformParsersTests: XCTestCase {
 
     func testXParsesAndRejects() {
-        XCTAssertEqual(XLink.tweetID(from: "https://x.com/jack/status/20"), "20")
+        XCTAssertEqual(itemID( "https://x.com/jack/status/20"), "20")
         XCTAssertEqual(
-            XLink.tweetID(from: "https://twitter.com/user/status/1234567890123456789"),
+            itemID( "https://twitter.com/user/status/1234567890123456789"),
             "1234567890123456789")
-        XCTAssertNil(XLink.tweetID(from: "https://x.com/jack"))
-        XCTAssertNil(XLink.tweetID(from: "https://example.com/user/status/20"))
+        XCTAssertNil(itemID( "https://x.com/jack"))
+        XCTAssertNil(itemID( "https://example.com/user/status/20"))
     }
 
     /// `XLink` delegates its host check to `PlatformRecognizer`, which
     /// suffix-matches any x.com/twitter.com subdomain rather than a small
     /// fixed set. Any such subdomain parses; none is silently rejected.
     func testXRecognizesAnyTwitterSubdomain() {
-        XCTAssertEqual(XLink.tweetID(from: "https://some-other.twitter.com/jack/status/20"), "20")
+        XCTAssertEqual(itemID( "https://some-other.twitter.com/jack/status/20"), "20")
     }
 
     func testTikTokRecognizesHostAndVideoID() {
-        XCTAssertTrue(TikTokLink.isTikTok("https://www.tiktok.com/@user/video/7212345678901234567"))
+        XCTAssertTrue(isTikTok("https://www.tiktok.com/@user/video/7212345678901234567"))
         XCTAssertEqual(
-            TikTokLink.videoID(from: "https://www.tiktok.com/@user/video/7212345678901234567"),
+            itemID( "https://www.tiktok.com/@user/video/7212345678901234567"),
             "7212345678901234567")
-        XCTAssertTrue(TikTokLink.isTikTok("https://vm.tiktok.com/ZMabc/")) // short form
-        XCTAssertNil(TikTokLink.videoID(from: "https://vm.tiktok.com/ZMabc/")) // id not in URL
-        XCTAssertFalse(TikTokLink.isTikTok("https://example.com/@user/video/1"))
+        XCTAssertTrue(isTikTok("https://vm.tiktok.com/ZMabc/")) // short form
+        XCTAssertNil(itemID( "https://vm.tiktok.com/ZMabc/")) // id not in URL
+        XCTAssertFalse(isTikTok("https://example.com/@user/video/1"))
     }
 
     /// Covers `PlatformRecognizer.recognize`'s Reddit post-id resolution and
@@ -44,9 +42,6 @@ final class PlatformParsersTests: XCTestCase {
     func testRedditParsesPostIDAndJSONURL() {
         let url = "https://www.reddit.com/r/swift/comments/abc123/some_title/"
         XCTAssertEqual(PlatformRecognizer.recognize(url)?.itemID, "abc123")
-        XCTAssertEqual(
-            RedditLink.jsonURL(for: url)?.absoluteString,
-            "https://www.reddit.com/r/swift/comments/abc123/some_title.json")
         XCTAssertNil(PlatformRecognizer.recognize("https://example.com/r/swift/comments/x/y"))
     }
 
@@ -110,20 +105,12 @@ final class PlatformParsersTests: XCTestCase {
         XCTAssertNil(PlatformRecognizer.recognize("https://example.com/reel/1"))
     }
 
-    func testYouTubeShortRegistersMetadataAndBuildsPublicEndpoints() throws {
-        let short = "https://youtube.com/shorts/FOKAYc5u5ws?si=zaOYqz9pQ75wNsNB"
-        let match = try XCTUnwrap(PlatformRecognizer.recognize(short))
-        XCTAssertEqual(match.platform, .youtube)
-        XCTAssertEqual(match.itemID, "FOKAYc5u5ws")
-        XCTAssertNotNil(PlatformRegistry.shared.module(for: .youtube)?.metadataFetcher)
 
-        let oEmbed = try XCTUnwrap(YouTubeMetadataFetcher.oEmbedURL(videoID: match.itemID))
-        XCTAssertEqual(
-            oEmbed.absoluteString,
-            "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v%3DFOKAYc5u5ws&format=json")
-        XCTAssertEqual(
-            YouTubeMetadataFetcher.thumbnailURL(videoID: match.itemID)?.absoluteString,
-            "https://i.ytimg.com/vi/FOKAYc5u5ws/hqdefault.jpg")
+    private func itemID(_ url: String) -> String? {
+        PlatformRecognizer.recognize(url)?.itemID
     }
 
+    private func isTikTok(_ url: String) -> Bool {
+        PlatformRecognizer.recognize(url)?.platform == .tiktok
+    }
 }

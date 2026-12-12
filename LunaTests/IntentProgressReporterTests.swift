@@ -5,7 +5,6 @@
 
 import LunaIngest
 import LunaIntents
-import LunaMediaDownload
 import XCTest
 @testable import Luna
 
@@ -47,60 +46,11 @@ final class IntentProgressReporterTests: XCTestCase {
     /// part with an honest measure, so the transfer owns essentially the whole
     /// bar. When the save had half of it, a failed save looked to the user like a
     /// download that died halfway through.
-    func testSaveIsASliverAndTheTransferOwnsTheBar() {
-        let saving = IntentProgressReporter.Stage.saving.band
-        let downloading = IntentProgressReporter.Stage.downloading.band
-        XCTAssertLessThanOrEqual(saving.upperBound, 0.02)
-        XCTAssertGreaterThan(downloading.upperBound - downloading.lowerBound, 0.9)
-    }
-
-    // MARK: - Real byte counts
-
-    func testByteCountsAreNilUntilTheSizeIsKnown() {
-        let reporter = IntentProgressReporter()
-        reporter.enter(.downloading)
-        XCTAssertNil(reporter.byteCounts)
-        reporter.setReceivedBytes(1_024)
-        XCTAssertNil(reporter.byteCounts, "received bytes alone can't scale a bar")
-        reporter.setExpectedBytes(4_096)
-        XCTAssertEqual(reporter.byteCounts?.expected, 4_096)
-    }
-
-    func testByteProgressAdvancesTheFractionWithinTheDownloadBand() {
-        let reporter = IntentProgressReporter()
-        reporter.enter(.downloading)
-        reporter.setExpectedBytes(1_000)
-        reporter.setReceivedBytes(500)
-        let band = IntentProgressReporter.Stage.downloading.band
-        let midpoint = band.lowerBound + (band.upperBound - band.lowerBound) / 2
-        XCTAssertEqual(reporter.fraction, midpoint, accuracy: 0.0001)
-        XCTAssertEqual(reporter.byteCounts?.received, 500)
-    }
-
-    func testByteCountsNeverExceedTheExpectedSizeOrGoBackward() {
-        let reporter = IntentProgressReporter()
-        reporter.setExpectedBytes(1_000)
-        reporter.setReceivedBytes(900)
-        reporter.setReceivedBytes(100)
-        XCTAssertEqual(reporter.byteCounts?.received, 900, "progress must not rewind")
-        reporter.setReceivedBytes(5_000)
-        XCTAssertEqual(
-            reporter.byteCounts?.received, 1_000,
-            "a bar can't report more bytes than the file has")
-    }
-
-    func testZeroOrMissingExpectedSizeIsIgnored() {
-        let reporter = IntentProgressReporter()
-        reporter.setExpectedBytes(nil)
-        reporter.setExpectedBytes(0)
-        XCTAssertNil(reporter.byteCounts, "a zero total would divide by zero")
-    }
-
     func testEnteringAStageSnapsForwardToItsFloor() {
         let reporter = IntentProgressReporter()
-        reporter.enter(.downloading)
+        reporter.enter(.findingSellers)
         XCTAssertEqual(
-            reporter.fraction, IntentProgressReporter.Stage.downloading.band.lowerBound)
+            reporter.fraction, IntentProgressReporter.Stage.findingSellers.band.lowerBound)
         reporter.enter(.finishing)
         XCTAssertEqual(
             reporter.fraction, IntentProgressReporter.Stage.finishing.band.lowerBound)
@@ -118,26 +68,16 @@ final class IntentProgressReporterTests: XCTestCase {
         XCTAssertEqual(IntentProgressReporter.Stage.saving.band.lowerBound, 0)
         XCTAssertEqual(
             IntentProgressReporter.Stage.saving.band.upperBound,
-            IntentProgressReporter.Stage.downloading.band.lowerBound)
+            IntentProgressReporter.Stage.findingSellers.band.lowerBound)
         XCTAssertEqual(
-            IntentProgressReporter.Stage.downloading.band.upperBound,
+            IntentProgressReporter.Stage.findingSellers.band.upperBound,
             IntentProgressReporter.Stage.finishing.band.lowerBound)
         XCTAssertEqual(IntentProgressReporter.Stage.finishing.band.upperBound, 1)
     }
 
     // MARK: - Who owns the progress UI
 
-    func testLunaOwnsTheLiveActivityByDefault() {
-        XCTAssertFalse(LiveMediaDownloadManager.systemProvidesProgressUI)
-    }
 
-    func testSystemProgressOwnershipIsScopedToTheBoundOperation() {
-        LiveMediaDownloadManager.$systemProvidesProgressUI.withValue(true) {
-            XCTAssertTrue(LiveMediaDownloadManager.systemProvidesProgressUI)
-        }
-        // Outside the binding an in-app save still gets Luna's own activity.
-        XCTAssertFalse(LiveMediaDownloadManager.systemProvidesProgressUI)
-    }
 
     // MARK: - How long a save press may wait
 

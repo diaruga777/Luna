@@ -8,13 +8,11 @@ import LunaStorage
 
 enum OnboardingDemoPage: CaseIterable, Equatable {
     case lunaPage
-    case instaTok
     case amayzon
 
     var resourceName: String? {
         switch self {
         case .lunaPage: return nil
-        case .instaTok: return OnboardingStrings.Demo.instaTokResourceName.value()
         case .amayzon: return OnboardingStrings.Demo.amayzonResourceName.value()
         }
     }
@@ -22,7 +20,6 @@ enum OnboardingDemoPage: CaseIterable, Equatable {
     var displayedHost: String {
         switch self {
         case .lunaPage: return OnboardingStrings.Demo.lunaHost.value()
-        case .instaTok: return OnboardingStrings.Demo.instaTokHost.value()
         case .amayzon: return OnboardingStrings.Demo.amayzonHost.value()
         }
     }
@@ -32,7 +29,6 @@ enum OnboardingDemoPage: CaseIterable, Equatable {
     var sharedURLString: String {
         switch self {
         case .lunaPage: return OnboardingStrings.Demo.lunaURL.value()
-        case .instaTok: return OnboardingStrings.Demo.instaTokURL.value()
         case .amayzon: return OnboardingStrings.Demo.amayzonURL.value()
         }
     }
@@ -42,7 +38,6 @@ enum OnboardingDemoPage: CaseIterable, Equatable {
 enum OnboardingSafariLesson: Equatable {
     case extensionExplainer
     case priceComparison
-    case videoDownload
 }
 
 /// The animation and setup journey are shared. `app` is the host identity;
@@ -110,14 +105,10 @@ struct OnboardingSurfaceConfiguration {
         seedSymbol: String
     ) {
         switch app {
-        case .reader:
+        case .reader, .downloader:
             return (
                 [.lunaPage], .extensionExplainer, ShareSetupPractice.lunaURLString,
                 OnboardingStrings.Demo.readerSeedTitle.value(), "safari.fill")
-        case .downloader:
-            return (
-                [.instaTok], .videoDownload, ShareSetupPractice.instaTokURLString,
-                OnboardingStrings.Demo.instaTokSeedTitle.value(), "play.rectangle.fill")
         case .priceTracker:
             return (
                 [.amayzon], .priceComparison, ShareSetupPractice.amayzonURLString,

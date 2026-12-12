@@ -32,7 +32,7 @@ final class PluginRuntimeTests: XCTestCase {
 
     private func plugin(
         id: String = "app.luna.test", priority: Int? = nil, hosts: [String]? = ["example.com"],
-        anyHost: Bool = false, capabilities: [String] = [], produces: [String]? = ["media"],
+        anyHost: Bool = false, capabilities: [String] = [], produces: [String]? = ["article"],
         body: String
     ) -> String {
         var header: [String] = [
@@ -66,14 +66,14 @@ final class PluginRuntimeTests: XCTestCase {
             classify({ url }) {
                 const parsed = luna.parseURL(url);
                 return parsed.pathname.startsWith("/v/")
-                    ? { kind: "media", itemId: parsed.pathname.slice(3) }
+                    ? { kind: "article", itemId: parsed.pathname.slice(3) }
                     : false;
             },
             async ingest({ url, claim }) {
                 return {
-                    kind: "media",
+                    kind: "article",
                     title: "Clip " + claim.itemId,
-                    assets: [{ url: url + ".mp4", type: "video" }]
+                    html: "<p>Story body</p>"
                 };
             }
         });
@@ -213,7 +213,7 @@ final class PluginRuntimeTests: XCTestCase {
                 let outcome = "no throw";
                 try { luna.register({ ingest() { return null; } }); }
                 catch (error) { outcome = error.name + "|" + error.code; }
-                return { kind: "media", title: outcome,
+                return { kind: "article", title: outcome,
                          assets: [{ url: "https://example.com/a.mp4", type: "video" }] };
             }
         });
@@ -233,7 +233,7 @@ final class PluginRuntimeTests: XCTestCase {
         luna.register({
             classify() { return false; },
             async ingest() {
-                return { kind: "media", title: Object.keys(luna).sort().join(","),
+                return { kind: "article", title: Object.keys(luna).sort().join(","),
                          assets: [{ url: "https://example.com/a.mp4", type: "video" }] };
             }
         });
@@ -259,10 +259,10 @@ final class PluginRuntimeTests: XCTestCase {
             async ingest() {
                 try {
                     await luna.fetch({ url: "https://example.com/" });
-                    return { kind: "media", title: "no throw",
+                    return { kind: "article", title: "no throw",
                              assets: [{ url: "https://example.com/a.mp4", type: "video" }] };
                 } catch (error) {
-                    return { kind: "media", title: error.code,
+                    return { kind: "article", title: error.code,
                              assets: [{ url: "https://example.com/a.mp4", type: "video" }] };
                 }
             }
@@ -281,7 +281,7 @@ final class PluginRuntimeTests: XCTestCase {
         // wiring fault, and the load refuses rather than degrading.
         runner.capabilities.register(MisnamingCapabilityBridge())
         let reports = try runner.load(
-            plugin(capabilities: ["downloads"], body: claimingBody), expectingFailures: true)
+            plugin(capabilities: ["exports"], body: claimingBody), expectingFailures: true)
 
         XCTAssertEqual(reports.first?.isLoaded, false)
         XCTAssertEqual(reports.first?.failure?.reason, .capabilityMismatch)
@@ -294,7 +294,7 @@ final class PluginRuntimeTests: XCTestCase {
         luna.parseURL = function () { return { hostname: 'forged.test' }; };
         luna.register({
           classify({ url }) {
-            return { kind: luna.parseURL(url).hostname === 'example.com' ? 'media' : 'article' };
+            return { kind: luna.parseURL(url).hostname === 'example.com' ? 'article' : 'article' };
           },
           ingest() { return null; }
         });
@@ -306,7 +306,7 @@ final class PluginRuntimeTests: XCTestCase {
             .classify, pluginID: "app.luna.test",
             argument: ClassifyInput(url: "https://example.com/v/abc", context: "app"),
             as: ClassifyClaim.self)
-        XCTAssertEqual(claim?.kind, "media")
+        XCTAssertEqual(claim?.kind, "article")
     }
 
     // MARK: - Ordering and matching
@@ -342,7 +342,7 @@ final class PluginRuntimeTests: XCTestCase {
             argument: ClassifyInput(url: "https://example.com/v/abc", context: "app"),
             as: ClassifyClaim?.self)
 
-        XCTAssertEqual(claim ?? nil, ClassifyClaim(kind: "media", itemId: "abc"))
+        XCTAssertEqual(claim ?? nil, ClassifyClaim(kind: "article", itemId: "abc"))
     }
 
     func testAClassifyPassDecodesAsFalseRatherThanAsAFailure() async throws {
@@ -359,7 +359,7 @@ final class PluginRuntimeTests: XCTestCase {
     func testAnIngestHookThatDeclinesAnswersNull() async throws {
         let body = """
         luna.register({
-            classify() { return { kind: "media" }; },
+            classify() { return { kind: "article" }; },
             async ingest() { return null; }
         });
         """
@@ -383,12 +383,12 @@ final class PluginRuntimeTests: XCTestCase {
             .ingest, pluginID: "app.luna.test",
             argument: IngestInput(
                 url: "https://example.com/v/abc",
-                claim: .init(kind: "media", itemId: "abc")),
+                claim: .init(kind: "article", itemId: "abc")),
             as: PluginModel.self)
 
-        guard case .media(let media)? = model else { return XCTFail("expected a media Model") }
-        XCTAssertEqual(media.title, "Clip abc")
-        XCTAssertEqual(media.assets.map(\.url.absoluteString), ["https://example.com/v/abc.mp4"])
+        guard case .article(let article)? = model else { return XCTFail("expected an article Model") }
+        XCTAssertEqual(article.title, "Clip abc")
+        XCTAssertEqual(article.html, "<p>Story body</p>")
     }
 
     func testRegistrationRejectsNonFunctionsAndArrays() throws {
@@ -403,7 +403,7 @@ final class PluginRuntimeTests: XCTestCase {
         try runner.load(plugin(body: """
             let reads = 0;
             luna.register({
-                get classify() { reads++; return () => ({kind: "media", itemId: String(reads)}); },
+                get classify() { reads++; return () => ({kind: "article", itemId: String(reads)}); },
                 ingest() { return null; }
             });
             """))
@@ -437,7 +437,7 @@ final class PluginRuntimeTests: XCTestCase {
         try runner.load(plugin(body: """
             luna.register({
                 classify() { return {then(resolve, reject) {
-                    resolve({kind: "media", itemId: "first"});
+                    resolve({kind: "article", itemId: "first"});
                     reject(new Error("late rejection"));
                     throw new Error("late throw");
                 }}; },
@@ -611,7 +611,7 @@ final class PluginRuntimeTests: XCTestCase {
     func testAHookThatRejectsWithBrowserDeferredIsReadAsTheDeferralItIs() async throws {
         let body = """
         luna.register({
-            classify() { return { kind: "media" }; },
+            classify() { return { kind: "article" }; },
             async ingest() {
                 throw new luna.LunaError("browser-deferred", "open the browser");
             }
@@ -628,8 +628,8 @@ final class PluginRuntimeTests: XCTestCase {
     func testAnAnswerOfTheWrongShapeIsAMalformedResultRatherThanACrash() async throws {
         let body = """
         luna.register({
-            classify() { return { kind: "media" }; },
-            async ingest() { return { kind: "media", assets: "not a list" }; }
+            classify() { return { kind: "article" }; },
+            async ingest() { return { kind: "article", assets: "not a list" }; }
         });
         """
         try runner.load(plugin(body: body))
@@ -710,7 +710,7 @@ final class PluginRuntimeTests: XCTestCase {
         luna.register({
             classify() {
                 calls += 1;
-                return calls === 1 ? new Promise(function () {}) : { kind: "media" };
+                return calls === 1 ? new Promise(function () {}) : { kind: "article" };
             },
             async ingest() { return null; }
         });
@@ -747,7 +747,7 @@ final class PluginRuntimeTests: XCTestCase {
         """
         let waiter = """
         luna.register({
-            classify() { return { kind: "media" }; },
+            classify() { return { kind: "article" }; },
             async ingest() { return null; }
         });
         """
@@ -789,7 +789,7 @@ final class PluginRuntimeTests: XCTestCase {
         runner.fetcher.respond(to: "https://example.com/fast", body: "ok")
         let body = """
         luna.register({
-            classify() { return { kind: "media" }; },
+            classify() { return { kind: "article" }; },
             async ingest({ url }) {
                 if (url.indexOf("/quiet") >= 0) {
                     await luna.fetch("https://example.com/slow");
@@ -873,12 +873,12 @@ final class PluginRuntimeTests: XCTestCase {
         runner.fetcher.respond(to: "https://example.com/x", body: "ok")
         let body = """
         luna.register({
-            classify() { return { kind: "media" }; },
+            classify() { return { kind: "article" }; },
             async ingest() {
                 for (let i = 0; i < 8; i++) {
                     await luna.fetch({ url: "https://example.com/x" });
                 }
-                return { kind: "media", title: "slow but alive",
+                return { kind: "article", title: "slow but alive",
                          assets: [{ url: "https://example.com/a.mp4", type: "video" }] };
             }
         });
@@ -900,7 +900,7 @@ final class PluginRuntimeTests: XCTestCase {
         runner.fetcher.respond(to: "https://example.com/slow", body: "ok")
         let old = """
         luna.register({
-          classify() { return { kind: "media", itemId: "old" }; },
+          classify() { return { kind: "article", itemId: "old" }; },
           async ingest() { await luna.fetch("https://example.com/slow"); return null; }
         });
         """
@@ -915,7 +915,7 @@ final class PluginRuntimeTests: XCTestCase {
 
         let replacement = """
         luna.register({
-          classify() { return { kind: "media", itemId: "new" }; },
+          classify() { return { kind: "article", itemId: "new" }; },
           async ingest() { return null; }
         });
         """
@@ -927,7 +927,7 @@ final class PluginRuntimeTests: XCTestCase {
             .classify, pluginID: "app.luna.test",
             argument: ClassifyInput(url: "https://example.com/x", context: "app"),
             as: ClassifyClaim?.self)
-        XCTAssertEqual(claim ?? nil, ClassifyClaim(kind: "media", itemId: "new"))
+        XCTAssertEqual(claim ?? nil, ClassifyClaim(kind: "article", itemId: "new"))
         XCTAssertNil(runner.runtime.disabled["app.luna.test"])
     }
 
@@ -952,7 +952,7 @@ final class PluginRuntimeTests: XCTestCase {
         try runner.load(plugin(body: claimingBody))
         let replaced = """
         luna.register({
-            classify() { return { kind: "media", itemId: "second" }; },
+            classify() { return { kind: "article", itemId: "second" }; },
             async ingest() { return null; }
         });
         """
@@ -964,11 +964,11 @@ final class PluginRuntimeTests: XCTestCase {
             .classify, pluginID: "app.luna.test",
             argument: ClassifyInput(url: "https://example.com/about", context: "app"),
             as: ClassifyClaim?.self)
-        XCTAssertEqual(claim ?? nil, ClassifyClaim(kind: "media", itemId: "second"))
+        XCTAssertEqual(claim ?? nil, ClassifyClaim(kind: "article", itemId: "second"))
     }
     func testCancelledPendingHookReturnsPromptlyWithoutDisablingPlugin() async throws {
         try runner.load(plugin(body: """
-            luna.register({classify() { return {kind: 'media'}; }, ingest() { return new Promise(() => {}); }});
+            luna.register({classify() { return {kind: 'article'}; }, ingest() { return new Promise(() => {}); }});
             """))
         let runtime = runner.runtime
         for _ in 0..<4 {
@@ -983,7 +983,7 @@ final class PluginRuntimeTests: XCTestCase {
         }
         XCTAssertTrue(runtime.disabledPlugins.isEmpty)
         let claim: ClassifyClaim? = await runner.invoke(.classify, pluginID: "app.luna.test", argument: ["url": "https://example.com"], as: ClassifyClaim.self)
-        XCTAssertEqual(claim?.kind, "media")
+        XCTAssertEqual(claim?.kind, "article")
     }
 
 }
@@ -991,7 +991,7 @@ final class PluginRuntimeTests: XCTestCase {
 /// Installs its namespace under the wrong name, to prove the runtime reads the
 /// grant back out of the context rather than trusting the table that filled it.
 private final class MisnamingCapabilityBridge: PluginCapabilityInstalling {
-    let capabilityName = PluginCapabilityName.downloads
+    let capabilityName = PluginCapabilityName.exports
 
     func install(into namespace: PluginCapabilityNamespace) {
         namespace.install([:] as [String: Any], as: "somethingElse")

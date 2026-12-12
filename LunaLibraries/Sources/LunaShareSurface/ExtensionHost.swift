@@ -74,12 +74,6 @@ public protocol ExtensionHost: AnyObject, UnsupportedSaveCardDelegate,
     /// uses this for ordinary articles, documents, and failures.
     func completeSilently()
 
-    /// Saves silently while a media auto-download runs, then swaps to the
-    /// "Saved" checkmark when it finishes and completes. Falls back to
-    /// `confirmSavedThenComplete` when nothing is downloadable for
-    /// `urlString`.
-    func autoDownloadThenComplete(urlString: String)
-
     /// Surfaces `message` as visible error text on the action extension, or
     /// completes quietly on the share extension. Never shows a misleading
     /// "Saved" checkmark on a failure.

@@ -18,7 +18,6 @@
 
 import LunaBundledPlugins
 import LunaDesignSystem
-import LunaMediaDownload
 import LunaModels
 import LunaPluginIngest
 import LunaPluginKit
@@ -33,7 +32,6 @@ import UIKit
 final class ActionEntry: ShareViewController {
     override init(nibName: String?, bundle: Bundle?) {
         ArticleKindComposition.install()
-        MediaKindComposition.install()
         ProductKindComposition.install()
         PluginPlatformComposition.install(
             processKind: .action,

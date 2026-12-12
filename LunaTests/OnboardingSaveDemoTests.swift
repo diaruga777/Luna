@@ -20,8 +20,8 @@ final class OnboardingSaveDemoTests: XCTestCase {
 
     func testALiveWeeklySaveIsWhatTheLessonRehearsesWith() {
         let link = OnboardingSaveDemoLink.resolve(
-            practiceURLString: ShareSetupPractice.instaTokURLString,
-            app: .downloader,
+            practiceURLString: ShareSetupPractice.lunaURLString,
+            app: .luna,
             weeklyURLString: { _ in "https://example.com/pick-of-the-week" },
             isOnline: { true })
 
@@ -36,7 +36,6 @@ final class OnboardingSaveDemoTests: XCTestCase {
     func testWithoutAWeeklySaveTheAppsOwnPracticeLinkStandsIn() {
         for (app, expected) in [
             (LunaApp.reader, ShareSetupPractice.lunaURLString),
-            (LunaApp.downloader, ShareSetupPractice.instaTokURLString),
             (LunaApp.priceTracker, ShareSetupPractice.amayzonURLString),
             (LunaApp.luna, ShareSetupPractice.lunaURLString),
         ] {
@@ -250,9 +249,6 @@ final class OnboardingSaveDemoTests: XCTestCase {
         XCTAssertEqual(
             OnboardingSaveDemoTiming.terminalHoldDuration,
             OnboardingShortcutRunTiming.extensionSheetHoldDuration)
-        XCTAssertGreaterThanOrEqual(
-            OnboardingSaveDemoTiming.videoPlaybackDuration, 1.5)
-        XCTAssertLessThan(OnboardingSaveDemoTiming.mediaSettleInterval, 0.25)
     }
 
     /// A hosted session's floor is the whole reason a preloaded download is still

@@ -332,7 +332,7 @@ final class WeeklySaveTests: XCTestCase {
         XCTAssertEqual(WeeklyPromotionMenu.weeklyKind(for: readySave()), .article)
 
         var media = readySave()
-        media.platform = .youtube
+        media.platform = .tiktok
         XCTAssertEqual(WeeklyPromotionMenu.weeklyKind(for: media), .media)
 
         var product = readySave()

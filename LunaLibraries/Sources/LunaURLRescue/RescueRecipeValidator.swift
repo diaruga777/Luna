@@ -75,7 +75,6 @@ public struct RescueRecipeValidator {
         switch returns {
         case .html: return .html
         case .json: return .json
-        case .mediaURL: return .mediaURL
         }
     }
 }

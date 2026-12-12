@@ -11,9 +11,9 @@ import Foundation
 ///
 /// This lives in LunaModels — the bottom of the stack — on purpose. The layers
 /// worth instrumenting (LunaFetch, LunaPaywallBypass, LunaHTMLClassification,
-/// LunaIngest, LunaMediaResolve, LunaPriceIngest) already depend on LunaModels
+/// LunaIngest, LunaPriceIngest) already depend on LunaModels
 /// and NOT on LunaStorage, so recording here costs no new dependency edge and
-/// keeps `LunaMediaResolve`/`LunaPriceCompare` on their Foundation-only floors.
+/// keeps `LunaPriceCompare` on their Foundation-only floors.
 /// The storage half — the per-item `saveDiagnostics/<UUID>.log` file — is
 /// `SaveDiagnosticsStore` in LunaStorage, and only the two layers that own
 /// persistence (`SavesIngestor`, `ShareSurfaceDriver`) ever touch it.
@@ -117,11 +117,7 @@ public final class SaveDiagnosticsRecorder: @unchecked Sendable {
     /// Whether anything has been recorded (without consuming it).
     public var isEmpty: Bool { lock.sync { lines.isEmpty } }
 
-    /// Set when a leg of the save decided the save is terminally broken even
-    /// though the pipeline's own `Outcome` was a success — the media case: a
-    /// post classifies fine as `.video`, is stored, and only the download that
-    /// follows discovers there is no asset behind it. Without this the trace of
-    /// a save that visibly did not work would be dropped as a success.
+    /// A terminal failure detected by a save subtask.
     public var terminalFailure: SaveFailureReason? { lock.sync { storedTerminalFailure } }
 
     public func markTerminalFailure(_ reason: SaveFailureReason) {
@@ -131,7 +127,7 @@ public final class SaveDiagnosticsRecorder: @unchecked Sendable {
 
 /// The ambient binding. `@TaskLocal` because a save is one structured async
 /// call tree: bind once around the pipeline call and every leg inside it — the
-/// fetcher, the bypass runner, the classifier, the media resolver — records
+/// fetcher, the bypass runner, the classifier — records
 /// into the right trace with no argument threading.
 public enum SaveDiagnostics {
 
@@ -157,10 +153,6 @@ public enum SaveDiagnostics {
     /// wants to skip expensive *gathering* (not just string building).
     public static var isRecording: Bool { recorder != nil }
 
-    /// Tells the in-flight save's trace that the save is broken even though the
-    /// pipeline is about to report a success `Outcome`, so the flush keeps the
-    /// buffer instead of dropping it. The ONE caller today is the media leg
-    /// (a post that classifies but resolves no asset). No-op outside a save.
     public static func markTerminalFailure(_ reason: SaveFailureReason) {
         recorder?.markTerminalFailure(reason)
     }

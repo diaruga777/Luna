@@ -345,7 +345,7 @@ final class FailedSaveSurfacingTests: XCTestCase {
 
     func testAFailedPlatformItemKeepsItsOwnKindAndUI() {
         var item = failedItem()
-        item.platform = .youtube
+        item.platform = .tiktok
         XCTAssertFalse(
             SavesSectioning.isFailedSave(item),
             "a platform item that failed a later step is not a kind-less failed save")

@@ -3,7 +3,6 @@
 //  LunaTests
 //
 
-import LunaMediaDownload
 import LunaModels
 import LunaStorage
 import XCTest
@@ -25,21 +24,17 @@ final class CardDeckDateBumpTests: XCTestCase {
     /// `KindWiring+Luna`. Swapping an entry for the duration of a test is fine;
     /// leaving it swapped is not — every later deck suite reads it, and a nil
     /// entry silently costs those decks their cards rather than failing here.
-    private var installed: (CardKindPresenting?, CardKindPresenting?, CardKindPresenting?)!
+    private var installed: (CardKindPresenting?, CardKindPresenting?)!
 
     override func setUp() {
         super.setUp()
-        installed = (CardKindPresenters.article, CardKindPresenters.media,
-                     CardKindPresenters.product)
-        SavedMediaDeckFixtures.emptySharedMediaStore()
+        installed = (CardKindPresenters.article, CardKindPresenters.product)
         store.seedForTesting(items: [], contents: [:])
     }
 
     override func tearDown() {
-        SavedMediaDeckFixtures.emptySharedMediaStore()
         store.seedForTesting(items: [], contents: [:])
-        (CardKindPresenters.article, CardKindPresenters.media,
-         CardKindPresenters.product) = installed
+        (CardKindPresenters.article, CardKindPresenters.product) = installed
         super.tearDown()
     }
 
@@ -74,27 +69,6 @@ final class CardDeckDateBumpTests: XCTestCase {
         XCTAssertEqual(store.item(withID: item.id)?.priceTracker?.isArchived, false)
     }
 
-    func testUnarchivingAMediaSaveBumpsItsSortDateAndClearsTheMediaRow() throws {
-        let urlString = "https://media.example.com/clip"
-        var item = seed(urlString: urlString)
-        item.platform = .reddit
-        store.seedForTesting(items: [item], contents: [:])
-        // The media row is a child of this save, so it carries the save's id.
-        let media = try XCTUnwrap(try? SavedMediaStore.shared.ensureUndownloaded(
-            id: item.id, sourceURLString: urlString, title: "Clip",
-            kind: .video, dateSaved: Date()))
-        CardKindPresenters.media = MediaCardPresenter()
-        let presenter = try XCTUnwrap(CardKindPresenters.presenter(for: item))
-
-        presenter.setArchived(true, for: item)
-        presenter.setArchived(false, for: item)
-
-        assertBumped(item, "an unarchived media save must come back to the front")
-        XCTAssertEqual(
-            SavedMediaStore.shared.items().first(where: { $0.id == media.id })?.isArchived,
-            false,
-            "the media row's own flag must clear with the save row's")
-    }
 
     // MARK: - Helpers
 

@@ -29,36 +29,7 @@ final class PluginModelDecodingTests: XCTestCase {
 
     // MARK: - Accepted
 
-    func testMediaModelDecodesAssetsHeadersAndExpiry() throws {
-        let model = try decode("""
-            {"kind":"media","title":"Clip","author":"someone","platform":"instagram",
-             "itemId":"ABC123","thumbnailURL":"https://cdn.example/t.jpg","expiresAt":1700000000,
-             "assets":[{"url":"https://cdn.example/v.mp4","type":"video","quality":"1080p",
-                        "estimatedBytes":4096,"headers":{"Referer":"https://example.com"},
-                        "audioURL":"https://cdn.example/a.m4a","timeRange":{"start":2,"end":9}}]}
-            """)
-        guard case .media(let media) = model else { return XCTFail("expected a media Model") }
-        XCTAssertEqual(media.itemID, "ABC123")
-        XCTAssertEqual(media.expiresAt, Date(timeIntervalSince1970: 1_700_000_000))
-        XCTAssertEqual(media.assets.count, 1)
-        let asset = try XCTUnwrap(media.assets.first)
-        XCTAssertEqual(asset.type, .video)
-        XCTAssertEqual(asset.headers["Referer"], "https://example.com")
-        XCTAssertEqual(asset.audioURL?.absoluteString, "https://cdn.example/a.m4a")
-        XCTAssertEqual(asset.timeRange?.end, 9)
-        XCTAssertEqual(asset.estimatedBytes, 4096)
-    }
 
-    /// The stage resolves a relative asset URL later, so the decoder must not
-    /// refuse one for having no scheme.
-    func testRelativeAssetURLIsKeptForTheStageToResolve() throws {
-        let model = try decode("""
-            {"kind":"media","assets":[{"url":"/media/clip.mp4","type":"video"}]}
-            """)
-        guard case .media(let media) = model else { return XCTFail("expected a media Model") }
-        XCTAssertEqual(media.assets.first?.url.absoluteString, "/media/clip.mp4")
-        XCTAssertNil(media.assets.first?.url.scheme)
-    }
 
     func testDocumentCanSupplyArticleBodyWithoutPlaceholderHTML() throws {
         let model = try decode("""
@@ -86,16 +57,14 @@ final class PluginModelDecodingTests: XCTestCase {
     func testArticleModelDecodesATranscriptionWithoutHTML() throws {
         let model = try decode("""
             {"kind":"article","title":"A talk","author":"Someone","language":"en-AU",
-             "transcription":{"url":"https://cdn.example/v.mp4","type":"video",
-                              "audioURL":"https://cdn.example/a.m4a","expiresAt":1700000000,
+             "transcription":{"url":"https://cdn.example/a.m4a","type":"audio","expiresAt":1700000000,
                               "headers":{"Referer":"https://example.com"}}}
             """)
         guard case .article(let article) = model else { return XCTFail("expected an article Model") }
         XCTAssertEqual(article.html, "", "a recording stands in for the body")
         let spec = try XCTUnwrap(article.transcription)
-        XCTAssertEqual(spec.type, .video)
-        XCTAssertEqual(spec.url.absoluteString, "https://cdn.example/v.mp4")
-        XCTAssertEqual(spec.audioURL?.absoluteString, "https://cdn.example/a.m4a")
+        XCTAssertEqual(spec.type, .audio)
+        XCTAssertEqual(spec.url.absoluteString, "https://cdn.example/a.m4a")
         XCTAssertEqual(spec.expiresAt, Date(timeIntervalSince1970: 1_700_000_000))
         XCTAssertEqual(spec.headers["Referer"], "https://example.com")
         XCTAssertEqual(article.language, "en-AU")
@@ -143,8 +112,8 @@ final class PluginModelDecodingTests: XCTestCase {
         XCTAssertEqual(
             error(#"{"kind":"product","name":"n"}"#), .missingField("price"))
         XCTAssertEqual(
-            error(#"{"kind":"media","assets":[{"type":"video"}]}"#),
-            .missingField("assets[].url"))
+            error(#"{"kind":"article","title":"t","document":{"type":"pdf"}}"#),
+            .missingField("document.url"))
     }
 
     func testTranscriptionRefusesAnUnknownTypeAndAMissingURL() {
@@ -182,9 +151,9 @@ final class PluginModelDecodingTests: XCTestCase {
     func testNonHTTPURLSchemeIsRefused() {
         XCTAssertEqual(
             error("""
-                {"kind":"media","assets":[{"url":"file:///etc/passwd","type":"video"}]}
+                {"kind":"article","title":"t","document":{"url":"file:///etc/passwd","type":"pdf"}}
                 """),
-            .invalidURL(field: "assets[].url", value: "file:///etc/passwd"))
+            .invalidURL(field: "document.url", value: "file:///etc/passwd"))
     }
 
     func testStringOverItsCapIsRefusedWithTheLimit() {
@@ -194,16 +163,6 @@ final class PluginModelDecodingTests: XCTestCase {
             .stringTooLong(field: "title", limit: PluginModelCaps.title))
     }
 
-    func testAssetCountMustBeOneToFifty() {
-        XCTAssertEqual(
-            error(#"{"kind":"media","assets":[]}"#), .assetCountOutOfRange(0))
-
-        let one = #"{"url":"https://cdn.example/v.mp4","type":"video"}"#
-        let fiftyOne = Array(repeating: one, count: 51).joined(separator: ",")
-        XCTAssertEqual(
-            error(#"{"kind":"media","assets":[\#(fiftyOne)]}"#),
-            .assetCountOutOfRange(51))
-    }
 
     func testMoreThanTwentySellersIsRefused() {
         let seller = #"{"url":"https://shop.example/k"}"#
@@ -223,44 +182,9 @@ final class PluginModelDecodingTests: XCTestCase {
             .htmlTooLarge(PluginModelCaps.html + 1))
     }
 
-    func testHeaderOutsideTheAllowlistIsRefused() {
-        XCTAssertEqual(
-            error("""
-                {"kind":"media","assets":[{"url":"https://cdn.example/v.mp4","type":"video",
-                 "headers":{"Authorization":"Bearer x"}}]}
-                """),
-            .disallowedHeader("Authorization"))
-    }
 
-    func testHeaderValueOverItsCapIsRefused() {
-        let long = String(repeating: "c", count: PluginModelCaps.headerValue + 1)
-        XCTAssertEqual(
-            error("""
-                {"kind":"media","assets":[{"url":"https://cdn.example/v.mp4","type":"video",
-                 "headers":{"cookie":"\(long)"}}]}
-                """),
-            .headerValueTooLong("cookie"))
-    }
 
-    func testANegativeEstimatedByteCountIsRefused() {
-        XCTAssertEqual(
-            error("""
-                {"kind":"media","assets":[{"url":"https://cdn.example/v.mp4","type":"video",
-                 "estimatedBytes":-1}]}
-                """),
-            .negativeByteCount(field: "assets[].estimatedBytes"))
-    }
 
-    /// The allowlist is compared case-insensitively, so a plugin's own casing
-    /// never decides whether a header is allowed.
-    func testAllowlistedHeaderPassesInAnyCasing() throws {
-        let model = try decode("""
-            {"kind":"media","assets":[{"url":"https://cdn.example/v.mp4","type":"video",
-             "headers":{"ACCEPT-LANGUAGE":"en-AU","cookie":"a=b"}}]}
-            """)
-        guard case .media(let media) = model else { return XCTFail("expected a media Model") }
-        XCTAssertEqual(media.assets.first?.headers["ACCEPT-LANGUAGE"], "en-AU")
-    }
 
     func testPriceAmountMustParseAsADecimal() {
         XCTAssertEqual(
@@ -281,23 +205,5 @@ final class PluginModelDecodingTests: XCTestCase {
 
     // MARK: - MediaAsset
 
-    /// `requestHeaders` is additive: an asset persisted before it existed must
-    /// still decode, since `ResolvedMediaStores` keeps this JSON in the App
-    /// Group across builds.
-    func testMediaAssetWithoutRequestHeadersDecodesToNone() throws {
-        let asset = try JSONDecoder().decode(MediaAsset.self, from: Data("""
-            {"url":"https://cdn.example/v.mp4","kind":"video"}
-            """.utf8))
-        XCTAssertEqual(asset.requestHeaders, [:])
-    }
 
-    func testMediaAssetRoundTripsItsRequestHeaders() throws {
-        let asset = MediaAsset(
-            url: URL(string: "https://cdn.example/v.mp4")!, kind: .video,
-            requestHeaders: ["Referer": "https://example.com"])
-        let decoded = try JSONDecoder().decode(
-            MediaAsset.self, from: JSONEncoder().encode(asset))
-        XCTAssertEqual(decoded.requestHeaders, ["Referer": "https://example.com"])
-        XCTAssertEqual(decoded, asset)
-    }
 }

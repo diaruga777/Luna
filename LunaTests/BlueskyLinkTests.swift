@@ -1,9 +1,9 @@
+import LunaURLClassification
 //
 //  BlueskyLinkTests.swift
 //  LunaTests
 //
 
-import LunaPlatforms
 import LunaURLClassification
 import XCTest
 @testable import Luna

@@ -92,10 +92,6 @@ final class SafariReplicaViewController:
     /// the explainer's clutter wipe. Nil in every app whose lesson is the
     /// explainer (`OnboardingSurfaceConfiguration.safariLesson`).
     private var priceLesson: OnboardingPriceComparisonOverlayView?
-    /// The Downloader's lesson, played over the mock post instead of the
-    /// explainer's clutter wipe. Nil in every app whose lesson is not
-    /// `.videoDownload`.
-    private var videoLesson: OnboardingVideoDownloadOverlayView?
     private var instructionOverlay: DemoInstructionOverlay?
     private var extensionsSheet: OnboardingManageExtensionsSheetView?
     private var enableDemoGeneration = 0
@@ -144,31 +140,16 @@ final class SafariReplicaViewController:
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // The strip under the status bar, which the page itself starts below:
-        // the explainer's own grey, or — for a lesson that only ever loads one
-        // bundled page — that page's black.
-        view.backgroundColor = onboardingConfiguration.safariLesson == .videoDownload
-            ? .black
-            : OnboardingSafariPagePalette.background
+        view.backgroundColor = OnboardingSafariPagePalette.background
         configureBrowser()
         webView.navigationDelegate = self
         configurePriceLessonIfNeeded()
-        configureVideoLessonIfNeeded()
         loadOfflinePage(at: 0)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         startPageRotationIfNeeded()
-        videoLesson?.setPlaying(true)
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        // Nothing should be decoding behind a screen nobody is looking at — and
-        // the panel keeps its last frame, so coming back finds the video where
-        // it was rather than a black rectangle.
-        videoLesson?.setPlaying(false)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -223,31 +204,6 @@ final class SafariReplicaViewController:
         priceLesson = lesson
         NSLayoutConstraint.activate([
             lesson.topAnchor.constraint(equalTo: view.topAnchor),
-            lesson.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            lesson.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            lesson.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-    }
-
-    /// The Downloader's lesson, mounted with the browser for the same reason
-    /// the price one is: its first layout — the panel's header, its portrait
-    /// stage and the download capsule — is worth paying while the replica is
-    /// still hidden behind the intro card. Under the browser bar and over the
-    /// page, because Safari's chrome is not part of the page an extension
-    /// draws into.
-    private func configureVideoLessonIfNeeded() {
-        guard onboardingConfiguration.safariLesson == .videoDownload else {
-            return
-        }
-        let lesson = OnboardingVideoDownloadOverlayView(
-            configuration: onboardingConfiguration)
-        lesson.setupOfferDelegate = self
-        lesson.translatesAutoresizingMaskIntoConstraints = false
-        view.insertSubview(lesson, belowSubview: browserBar)
-        videoLesson = lesson
-        NSLayoutConstraint.activate([
-            lesson.topAnchor.constraint(
-                equalTo: view.safeAreaLayoutGuide.topAnchor),
             lesson.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             lesson.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             lesson.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -336,7 +292,6 @@ final class SafariReplicaViewController:
         didReportSetupOffer = false
         cancelActionButtonSaveEffect()
         priceLesson?.reset()
-        videoLesson?.reset()
         pageTimer?.invalidate()
         pageTimer = nil
         lunaPage?.restoreBuriedPage()
@@ -360,18 +315,6 @@ final class SafariReplicaViewController:
         if let priceLesson {
             runPriceComparisonDemonstration(
                 priceLesson, showsExtensionSheet: showsExtensionSheet)
-            return
-        }
-        if let videoLesson {
-            // First teach the one Safari action the person has to take. The
-            // media panel is the proof of what enabling it unlocks, not a
-            // detached prelude that appears before the extension is on.
-            runExtensionEnableDemonstration(showsExtensionSheet: showsExtensionSheet) {
-                [weak self, weak videoLesson] in
-                videoLesson?.begin(
-                    immediately: true,
-                    animationSpeedMultiplier: self?.animationSpeedMultiplier ?? 1)
-            }
             return
         }
         if onboardingConfiguration.demoPages[pageIndex] == .lunaPage {
@@ -556,8 +499,6 @@ final class SafariReplicaViewController:
 
     private var skippedSheetPageHoldDuration: TimeInterval {
         switch onboardingConfiguration.safariLesson {
-        case .videoDownload:
-            return OnboardingVideoDownloadTiming.pageHoldDuration
         case .priceComparison:
             return OnboardingPriceComparisonTiming.pageHoldDuration
         case .extensionExplainer:
@@ -625,16 +566,6 @@ final class SafariReplicaViewController:
                     prominent: true,
                     action: { [weak self] in self?.requestSafariSetup() }),
             ])
-    }
-
-    /// After a hop to Safari that returns with no evidence, this replica's
-    /// OWN video panel (if it has one) resumes playing. The shared setup
-    /// popup's own buttons/pulse are restored by whichever object raised it
-    /// now — `AppOnboardingViewController.restoreSharedSafariSetupPopupIfNeeded()`
-    /// — not per replica; see that type's doc for why the popup no longer
-    /// lives here at all.
-    func resumeVideoLessonAfterExternalReturn() {
-        videoLesson?.setPlaying(true)
     }
 
     func showShortcutAndActionSetup() {

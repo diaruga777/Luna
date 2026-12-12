@@ -31,10 +31,10 @@ public struct RescueDigestBudget: Equatable {
 ///
 /// Section order + proportional budgets (unused budget rolls forward):
 ///   1. head metadata (10%)   — title, description, og/twitter, canonical, amp, alternate
-///   2. JSON-LD (30%)         — Product/Article/VideoObject ranked first
-///   3. embedded app JSON (20%) — __NEXT_DATA__ / application/json, plus grepped media URLs
+///   2. JSON-LD (30%)         — Product and Article ranked first
+///   3. embedded app JSON (20%) — __NEXT_DATA__ / application/json
 ///   4. visible text (30%)    — body text minus script/style/nav/footer/header/aside/form
-///   5. candidate URLs (10%)  — canonical/amp/og:video/iframe/video/source + same-host amp|print|embed|oembed links
+///   5. candidate URLs (10%)  — canonical, AMP and same-host alternate links
 public struct RescueDigestBuilder {
     public init() {}
 
@@ -121,23 +121,11 @@ public struct RescueDigestBuilder {
     private func jsonLDRank(_ text: String) -> Int {
         if text.contains("\"Product\"") || text.contains("\"offers\"") { return 0 }
         if text.contains("\"NewsArticle\"") || text.contains("\"Article\"") { return 1 }
-        if text.contains("\"VideoObject\"") { return 2 }
         return 3
     }
 
     private func embeddedJSON(_ document: Document, html: String) -> String {
         var parts: [String] = []
-        // Surface likely media URLs first — grep the raw HTML for the tokens
-        // public downloaders key on. The model cannot classify a page as media
-        // if the digest never shows it the media, and the lines are cheap
-        // (capped at 20).
-        let mediaLines = html.split(whereSeparator: { $0 == "\n" || $0 == "," })
-            .map { String($0) }
-            .filter { line in
-                ["mp4", "m3u8", "playable_url", "video_url", "hd_src", "sd_src"].contains { line.contains($0) }
-            }
-            .prefix(20)
-        if !mediaLines.isEmpty { parts.append(mediaLines.joined(separator: "\n")) }
         let blobs = EmbeddedJSONBlobs.nextDataAndJSONScripts(in: document)
             .map { collapseWhitespace($0) }
         parts.append(contentsOf: blobs)
@@ -175,12 +163,8 @@ public struct RescueDigestBuilder {
         }
         add("canonical", try? document.select("link[rel=canonical]").first()?.absUrl("href"))
         add("amphtml", try? document.select("link[rel=amphtml]").first()?.absUrl("href"))
-        add("og:video", try? document.select("meta[property=og:video]").first()?.attr("content"))
-        add("og:video:url", try? document.select("meta[property=og:video:url]").first()?.attr("content"))
         add("og:image", try? document.select("meta[property=og:image]").first()?.attr("content"))
         absURLs("iframe[src]", attr: "src", tag: "iframe")
-        absURLs("video[src]", attr: "src", tag: "video")
-        absURLs("source[src]", attr: "src", tag: "source")
 
         if lines.count < 30, let anchors = try? document.select("a[href]") {
             for a in anchors {

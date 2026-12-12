@@ -199,18 +199,6 @@ final class ArticleSendCoordinatorTests: XCTestCase, ArticleDeliveryTaskObservin
         return store.saveContent(content, for: item)
     }
 
-    /// A ready MEDIA save: a recognized platform item, which is what
-    /// `SavedItem.exportKind` reads. Its row is ready with no reader content at
-    /// all, which is the shape an article destination must refuse.
-    private func makeReadyMediaItem(
-        _ url: String = "https://www.youtube.com/watch?v=abc",
-        itemID: String = "abc"
-    ) -> SavedItem {
-        let item = store.add(urlString: url)
-        return store.savePlatformMetadata(
-            platform: .youtube, platformItemID: itemID, title: "A Video",
-            thumbnailFileName: nil, for: item.id) ?? item
-    }
 
     private func sendState(_ item: SavedItem, _ destinationID: String) -> SavedItem.SendState? {
         store.item(withID: item.id)?.sendState(for: destinationID)
@@ -587,75 +575,6 @@ final class ArticleSendCoordinatorTests: XCTestCase, ArticleDeliveryTaskObservin
 
     // MARK: - Kinds
 
-    /// One readiness report serves every kind: the destination that declared
-    /// media takes the finished download, and the article destination beside it
-    /// — auto-sending everything — never sees it.
-    func testAMediaDestinationAutoSendsAMediaSaveAndAnArticleOneDoesNot() async {
-        let media = MockKindDestination(id: "mediaPlace", kinds: [.media])
-        media.mode = .allSaves
-        kindle.mode = .allSaves
-        coordinator = ArticleSendCoordinator(
-            store: store, destinations: [kindle, media],
-            retryPolicy: .init(maxSoftFailures: 3, initialDelay: 60, maxDelay: 300),
-            now: { self.currentDate })
-        coordinator.deliveryTaskObserver = self
 
-        let item = makeReadyMediaItem()
-        coordinator.saveBecameReady(item)
-        await drainDeliveries()
 
-        XCTAssertEqual(media.deliveredIDs, [item.id])
-        XCTAssertEqual(sendState(item, media.id), .sent)
-        XCTAssertNil(sendState(item, kindle.id))
-        XCTAssertTrue(kindle.sentTitles.isEmpty)
-    }
-
-    /// The same report the other way round: an article reaches the article
-    /// destination and the media destination declines it.
-    func testAnArticleSaveReachesOnlyTheDestinationThatTakesArticles() async {
-        let media = MockKindDestination(id: "mediaPlace", kinds: [.media])
-        media.mode = .allSaves
-        kindle.mode = .allSaves
-        coordinator = ArticleSendCoordinator(
-            store: store, destinations: [kindle, media],
-            retryPolicy: .init(maxSoftFailures: 3, initialDelay: 60, maxDelay: 300),
-            now: { self.currentDate })
-        coordinator.deliveryTaskObserver = self
-
-        let item = makeReadyItem()
-        coordinator.saveBecameReady(item)
-        await drainDeliveries()
-
-        XCTAssertEqual(kindle.sentTitles, ["An Article"])
-        XCTAssertTrue(media.deliveredIDs.isEmpty)
-        XCTAssertNil(sendState(item, media.id))
-    }
-
-    /// The lifecycle sweep reconciles an all-saves source into a queue row of
-    /// its own, so it has to ask the same question: a media save is not queued
-    /// for an article destination, and an explicit queue row for one is never
-    /// attempted.
-    func testRetryPendingSendsHonoursWhatEachDestinationTakes() async {
-        let media = MockKindDestination(id: "mediaPlace", kinds: [.media])
-        media.mode = .allSaves
-        kindle.mode = .allSaves
-        coordinator = ArticleSendCoordinator(
-            store: store, destinations: [kindle, media],
-            retryPolicy: .init(maxSoftFailures: 3, initialDelay: 60, maxDelay: 300),
-            now: { self.currentDate })
-        coordinator.deliveryTaskObserver = self
-
-        let item = makeReadyMediaItem()
-        // A queue row an earlier build could have written for the article
-        // destination: the sweep must leave it alone rather than fail it.
-        store.setSendState(.queued, for: item.id, destination: kindle.id)
-
-        coordinator.retryPendingSends()
-        await drainDeliveries()
-
-        XCTAssertEqual(sendState(item, kindle.id), .queued)
-        XCTAssertEqual(kindle.attemptCount, 0)
-        XCTAssertEqual(media.deliveredIDs, [item.id])
-        XCTAssertEqual(sendState(item, media.id), .sent)
-    }
 }

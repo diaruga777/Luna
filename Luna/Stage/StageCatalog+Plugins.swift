@@ -243,13 +243,6 @@ enum PluginStageCatalog {
                 runsInBackground: false,
                 settings: []),
             PluginListing(
-                summary: summary(id: "stage.gallery-grab", name: "Gallery Grab", produces: [.media]),
-                description: "Downloads every image in a gallery post as one save.",
-                status: .disabled,
-                capabilities: [.fetch, .downloads],
-                runsInBackground: false,
-                settings: []),
-            PluginListing(
                 summary: summary(id: "stage.price-watch", name: "Price Watch", produces: [.product]),
                 description: "Tracks a product's price on a store this build has no built-in "
                     + "support for.",
@@ -335,13 +328,7 @@ private final class StagePluginCatalog: PluginCatalogProviding {
         storedListings[index] = PluginListing(
             summary: existing.summary, description: existing.description,
             status: enabled ? .enabled : .disabled, capabilities: existing.capabilities,
-            runsInBackground: existing.runsInBackground, settings: existing.settings,
-            autoShowSafariPlayer: existing.autoShowSafariPlayer)
-    }
-
-    func setAutoShowSafariPlayer(_ enabled: Bool, pluginID: String) throws {
-        guard let index = storedListings.firstIndex(where: { $0.summary.id == pluginID }) else { return }
-        storedListings[index].autoShowSafariPlayer = enabled
+            runsInBackground: existing.runsInBackground, settings: existing.settings)
     }
 
     func delete(pluginID: String) throws {

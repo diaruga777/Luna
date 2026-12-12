@@ -60,17 +60,9 @@ public enum LiveNetworkPolicy {
     /// every deliberately-live test should use.
     public static let optInEnvironmentKey = "LUNA_ALLOW_LIVE_NETWORK"
 
-    /// The pre-existing per-suite live gates, kept working by routing them
-    /// through the SAME opt-in rather than leaving a second mechanism that could
-    /// drift from this one (`SocialMediaResolverTests`' live YouTube transfers).
-    public static let legacyOptInEnvironmentKeys = [
-        "RUN_LIVE_YOUTUBE_TESTS",
-        "RUN_LIVE_YOUTUBE_BACKGROUND_TESTS",
-    ]
-
     /// Whether a live-network opt-in is set in the environment.
     public static var isOptedIn: Bool {
-        ([optInEnvironmentKey] + legacyOptInEnvironmentKeys).contains { isOptedIn(key: $0) }
+        isOptedIn(key: optInEnvironmentKey)
     }
 
     /// Whether ONE named opt-in key is set (`"1"` / `"true"` / `"yes"`). The

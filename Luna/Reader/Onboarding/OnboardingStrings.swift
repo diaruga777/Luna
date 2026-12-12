@@ -100,23 +100,19 @@ enum OnboardingStrings {
     }
 
     enum Demo {
-        static let instaTokResourceName = Definition(key: "Onboarding_Demo_instaTokResourceName")
         static let amayzonResourceName = Definition(key: "Onboarding_Demo_amayzonResourceName")
 
         static let lunaHost = Definition(key: "Onboarding_Demo_lunaHost")
-        static let instaTokHost = Definition(key: "Onboarding_Demo_instaTokHost")
         static let amayzonHost = Definition(key: "Onboarding_Demo_amayzonHost")
 
         // Same URLs as `ShareSetupPractice.*URLString`, carried through the
         // Definition/L10n mechanism like every other value here even though
         // they are not translated per app.
         static let lunaURL = Definition(key: "Onboarding_Demo_lunaURL")
-        static let instaTokURL = Definition(key: "Onboarding_Demo_instaTokURL")
         static let amayzonURL = Definition(key: "Onboarding_Demo_amayzonURL")
 
         static let lunaSeedTitle = Definition(key: "Onboarding_Demo_lunaSeedTitle")
         static let readerSeedTitle = Definition(key: "Onboarding_Demo_readerSeedTitle")
-        static let instaTokSeedTitle = Definition(key: "Onboarding_Demo_instaTokSeedTitle")
         static let amayzonSeedTitle = Definition(key: "Onboarding_Demo_amayzonSeedTitle")
 
         /// The cheaper seller the price tracker's Safari lesson "finds" for the
@@ -126,16 +122,6 @@ enum OnboardingStrings {
         static let amayzonSellerPrice = Definition(key: "Onboarding_Demo_amayzonSellerPrice")
 
         // Text rendered by the bundled InstaTok page.
-        static let instaTokBrand = Definition(key: "Onboarding_Demo_instaTokBrand")
-        static let instaTokHandle = Definition(key: "Onboarding_Demo_instaTokHandle")
-        static let instaTokCaption = Definition(key: "Onboarding_Demo_instaTokCaption")
-        static let instaTokLikeCount = Definition(key: "Onboarding_Demo_instaTokLikeCount")
-        static let instaTokCommentCount = Definition(key: "Onboarding_Demo_instaTokCommentCount")
-        static let instaTokShare = Definition(key: "Common_share")
-        static let instaTokSignupTitle = Definition(key: "Onboarding_Demo_instaTokSignupTitle")
-        static let instaTokSignupBody = Definition(key: "Onboarding_Demo_instaTokSignupBody")
-        static let instaTokCreateAccount = Definition(key: "Onboarding_Demo_instaTokCreateAccount")
-        static let instaTokLogin = Definition(key: "Onboarding_Demo_instaTokLogin")
 
         // Text rendered by the bundled Amayzon page.
         static let amayzonHTMLTitle = Definition(key: "Onboarding_Demo_amayzonHTMLTitle")
@@ -171,20 +157,6 @@ enum OnboardingStrings {
             switch page {
             case .lunaPage:
                 return nil
-            case .instaTok:
-                replacements = [
-                    ("{{INSTADOMAIN_TITLE}}", instaTokBrand.value()),
-                    ("{{INSTADOMAIN_BRAND}}", instaTokBrand.value()),
-                    ("{{INSTADOMAIN_HANDLE}}", instaTokHandle.value()),
-                    ("{{INSTADOMAIN_CAPTION}}", instaTokCaption.value()),
-                    ("{{INSTADOMAIN_LIKES}}", instaTokLikeCount.value()),
-                    ("{{INSTADOMAIN_COMMENTS}}", instaTokCommentCount.value()),
-                    ("{{INSTADOMAIN_SHARE}}", instaTokShare.value()),
-                    ("{{INSTADOMAIN_SIGNUP_TITLE}}", instaTokSignupTitle.value()),
-                    ("{{INSTADOMAIN_SIGNUP_BODY}}", instaTokSignupBody.value()),
-                    ("{{INSTADOMAIN_CREATE_ACCOUNT}}", instaTokCreateAccount.value()),
-                    ("{{INSTADOMAIN_LOGIN}}", instaTokLogin.value()),
-                ]
             case .amayzon:
                 replacements = [
                     ("{{AMAYZON_HTML_TITLE}}", amayzonHTMLTitle.value()),
@@ -252,13 +224,6 @@ enum OnboardingStrings {
         /// own wording.
         static let setUpInSafari = Definition(key: "Onboarding_Safari_setUpInSafari")
         static let skip = Definition(key: "Onboarding_Safari_skip")
-        /// The extension's own in-page video panel, replicated by the
-        /// Downloader's lesson. It is the SAME wording `content.js` ships in
-        /// `_locales/en/messages.json` (`downloadInLuna`) — two files because
-        /// one of them is a web extension, one string because a user who sees
-        /// both must not be shown two.
-        static let playerDownload = Definition(key: "Onboarding_Safari_playerDownload")
-
         static let adSale = Definition(key: "Onboarding_Safari_adSale")
         static let adTrick = Definition(key: "Onboarding_Safari_adTrick")
         static let adCruise = Definition(key: "Onboarding_Safari_adCruise")
@@ -357,8 +322,6 @@ enum OnboardingStrings {
         static let messagesSkipPill = Definition(shared: "onboarding.messages.skipPill")
 
         static let safariPage = Definition(shared: "onboarding.safari.lunaPage")
-        static let safariVideoOverlay = Definition(
-            shared: "onboarding.safari.videoOverlay")
         static let safariAppIcon = Definition(shared: "onboarding.safari.page.appIcon")
         static let safariHeadline = Definition(shared: "onboarding.safari.page.headline")
         static let safariExplainer = Definition(shared: "onboarding.safari.page.explainer")

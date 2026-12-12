@@ -30,7 +30,7 @@ final class ArticleSpotlightIndexWiringTests: XCTestCase {
     func testIndexableEntitiesKeepsOnlyReadableArticles() {
         let readable = item(seed: "readable")
         let pending = item(seed: "pending", state: .pending)
-        let video = item(seed: "video", platform: .youtube)
+        let video = item(seed: "video", platform: .tiktok)
         let product = item(seed: "product", priceTracker: PriceTracker(
             productName: "Widget", firstStoreURL: "https://example.com/product",
             price: 10, currency: "USD"))

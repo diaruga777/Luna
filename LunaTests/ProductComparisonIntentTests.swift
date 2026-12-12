@@ -45,12 +45,12 @@ final class ProductComparisonIntentTests: XCTestCase {
     /// restart work the user already waited through.
     func testAV1CheckpointStillDecodes() throws {
         let v1 = """
-        {"isDoubleSave":false,"phase":"download","resolvedURLString":\
+        {"isDoubleSave":false,"phase":"save","resolvedURLString":\
         "https://example.com/v","schemaVersion":1}
         """
         let decoded = try XCTUnwrap(CaptureIntentMetadata.decode(v1))
         XCTAssertEqual(decoded.schemaVersion, 1)
-        XCTAssertEqual(decoded.phase, .download)
+        XCTAssertEqual(decoded.phase, .save)
         XCTAssertEqual(decoded.resolvedURLString, "https://example.com/v")
     }
 
@@ -134,15 +134,6 @@ final class ProductComparisonIntentTests: XCTestCase {
     }
 
     // MARK: - Progress
-
-    /// Finding sellers and downloading are alternatives, never a sequence — a
-    /// save is a product or it is media — so they share the wide band rather
-    /// than each getting half of it and looking half as far along.
-    func testFindingSellersOwnsTheSameBandAsADownload() {
-        XCTAssertEqual(
-            IntentProgressReporter.Stage.findingSellers.band,
-            IntentProgressReporter.Stage.downloading.band)
-    }
 
     func testEnteringFindingSellersMovesPastTheSavingBand() {
         let reporter = IntentProgressReporter()

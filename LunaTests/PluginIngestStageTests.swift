@@ -14,15 +14,15 @@ import LunaPluginKit
 final class PluginIngestStageTests: XCTestCase {
 
     private var scope = PluginAdopterScope()
-    private var adopter = FakeMediaModelAdopter()
+    private var adopter = FakeArticleModelAdopter()
     private let url = URL(string: "https://example.com/p/abc")!
 
     override func setUp() {
         super.setUp()
         scope = PluginAdopterScope()
-        adopter = FakeMediaModelAdopter()
-        PluginModelAdopters.media = adopter
-        PluginModelAdopters.article = nil
+        adopter = FakeArticleModelAdopter()
+        adopter.outcome = .article(ArticleContent(title: "Article", blocks: []), sourceHTML: "")
+        PluginModelAdopters.article = adopter
         PluginModelAdopters.product = nil
     }
 
@@ -52,11 +52,7 @@ final class PluginIngestStageTests: XCTestCase {
         mediaURL: URL(string: "https://cdn.example.com/a.m4a")!, mediaKind: .audio,
         title: "A talk", pluginID: "t")
 
-    private static let mediaClaim = #"{"kind":"media","itemId":"abc"}"#
-    private static let mediaModel = """
-        {"kind":"media","title":"A clip","platform":"instagram",
-         "assets":[{"url":"https://cdn.example.com/v.mp4","type":"video","quality":"1080p"}]}
-        """
+    private static let articleModel = #"{"kind":"article","title":"Article","html":"<p>Test body</p>"}"#
 
     // MARK: - Order and the floor
 
@@ -97,8 +93,8 @@ final class PluginIngestStageTests: XCTestCase {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "first"), .fake(id: "second")]
         invoker.classifyAnswers["first"] = .json("false")
-        invoker.classifyAnswers["second"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["second"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["second"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["second"] = .json(Self.articleModel)
 
         guard case let .outcome(_, pluginID) = await run(invoker) else {
             return XCTFail("expected an outcome")
@@ -123,10 +119,10 @@ final class PluginIngestStageTests: XCTestCase {
     func testNullFromIngestContinuesTheWalk() async {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "a"), .fake(id: "b")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
         invoker.ingestAnswers["a"] = .json("null")
-        invoker.classifyAnswers["b"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["b"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["b"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["b"] = .json(Self.articleModel)
 
         guard case let .outcome(_, pluginID) = await run(invoker) else {
             return XCTFail("expected an outcome")
@@ -142,7 +138,7 @@ final class PluginIngestStageTests: XCTestCase {
         ] {
             let invoker = FakePluginInvoker()
             invoker.loadedPlugins = [.fake(id: "a")]
-            invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
+            invoker.classifyAnswers["a"] = .json(Self.articleClaim)
             invoker.ingestAnswers["a"] = .failure(failure)
             guard case .passed = await run(invoker) else {
                 return XCTFail("expected .passed for \(failure)")
@@ -155,26 +151,12 @@ final class PluginIngestStageTests: XCTestCase {
     func testAnAdopterFailureDoesNotFailTheSave() async {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["a"] = .json(Self.articleModel)
         adopter.outcome = .failed(.notReadable)
         guard case .passed = await run(invoker) else { return XCTFail("expected .passed") }
     }
 
-    func testAnAdopterFailureLetsTheNextMatchedPluginTry() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a"), .fake(id: "b")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
-        invoker.classifyAnswers["b"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["b"] = .json(Self.mediaModel)
-        PluginModelAdopters.media = FailingForOnePluginMediaAdopter(failingPluginID: "a")
-
-        guard case let .outcome(_, pluginID) = await run(invoker) else {
-            return XCTFail("expected an outcome")
-        }
-        XCTAssertEqual(pluginID, "b")
-    }
 
     // MARK: - The intent
 
@@ -183,8 +165,8 @@ final class PluginIngestStageTests: XCTestCase {
     func testAnOrdinarySaveCarriesNoIntentKeyToEitherHook() async {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["a"] = .json(Self.articleModel)
 
         _ = await run(invoker)
 
@@ -197,8 +179,8 @@ final class PluginIngestStageTests: XCTestCase {
     func testTheTranscribeIntentReachesBothHooksAsAString() async {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["a"] = .json(Self.articleModel)
 
         _ = await run(invoker, input: IngestInput(url: url, source: .manual, intent: .transcribe))
 
@@ -206,38 +188,16 @@ final class PluginIngestStageTests: XCTestCase {
         XCTAssertEqual(intents, ["transcribe", "transcribe"])
     }
 
-    /// A media plugin that declines the transcribe intent (as every bundled one
-    /// does) lets the transcript plugin behind it claim.
-    func testADecliningMediaPluginLetsTheTranscriptPluginClaim() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [
-            .fake(id: "media", priority: 100),
-            .fake(id: "t", priority: 90, produces: [.article]),
-        ]
-        invoker.classifyAnswers["media"] = .json("false")
-        invoker.classifyAnswers["t"] = .json(Self.articleClaim)
-        invoker.ingestAnswers["t"] = .json(Self.transcriptionModel)
-        let article = FakeArticleModelAdopter()
-        article.outcome = .transcription(Self.sampleRequest)
-        PluginModelAdopters.article = article
-
-        guard case let .outcome(outcome, pluginID) = await run(
-            invoker, input: IngestInput(url: url, source: .manual, intent: .transcribe))
-        else { return XCTFail("expected an outcome") }
-        XCTAssertEqual(pluginID, "t")
-        XCTAssertEqual(outcome, .transcription(Self.sampleRequest))
-        XCTAssertEqual(article.seen.first?.transcription?.type, .audio)
-    }
 
     // MARK: - The browser lock
 
     func testBrowserDeferredLocksTheSaveAndNamesTheOwner() async {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "locker"), .fake(id: "later")]
-        invoker.classifyAnswers["locker"] = .json(Self.mediaClaim)
+        invoker.classifyAnswers["locker"] = .json(Self.articleClaim)
         invoker.ingestAnswers["locker"] = .failure(.browserDeferred)
-        invoker.classifyAnswers["later"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["later"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["later"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["later"] = .json(Self.articleModel)
 
         guard case let .locked(pluginID) = await run(invoker) else {
             return XCTFail("expected .locked")
@@ -252,127 +212,47 @@ final class PluginIngestStageTests: XCTestCase {
 
     func testAModelOfAnUndeclaredKindIsRefused() async {
         let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a", produces: [.media])]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        // Claims media, returns an article.
-        invoker.ingestAnswers["a"] = .json(#"{"kind":"article","title":"T","html":"<p>x</p>"}"#)
+        invoker.loadedPlugins = [.fake(id: "a", produces: [.article])]
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["a"] = .json(#"{"kind":"product","name":"T","price":{"amount":"1","currency":"USD"}}"#)
         guard case .passed = await run(invoker) else { return XCTFail("expected .passed") }
     }
 
     func testAClaimOfAnUndeclaredKindIsNotIngested() async {
         let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a", produces: [.media])]
+        invoker.loadedPlugins = [.fake(id: "a", produces: [.article])]
         invoker.classifyAnswers["a"] = .json(#"{"kind":"product"}"#)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
+        invoker.ingestAnswers["a"] = .json(Self.articleModel)
         guard case .passed = await run(invoker) else { return XCTFail("expected .passed") }
         XCTAssertFalse(invoker.calls.contains { $0.hook == .ingest })
     }
 
     func testAKindWithNoAdopterInThisAppIsSkipped() async {
-        PluginModelAdopters.media = nil
+        PluginModelAdopters.article = nil
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["a"] = .json(Self.articleModel)
         guard case .passed = await run(invoker) else { return XCTFail("expected .passed") }
     }
 
     // MARK: - Relative URLs
 
-    func testRelativeModelURLsAreResolvedAgainstTheSaveURL() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json("""
-            {"kind":"media","assets":[{"url":"/media/v.mp4","type":"video"}]}
-            """)
-        let capture = CapturingMediaAdopter()
-        PluginModelAdopters.media = capture
 
-        _ = await run(invoker)
-        XCTAssertEqual(
-            capture.seen?.assets.first?.url.absoluteString,
-            "https://example.com/media/v.mp4",
-            "a path a plugin wrote is made absolute before any kind module sees it")
-    }
-
-    func testAnAbsoluteModelURLIsUnchanged() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
-        let capture = CapturingMediaAdopter()
-        PluginModelAdopters.media = capture
-
-        _ = await run(invoker)
-        XCTAssertEqual(
-            capture.seen?.assets.first?.url.absoluteString, "https://cdn.example.com/v.mp4")
-    }
 
     // MARK: - The outcome shape
 
-    func testAVideoAssetProducesTheSameOutcomeTheSwiftPathProduces() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
 
-        guard case let .outcome(outcome, _) = await run(invoker) else {
-            return XCTFail("expected an outcome")
-        }
-        guard case let .video(platform, itemID) = outcome else {
-            return XCTFail("expected .video, got \(outcome)")
-        }
-        XCTAssertEqual(platform, .web)
-        XCTAssertEqual(itemID, "abc")
-    }
 
-    func testAnImageOnlyModelProducesASocialOutcome() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json("""
-            {"kind":"media","assets":[{"url":"https://cdn.example.com/i.jpg","type":"image"}]}
-            """)
-        adopter.outcome = .media(
-            assets: [MediaAsset(url: URL(string: "https://cdn.example.com/i.jpg")!, kind: .image)],
-            platform: .instagram, itemID: "abc", title: nil, thumbnailURL: nil)
-
-        guard case let .outcome(outcome, _) = await run(invoker),
-              case let .social(platform, _) = outcome
-        else { return XCTFail("expected .social") }
-        XCTAssertEqual(platform, .instagram)
-    }
-
-    func testAnAdopterThatKeptNothingContinuesTheWalk() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
-        adopter.outcome = .declined
-        guard case .passed = await run(invoker) else { return XCTFail("expected .passed") }
-    }
 
     // MARK: - The hook argument
 
-    /// A plugin names the item once, in `classify`; the Model need not repeat it.
-    func testTheClaimsItemIDReachesTheAdopterWhenTheModelOmitsIt() async {
-        let invoker = FakePluginInvoker()
-        invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
-        let capture = CapturingMediaAdopter()
-        PluginModelAdopters.media = capture
-
-        _ = await run(invoker)
-        XCTAssertEqual(capture.seen?.itemID, "abc")
-    }
 
     func testASaveCallsIngestWithTheSaveReason() async {
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id: "a")]
-        invoker.classifyAnswers["a"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["a"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["a"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["a"] = .json(Self.articleModel)
         _ = await run(invoker)
         XCTAssertEqual(invoker.ingestReasons, ["save"])
     }
@@ -407,10 +287,10 @@ final class PluginIngestStageTests: XCTestCase {
         URLBehaviorPolicy.pluginsOnly = true
         let invoker = FakePluginInvoker()
         invoker.loadedPlugins = [.fake(id:"wrapper"), .fake(id:"destination", hosts:["new.example"])]
-        invoker.classifyAnswers["wrapper"] = .json(Self.mediaClaim)
+        invoker.classifyAnswers["wrapper"] = .json(Self.articleClaim)
         invoker.ingestAnswers["wrapper"] = .json(#"{"rewriteURL":"https://new.example/content"}"#)
-        invoker.classifyAnswers["destination"] = .json(Self.mediaClaim)
-        invoker.ingestAnswers["destination"] = .json(Self.mediaModel)
+        invoker.classifyAnswers["destination"] = .json(Self.articleClaim)
+        invoker.ingestAnswers["destination"] = .json(Self.articleModel)
         IngestPipeline.pluginStage = stage(invoker)
         let result = await IngestPipeline.processResolved(IngestInput(url:url,source:.manual,page:.fetched("old page")),fetcher:MockArticleFetcher())
         XCTAssertEqual(result.url.absoluteString, "https://new.example/content")
@@ -422,30 +302,6 @@ final class PluginIngestStageTests: XCTestCase {
 
 /// Fails adoption for one plugin id and adopts for every other, so a test can
 /// watch the walk carry on past a failed adoption.
-private final class FailingForOnePluginMediaAdopter: MediaModelAdopting {
-    private let failingPluginID: String
-
-    init(failingPluginID: String) { self.failingPluginID = failingPluginID }
-
-    func adopt(_ model: MediaModel, url: URL, pluginID: String) async -> PluginAdoptedOutcome {
-        guard pluginID != failingPluginID else { return .failed(.notReadable) }
-        return .media(
-            assets: model.assets.map { MediaAsset(url: $0.url, kind: .video) },
-            platform: .web, itemID: model.itemID, title: model.title, thumbnailURL: nil)
-    }
-}
 
 /// Records the Model the stage handed over, so a test can assert what the
 /// adopter actually saw.
-private final class CapturingMediaAdopter: MediaModelAdopting {
-    var seen: MediaModel?
-
-    func adopt(_ model: MediaModel, url: URL, pluginID: String) async -> PluginAdoptedOutcome {
-        seen = model
-        return .media(
-            assets: model.assets.map { MediaAsset(url: $0.url, kind: .video) },
-            platform: .web, itemID: model.itemID, title: model.title,
-            thumbnailURL: model.thumbnailURL)
-    }
-
-}

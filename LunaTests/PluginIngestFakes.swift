@@ -76,29 +76,12 @@ extension PluginSummary {
     /// A summary that matches one host and declares both ingest hooks.
     static func fake(
         id: String, hosts: [String] = ["example.com"], priority: Int = 0,
-        produces: [PluginModelKind] = [.media], matchesAnyHost: Bool = false
+        produces: [PluginModelKind] = [.article], matchesAnyHost: Bool = false
     ) -> PluginSummary {
         PluginSummary(
             id: id, name: id, version: "1.0.0", priority: priority,
             matchesAnyHost: matchesAnyHost, hostPatterns: hosts, produces: produces,
             hooks: [.classify, .ingest], export: nil, isBundled: false)
-    }
-}
-
-/// A media adopter a test can point at without linking a real download engine.
-final class FakeMediaModelAdopter: MediaModelAdopting {
-    var outcome: PluginAdoptedOutcome?
-    private(set) var adoptedURLs: [URL] = []
-
-    func adopt(_ model: MediaModel, url: URL, pluginID: String) async -> PluginAdoptedOutcome {
-        adoptedURLs.append(url)
-        if let outcome { return outcome }
-        let assets = model.assets.map {
-            MediaAsset(url: $0.url, kind: .video, quality: $0.quality)
-        }
-        return .media(
-            assets: assets, platform: .web, itemID: model.itemID,
-            title: model.title, thumbnailURL: model.thumbnailURL)
     }
 }
 
@@ -116,20 +99,17 @@ final class FakeArticleModelAdopter: ArticleModelAdopting {
     }
 }
 
-/// Swaps the three adopter slots for the duration of one test and restores them.
+/// Swaps the adopter slots for the duration of one test and restores them.
 struct PluginAdopterScope {
-    private let media: MediaModelAdopting?
     private let article: ArticleModelAdopting?
     private let product: ProductModelAdopting?
 
     init() {
-        media = PluginModelAdopters.media
         article = PluginModelAdopters.article
         product = PluginModelAdopters.product
     }
 
     func restore() {
-        PluginModelAdopters.media = media
         PluginModelAdopters.article = article
         PluginModelAdopters.product = product
     }

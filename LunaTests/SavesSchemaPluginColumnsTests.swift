@@ -82,9 +82,6 @@ final class SavesSchemaPluginColumnsTests: XCTestCase {
         try withDatabase { db in
             XCTAssertTrue(columns(of: "saves", in: db).contains("plugin_id"))
             XCTAssertTrue(columns(of: "tracker_stores", in: db).contains("plugin_id"))
-            let jobs = columns(of: "media_download_jobs", in: db)
-            XCTAssertTrue(jobs.isSuperset(
-                of: ["plugin_id", "request_headers_json", "expires_at", "quality"]))
 
             let names = objectNames(in: db)
             XCTAssertTrue(names.isSuperset(of: [
@@ -170,29 +167,6 @@ final class SavesSchemaPluginColumnsTests: XCTestCase {
         XCTAssertEqual(reread.first?.pluginID, "app.luna.instagram")
     }
 
-    func testADownloadJobKeepsItsPluginHeadersExpiryAndQuality() throws {
-        let store = SavesStore(containerURL: container)
-        let expiry = Date(timeIntervalSince1970: 1_700_000_000)
-        let inserted = store.insertMediaDownloadJob(
-            forSourceURLString: "https://example.com/reel"
-        ) { _ in
-            LiveMediaDownloadJob(
-                id: "job-1", sourceURLString: "https://example.com/reel",
-                assetURLString: "https://cdn.example/v.mp4", title: "Reel",
-                phase: .downloading, progress: 0, resolveAttempts: 0, mediaAttempts: 0,
-                pluginID: "app.luna.instagram",
-                requestHeadersJSON: #"{"Referer":"https://example.com"}"#,
-                expiresAt: expiry, quality: "1080p")
-        }
-        XCTAssertNotNil(inserted)
-
-        let reread = try XCTUnwrap(
-            SavesStore(containerURL: container).mediaDownloadJob(id: "job-1"))
-        XCTAssertEqual(reread.pluginID, "app.luna.instagram")
-        XCTAssertEqual(reread.requestHeadersJSON, #"{"Referer":"https://example.com"}"#)
-        XCTAssertEqual(reread.expiresAt, expiry)
-        XCTAssertEqual(reread.quality, "1080p")
-    }
 
     func testRewriteProvenanceMigratesAndSurvivesRepeatedRewrites() throws {
         var store: SavesStore? = SavesStore(containerURL: container)
@@ -231,10 +205,6 @@ final class SavesSchemaPluginColumnsTests: XCTestCase {
         try withDatabase { db in
             execute("ALTER TABLE saves DROP COLUMN plugin_id", in: db)
             execute("ALTER TABLE tracker_stores DROP COLUMN plugin_id", in: db)
-            execute("ALTER TABLE media_download_jobs DROP COLUMN plugin_id", in: db)
-            execute("ALTER TABLE media_download_jobs DROP COLUMN request_headers_json", in: db)
-            execute("ALTER TABLE media_download_jobs DROP COLUMN expires_at", in: db)
-            execute("ALTER TABLE media_download_jobs DROP COLUMN quality", in: db)
             execute("DROP TABLE plugin_kv", in: db)
             execute("DROP TABLE plugin_collections", in: db)
             execute("DROP TABLE plugin_browser_requests", in: db)
@@ -255,8 +225,6 @@ final class SavesSchemaPluginColumnsTests: XCTestCase {
             XCTAssertEqual(userVersion(in: db), SavesDatabase.schemaVersion)
             XCTAssertTrue(columns(of: "saves", in: db).contains("plugin_id"))
             XCTAssertTrue(columns(of: "tracker_stores", in: db).contains("plugin_id"))
-            XCTAssertTrue(columns(of: "media_download_jobs", in: db)
-                .isSuperset(of: ["plugin_id", "request_headers_json", "expires_at", "quality"]))
             XCTAssertTrue(objectNames(in: db).isSuperset(of: [
                 "plugin_kv", "plugin_collections",
                 "plugin_browser_requests", "pending_plugin_models",

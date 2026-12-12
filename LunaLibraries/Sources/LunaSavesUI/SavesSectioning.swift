@@ -138,7 +138,7 @@ public extension LunaApp {
         case .article:
             return handlesArticles
         case .media:
-            return handlesMedia
+            return self == .luna
         case .product:
             return handlesProducts
         }

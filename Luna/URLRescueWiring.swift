@@ -12,47 +12,15 @@ import LunaStorage
 import LunaURLRescue
 import UIKit
 
-/// Downloads the engine-resolved assets of a media rescue without re-running
-/// platform resolution (the source page already failed to resolve normally).
-/// Installed by media apps' `KindWiring` (Downloader + central Luna); left
-/// uninstalled ⇒ a `.rescuedMedia` outcome stays unrescued.
-protocol MediaRescueStarting {
-    /// Whether the download really started.
-    func startMediaRescue(
-        sourceURLString: String, title: String?, assets: [MediaAsset]
-    ) async -> Bool
-}
-
-/// The ONLY place the app links `LunaURLRescue`. Installs the engine bridge
-/// into `URLRescueCoordinator`, plus the rescue trigger the ingestor calls.
-/// Runs in all four apps — rescue is universal, automatic and silent, and no
-/// surface asks for it or supplies a content kind. The media leg is a per-kind
-/// seam the `KindWiring` variants fill (`mediaRescueStarter`). See
-/// `claudedocs/url-rescue.md`.
 enum URLRescueWiring {
-
-    /// The engine's social-media asset resolver, installed by media-handling
-    /// apps' KindWiring (`LunaMediaDownload.SocialMediaResolver`); nil (Reader,
-    /// Price Tracker) leaves the engine's media directives asset-less, so a
-    /// media rescue stays unrescuable there. `KindWiring` installs this before
-    /// `install()` runs, so it's read exactly once, there.
-    static var mediaResolver: SocialMediaResolving?
-
-    static var mediaRescueStarter: (any MediaRescueStarting)?
-
     @MainActor
     static func install() {
-        let engine: URLRescueEngine
-        if let mediaResolver {
-            engine = URLRescueEngine(mediaResolver: mediaResolver)
-        } else {
-            engine = URLRescueEngine()
-        }
+        let engine = URLRescueEngine()
 
         URLRescueCoordinator.engine = EngineBridge(engine: engine)
         URLRescueCoordinator.shared.install()
 
-        // Reader/Downloader failures are handed to the coordinator by the ingestor
+        // Reader failures are handed to the coordinator by the ingestor
         // (rescueTrigger). Extensions never install this, so a failure just stays
         // failed.
         SavesIngestor.rescueTrigger = CoordinatorRescueTrigger()
@@ -155,14 +123,6 @@ enum URLRescueWiring {
             DiagnosticLog.shared.record(
                 "apply outcome=surface-dropped host=\(url.host ?? "?")", category: "rescue")
             return .surfaceDropped
-        case .rescuedMedia(let assets, _):
-            // Download the engine-resolved assets without re-running platform
-            // resolution (the source page already failed to resolve normally).
-            // Media-kind apps install the starter; elsewhere the save stays failed.
-            guard let mediaRescueStarter else { return .surfaceDropped }
-            return await mediaRescueStarter.startMediaRescue(
-                sourceURLString: url.absoluteString, title: item.title, assets: assets)
-                ? .advanced : .notRecovered
         case .needsBrowser:
             // Not a recovery, but not a dead end either: the item moves to the
             // interactive archive-unlock tier, which is a card the user can act

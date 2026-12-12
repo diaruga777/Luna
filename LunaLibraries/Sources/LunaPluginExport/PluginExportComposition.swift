@@ -10,12 +10,6 @@ import LunaPluginRuntime
 import LunaSend
 import LunaStorage
 
-/// Where a media save's file is, for whatever installed an answer. The
-/// producer reads it when a caller passed none.
-public enum PluginExportMediaFiles {
-    public static var locator: (any PluginExportMediaFileLocating)?
-}
-
 /// The export tier's one root call (`claudedocs/plans/plugin-platform.md` §9).
 ///
 /// `KindWiring+Luna` makes it right after `PluginPlatformComposition.install`,
@@ -24,20 +18,17 @@ public enum PluginExportMediaFiles {
 /// this module — an export runs from the app, or not at all.
 public enum PluginExportComposition {
 
-    /// Installs the share-row seam, the share presenter, the media-file
-    /// locator, and one `ArticleDestination` per destination plugin. Migrates
+    /// Installs the share-row seam, the share presenter, and one `ArticleDestination` per destination plugin. Migrates
     /// the Kindle address once.
     ///
     /// Idempotent: a second call replaces the same witnesses and re-reads the
     /// loaded plugins.
     @MainActor
     public static func install(
-        mediaFiles: (any PluginExportMediaFileLocating)? = nil,
         recipientPicker: (any PluginMailRecipientPicking)? = nil,
         invoker: (any PluginHookInvoking)? = nil,
         migrateLegacySettings: Bool = true
     ) {
-        PluginExportMediaFiles.locator = mediaFiles
         PluginMailRecipients.picker = recipientPicker
         PluginExportStage.shared.presenter = SystemPluginExportSharePresenter()
         PluginExportSeams.rows = PluginExportRowProvider()

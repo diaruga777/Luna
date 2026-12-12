@@ -39,7 +39,6 @@ public struct RawIngestPipelineReentry: RescuePipelineReentering {
 struct RescueDirectiveApplier {
     let fetcher: HTMLFetching
     let scriptRunner: RescueScriptRunning
-    let mediaResolver: SocialMediaResolving
     /// MUST be the raw pipeline; the integration layer installs
     /// `RawIngestPipelineReentry`, never anything that reaches the rescuing
     /// wrapper.
@@ -67,9 +66,6 @@ struct RescueDirectiveApplier {
 
         case let .webJS(script):
             return await applyWebJS(script, request: request)
-
-        case let .mediaURL(url):
-            return await applyMediaURL(url, method: .mediaURL)
 
         case .openInBrowser:
             // Nothing is fetched here on purpose: the whole finding is that no
@@ -112,19 +108,9 @@ struct RescueDirectiveApplier {
 
     private func applyWebJS(_ script: RescueScript, request: RescueRequest) async -> RescueOutcome {
         guard let result = await scriptRunner.run(script) else { return .unrescuable }
-        switch script.resultKind {
-        case .html, .json:
-            let html = script.resultKind == .json ? Self.wrapJSONAsHTML(result) : result
-            let input = IngestInput(
-                url: script.pageURL, source: request.source, page: .fetched(html))
-            return classify(await runPipeline.reprocess(input), request: request, method: .webJS)
-        case .mediaURL:
-            guard let url = URL(string: result.trimmingCharacters(in: .whitespacesAndNewlines)),
-                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
-                return .unrescuable
-            }
-            return await applyMediaURL(url, method: .webJS)
-        }
+        let html = script.resultKind == .json ? Self.wrapJSONAsHTML(result) : result
+        let input = IngestInput(url: script.pageURL, source: request.source, page: .fetched(html))
+        return classify(await runPipeline.reprocess(input), request: request, method: .webJS)
     }
 
     /// A bare JSON result is wrapped as an embedded JSON-LD script so the
@@ -133,39 +119,8 @@ struct RescueDirectiveApplier {
         "<html><head><script type=\"application/ld+json\">\(json)</script></head><body></body></html>"
     }
 
-    // MARK: - Media
+    // MARK: - Re-entry
 
-    private func applyMediaURL(_ url: URL, method: RescueMethod) async -> RescueOutcome {
-        // A direct media file → a single asset. Kind inferred from extension.
-        if let asset = Self.directAsset(from: url) {
-            return .rescuedMedia([asset], method: method)
-        }
-        // Otherwise treat it as a page the resolver can extract assets from.
-        let assets = await mediaResolver.resolveAssets(for: url)
-        return assets.isEmpty ? .unrescuable : .rescuedMedia(assets, method: method)
-    }
-
-
-    /// The same URL-extension table the download pipeline recognizes
-    /// (`DirectMediaURL`), so a rescued direct-media URL is never accepted or
-    /// rejected differently here than it would be anywhere else in Luna.
-    static func directAsset(from url: URL) -> MediaAsset? {
-        guard let directKind = DirectMediaURL.kind(for: url) else { return nil }
-        let kind: MediaAsset.Kind
-        switch directKind {
-        case .image: kind = .image
-        case .gif: kind = .gif
-        case .video: kind = .video
-        case .audio: kind = .audio
-        }
-        return MediaAsset(url: url, kind: kind)
-    }
-
-    // MARK: - Outcome classification
-
-    /// Only a genuine article/product from the re-run counts as rescued. A
-    /// `.failed`/`.needsArchive` second pass means the rescue didn't work (and
-    /// can NOT loop — the pipeline was called at most once with the raw closure).
     private func classify(_ result: IngestResult, request: RescueRequest, method: RescueMethod) -> RescueOutcome {
         switch result.outcome {
         case .article, .product, .transcription:

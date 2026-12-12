@@ -26,12 +26,12 @@ struct RescuePlanDraft {
     the same website (AMP, mobile, print, canonical, or embed variant). "webjs": \
     load the page in a browser and run JavaScript that returns its content. \
     "product": the product name, price, and currency read verbatim from the \
-    digest. "article": you will be asked for the full text next. "media_url": a \
-    direct media-file URL found in the digest. "search": give a web search query \
+    digest. "article": you will be asked for the full text next.
+    "search": give a web search query \
     and pick from the real results. "inspect_url": have one more URL digested \
     before deciding. "open_in_browser": only a real browser session can get in. \
     "give_up": nothing here can work.
-    """, .anyOf(["article", "product", "reroute", "webjs", "media_url", "search",
+    """, .anyOf(["article", "product", "reroute", "webjs", "search",
                  "inspect_url", "open_in_browser", "give_up"]))
     let kind: String
 
@@ -57,14 +57,12 @@ struct RescuePlanDraft {
     @Guide(description: "IPv4 address for X-Forwarded-For, only for crawler-whitelist sites. Omit otherwise.")
     let xForwardedFor: String?
 
-    @Guide(description: "For webjs: a self-contained JavaScript body that RETURNS a string (HTML, JSON, or a media URL). No cookies, no navigation, no external network requests.")
+    @Guide(description: "For webjs: a self-contained JavaScript body that RETURNS a string (HTML or JSON). No cookies, no navigation, no external network requests.")
     let javascript: String?
 
-    @Guide(description: "What the webjs javascript returns.", .anyOf(["html", "json", "media_url"]))
+    @Guide(description: "What the webjs javascript returns.", .anyOf(["html", "json"]))
     let scriptResultKind: String?
 
-    @Guide(description: "For media_url: the direct https video/image/audio file URL found in the page data. Omit otherwise.")
-    let mediaURLString: String?
 
     @Guide(description: "For product: the product's display name exactly as it appears in the page data.")
     let productName: String?
@@ -93,7 +91,6 @@ extension RescuePlanDraft {
             xForwardedFor: xForwardedFor,
             javascript: javascript,
             scriptResultKind: scriptResultKind,
-            mediaURLString: mediaURLString,
             productName: productName,
             productPriceAmount: productPriceAmount,
             productCurrency: productCurrency,

@@ -209,7 +209,7 @@ final class SavesSectioningTests: XCTestCase {
         XCTAssertEqual(SavesSectioning.kind(for: failed), .failed)
 
         var productWinsOverMedia = priceTracker()
-        productWinsOverMedia.platform = .youtube
+        productWinsOverMedia.platform = .tiktok
         XCTAssertEqual(SavesSectioning.kind(for: productWinsOverMedia), .product)
 
         XCTAssertEqual(SavesSectioning.kind(for: platformItem()), .media)

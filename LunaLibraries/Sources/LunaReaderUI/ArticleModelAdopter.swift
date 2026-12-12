@@ -90,13 +90,8 @@ public struct ArticleModelAdopter: ArticleModelAdopting {
             }
             lead = content
         }
-        let kind: TranscriptionRequest.MediaKind
-        switch spec.type {
-        case .audio: kind = .audio
-        case .video: kind = .video
-        }
         return TranscriptionRequest(
-            mediaURL: spec.url, mediaKind: kind, audioURL: spec.audioURL,
+            mediaURL: spec.url, mediaKind: .audio,
             requestHeaders: spec.headers, expiresAt: spec.expiresAt,
             language: model.language, title: model.title, author: model.author,
             pluginID: pluginID, leadContent: lead)

@@ -92,7 +92,7 @@ final class SavedLibraryPresentationTests: XCTestCase {
     func testFilterDefaultsTypeUnionAndActualProgress() {
         var text = SavedItem(urlString: "https://example.com/article")
         var video = SavedItem(urlString: "https://example.com/movie")
-        video.platform = .youtube
+        video.platform = .tiktok
         XCTAssertTrue(SavedLibraryFilter.includes(text, filters: [], isVideo: false))
         XCTAssertTrue(SavedLibraryFilter.includes(video, filters: [.text, .video], isVideo: true))
         XCTAssertFalse(SavedLibraryFilter.includes(video, filters: [.text], isVideo: true))

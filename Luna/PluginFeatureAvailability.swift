@@ -5,13 +5,6 @@ import LunaPluginKit
 /// UI availability follows installed manifests, including disabled plugins.
 /// Legacy surfaces keep their native integrations.
 enum PluginFeatureAvailability {
-    static var hasVideoPlugin: Bool {
-        LunaApp.current != .luna
-            || PluginPlatformServices.catalog?.listings().contains {
-                $0.summary.produces.contains(.media)
-            } == true
-    }
-
     static var hasKindlePlugin: Bool {
         isDestinationAvailable(ArticleDestinationID.kindle)
     }

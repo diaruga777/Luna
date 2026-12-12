@@ -27,7 +27,7 @@ final class PluginCapabilityCopyTests: XCTestCase {
     }
 
     func testEveryProducedKindHasASentence() {
-        for kind in [PluginModelKind.article, .media, .product] {
+        for kind in [PluginModelKind.article, .product] {
             XCTAssertFalse(PluginCapabilityCopy.sentence(for: kind).isEmpty)
         }
     }

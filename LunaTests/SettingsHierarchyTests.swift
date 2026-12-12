@@ -28,7 +28,7 @@ final class SettingsHierarchyTests: XCTestCase {
         super.setUp()
         oldCatalog = PluginPlatformServices.catalog
         catalog = SettingsPluginCatalog()
-        catalog.items = [plugin(id: "test.video", produces: [.media])]
+        catalog.items = [plugin(id: "test.article", produces: [.article])]
         PluginPlatformServices.catalog = catalog
     }
 
@@ -48,7 +48,7 @@ final class SettingsHierarchyTests: XCTestCase {
         XCTAssertFalse(rowTitles(screen).contains("Video"))
         XCTAssertTrue(rowTitles(screen).contains("Audio"))
 
-        catalog.items.append(plugin(id: "test.video", produces: [.media], status: .disabled))
+        catalog.items.append(plugin(id: "test.article", produces: [.article], status: .disabled))
         screen.viewWillAppear(false)
         XCTAssertTrue(rowTitles(screen).contains("Video"))
 
@@ -142,22 +142,6 @@ final class SettingsHierarchyTests: XCTestCase {
         XCTAssertEqual(rowTitle(screen, row: 1, section: voice), "Install Enhanced Voices")
     }
 
-    func testVideoUsesTwoPickersAndAProgressToggle() {
-        let screen = DownloadsSettingsScreen()
-        window = UITestSupport.host(screen)
-
-        XCTAssertEqual(screen.tableView.numberOfSections, 3)
-        XCTAssertEqual(screen.tableView.numberOfRows(inSection: 0), 1)
-        XCTAssertEqual(screen.tableView.numberOfRows(inSection: 1), 1)
-        XCTAssertEqual(screen.tableView.numberOfRows(inSection: 2), 1)
-        XCTAssertEqual(rowTitle(screen, row: 0, section: 0), "Begin Streaming")
-        XCTAssertEqual(rowTitle(screen, row: 0, section: 1), "Storage")
-        XCTAssertEqual(rowTitle(screen, row: 0, section: 2), "Notify save progress")
-        XCTAssertEqual(
-            (screen.tableView(screen.tableView, cellForRowAt: IndexPath(row: 0, section: 2)).accessoryView
-                as? UISwitch)?.isOn,
-            false)
-    }
 
     func testImportExportIncludesEpubAndIsReachableFromTheTopLevel() {
         let screen = ImportExportSettingsScreen()

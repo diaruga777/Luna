@@ -53,10 +53,6 @@ enum UtilCardLayout {
     static let recentsToPasteGap: CGFloat = 12
     static let setupButtonHeight: CGFloat = 54
     static let setupButtonGap: CGFloat = 10
-    /// The seam under the "Store downloads …" line. Wider than the gap between
-    /// two buttons: the line is prose sitting over the block, not another item
-    /// in it.
-    static let storageChooserGap: CGFloat = 16
     /// The gap the setup block keeps above the paste field when no “or” stands
     /// between them.
     static let setupToPasteGap: CGFloat = 16
@@ -172,11 +168,6 @@ final class UtilCardContentViewController: CardContentViewController {
     /// whether email is a capability here at all (`LunaApp.sharesByEmail`).
     private let app: LunaApp
     private let now: () -> Date
-    /// Where finished downloads go, in the two apps that download them. Nil
-    /// everywhere else: Reader and Price Tracker do not link the media module,
-    /// so nothing installs one (`DownloadStorageChoice`).
-    private let storageChoice: (any DownloadStorageChoosing)?
-
     private let headline: OnboardingIntroHeadlineView?
     private let weeklyHost: WeeklySaveRowHost
     private let safariButton = UtilCardSetupActionButton(type: .system)
@@ -184,11 +175,6 @@ final class UtilCardContentViewController: CardContentViewController {
     private let emailButton = UtilCardSetupActionButton(type: .system)
     private let orLabel = UILabel()
     private let pasteRow = OnboardingPasteRow()
-    /// The inline "Store downloads …" line, present only while the download
-    /// destination is still Luna's own default rather than the user's answer.
-    /// Captured once per card, like the onboarding variant: answering it here
-    /// (or in Settings) takes it off the NEXT launch's card, not this one's.
-    private var storageChooser: UtilCardStorageChooserView?
     /// The setup lessons this card is currently offering, top to bottom. It is
     /// a LIST rather than a fixed pair: a device with no Action Button has no
     /// save lesson, and the block stacks up from the paste row, so whatever is
@@ -223,11 +209,7 @@ final class UtilCardContentViewController: CardContentViewController {
         onboardingStore: AppOnboardingStore = .shared,
         weeklyStore: WeeklySaveStore = .shared,
         app: LunaApp = .current,
-        now: @escaping () -> Date = Date.init,
-        // No default: `DownloadStorageChoice.installed` is main-actor state and
-        // a default argument is evaluated outside the actor. The deck passes it;
-        // a test that says nothing gets no row, which is the quiet case.
-        storageChoice: (any DownloadStorageChoosing)? = nil
+        now: @escaping () -> Date = Date.init
     ) {
         self.showsOnboarding = showsOnboarding
         self.animatesIntro = showsOnboarding && animatesIntro
@@ -235,7 +217,6 @@ final class UtilCardContentViewController: CardContentViewController {
         self.onboardingStore = onboardingStore
         self.app = app
         self.now = now
-        self.storageChoice = storageChoice
         weeklyHost = WeeklySaveRowHost(store: weeklyStore, app: app)
         headline = showsOnboarding
             ? OnboardingIntroHeadlineView(copy: configuration.introCopy)
@@ -295,10 +276,6 @@ final class UtilCardContentViewController: CardContentViewController {
         // first-run business, but the email nudge only becomes due once there
         // are saves — by which time this is the completed card.
         configureSetupButtons()
-        // Above the lessons, and outside their two-button budget: where saved
-        // media lands is a question about the app's own default, not a setup
-        // errand, so it belongs to BOTH variants and to neither's priority list.
-        installStorageChooserIfOffered()
         if showsOnboarding {
             configureOrLabel()
             view.addSubview(orLabel)
@@ -362,7 +339,6 @@ final class UtilCardContentViewController: CardContentViewController {
     /// headline itself is not here — it is the thing being waited on.
     private var introRevealElements: [UIView] {
         [safariButton, saveSetupButton, orLabel, pasteRow]
-            + (storageChooser.map { [$0] } ?? [])
     }
 
     /// The headline's bloom has finished: the rest of the card fades in, in
@@ -590,23 +566,9 @@ final class UtilCardContentViewController: CardContentViewController {
                 height: buttonHeight)
             nextBottom = button.frame.minY - UtilCardLayout.setupButtonGap * scale
         }
-        // The storage line always tops the block, whatever is (or isn't) under
-        // it — it is the one control here that is about the app rather than
-        // about setting the app up.
-        var setupBlockTop: CGFloat? = setupOffers.isEmpty
+        let setupBlockTop: CGFloat? = setupOffers.isEmpty
             ? nil
             : nextBottom + UtilCardLayout.setupButtonGap * scale
-        if let storageChooser {
-            let top = (setupBlockTop ?? actionsBottom)
-                - (setupOffers.isEmpty ? 0 : UtilCardLayout.storageChooserGap * scale)
-                - UtilCardStorageChooserView.height * scale
-            storageChooser.frame = CGRect(
-                x: inset,
-                y: top,
-                width: width,
-                height: UtilCardStorageChooserView.height * scale)
-            setupBlockTop = top
-        }
 
         if let headline, !introHeadlineHasYieldedToWeekly {
             headline.frame = CGRect(
@@ -649,11 +611,7 @@ final class UtilCardContentViewController: CardContentViewController {
             - UtilCardLayout.recentsToPasteGap * scale
         for row in recentRows {
             row.contentScale = scale
-            // The storage line's options open over whatever is above it, so the
-            // card gives it that room outright rather than letting a stack of
-            // history rows sit under a panel.
-            let fits = storageChooser == nil
-                && nextY + UtilCardLayout.recentRowHeight * scale <= availableBottom
+            let fits = nextY + UtilCardLayout.recentRowHeight * scale <= availableBottom
             row.isHidden = !fits
             if fits {
                 row.frame = CGRect(
@@ -670,7 +628,6 @@ final class UtilCardContentViewController: CardContentViewController {
         contentScale = scale
         headline?.contentScale = scale
         pasteRow.contentScale = scale
-        storageChooser?.contentScale = scale
         orLabel.font = .systemFont(ofSize: 13 * scale, weight: .semibold)
         for button in [safariButton, saveSetupButton, emailButton] {
             var configuration = button.configuration
@@ -1036,82 +993,6 @@ final class UtilCardContentViewController: CardContentViewController {
         Self.emailSetupLauncher?.presentEmailSetup(from: self)
     }
 
-    // MARK: - Where downloads are stored
-
-    /// Puts the "Store downloads …" line on the card if this app downloads at
-    /// all, and either the user has never answered the question here or in
-    /// Settings, or the answer standing is Photos from the SIBLING app that
-    /// downloads (the choice lives in the shared App Group; Photos permission
-    /// does not) and this process has never itself been asked for it. Read
-    /// once, at construction: answering it — or resolving the permission
-    /// relay — retires the row from the next launch's card rather than
-    /// pulling it out from under the tap that answered it.
-    private func installStorageChooserIfOffered() {
-        guard let storageChoice else { return }
-        let needsPermissionRelay = storageChoice.needsPhotosPermissionInThisApp
-        guard storageChoice.isUnanswered || needsPermissionRelay else { return }
-        let chooser = UtilCardStorageChooserView()
-        chooser.setSelection(storageChoice.usesPhotos ? .photos : .luna)
-        chooser.setPermissionError(needsPermissionRelay)
-        chooser.delegate = self
-        view.addSubview(chooser)
-        storageChooser = chooser
-        // Fires the instant the row appears — the same system prompt a manual
-        // "Photos" tap would produce, just relayed on the sibling app's behalf
-        // rather than waiting for this app's user to tap anything.
-        if needsPermissionRelay {
-            storageChoice.requestPhotosPermissionRelay { [weak self] outcome in
-                guard let self else { return }
-                switch outcome {
-                case .granted:
-                    storageChooser?.setPermissionError(false)
-                case .refused, .refusedBefore:
-                    storageChooser?.setPermissionError(true)
-                }
-            }
-        }
-    }
-
-    /// Directs the user to this app's own page in system Settings — the only
-    /// place a denied Photos permission can now be granted.
-    private func presentPhotosPermissionAlert() {
-        PhotosPermissionAlert.present(from: self) { [weak self] in
-            self?.delegate?.utilCardOpenSystemSettings()
-        }
-    }
-
-    /// Applies a tap on the storage line. "In Luna" is immediate; "in Photos"
-    /// is a REQUEST — the setting follows the system's answer, never leads it,
-    /// so a refusal leaves the line reading "in Luna" rather than promising a
-    /// destination Luna cannot write to.
-    private func applyStorageChoice(_ option: UtilCardStorageChooserView.Option) {
-        guard let storageChoice else { return }
-        switch option {
-        case .luna:
-            storageChoice.chooseInLuna()
-            storageChooser?.setSelection(.luna)
-            storageChooser?.setPermissionError(false)
-        case .photos:
-            storageChoice.choosePhotos { [weak self] outcome in
-                guard let self else { return }
-                switch outcome {
-                case .granted:
-                    storageChooser?.setSelection(.photos)
-                    storageChooser?.setPermissionError(false)
-                case .refused:
-                    storageChooser?.setSelection(.luna)
-                    storageChooser?.setPermissionError(false)
-                case .refusedBefore:
-                    // iOS will not ask again in-process; Luna's own page in
-                    // Settings is the only place this can now be granted.
-                    storageChooser?.setSelection(.luna)
-                    storageChooser?.setPermissionError(storageChoice.needsPhotosPermissionInThisApp)
-                    delegate?.utilCardOpenSystemSettings()
-                }
-            }
-        }
-    }
-
     private func rebuildRecentRows() {
         for row in recentRows { row.removeFromSuperview() }
         recentRows = (dataSource?.utilCardRecentMatches ?? []).map { preview in
@@ -1161,23 +1042,6 @@ extension UtilCardContentViewController: UtilURLRowDelegate {
         save(urlString, source: .manual, sourceView: row)
     }
 }
-
-// MARK: - The download-storage row's delegate
-
-extension UtilCardContentViewController: UtilCardStorageChooserDelegate {
-    func storageChooser(
-        _ chooser: UtilCardStorageChooserView,
-        didChoose option: UtilCardStorageChooserView.Option
-    ) {
-        applyStorageChoice(option)
-    }
-
-    func storageChooserDidTapPermissionError(_ chooser: UtilCardStorageChooserView) {
-        presentPhotosPermissionAlert()
-    }
-}
-
-// MARK: - The setup labels' cycler delegate
 
 extension UtilCardContentViewController: UtilCardSetupTextCyclerDelegate {
     func setupTextCycler(

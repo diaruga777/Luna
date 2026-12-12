@@ -153,7 +153,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         // Resume whatever a Wi-Fi-only network policy deferred, the instant
         // Wi-Fi reconnects — the app-launch/foreground and background-refresh
         // resumes below cover the other two triggers. What resumes is a kind
-        // decision (media downloads / article link preloads).
+        // decision about article link preloads.
         wifiAvailableObserver = NotificationCenter.default.addObserver(
             forName: NetworkReachability.wifiAvailableNotification, object: nil, queue: nil
         ) { [weak self] _ in
@@ -295,7 +295,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         guard !LunaStage.isActive else { return }
         startLaunchMaintenance()
         // Kind-specific background work: pending-completion promotion + send
-        // retry (article apps), Live Activity reattachment (media apps).
+        // retry.
         KindWiring.appDidEnterBackground()
         // The util card reflows behind the user's back: a setup button finished
         // in this session is retired now, freeing its slot for the email nudge.
@@ -314,11 +314,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
+        completionHandler()
         AppLaunchServices.shared.whenReady {
-            // Background URLSessions belong to the media download manager; apps
-            // without the media kind complete the callback immediately.
-            KindWiring.attachBackgroundURLSessionHandler(
-                identifier: identifier, completionHandler)
             // The one wake this process is guaranteed to get without the user
             // touching anything: the transfer a Safari hand-off started just
             // finished. If that hand-off's metadata pass was cut short by an

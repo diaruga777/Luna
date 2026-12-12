@@ -3,7 +3,6 @@
 //  LunaTests
 //
 
-@testable import LunaMediaDownload
 import LunaModels
 import LunaSaves
 import LunaStorage
@@ -126,71 +125,7 @@ final class BackgroundIngestCompletionTests: LegacyURLBehaviorTestCase {
 
     // MARK: - The hand-off's two paths
 
-    private func handoffRecord(urlString: String, title: String?) -> ResolvedMediaRecord {
-        ResolvedMediaRecord(
-            sourceURLString: urlString, title: title,
-            assets: [MediaAsset(
-                url: URL(string: "https://cdn.example.com/video.mp4")!, kind: .video)],
-            dateWritten: Date())
-    }
 
-    /// The normal path: the extension resolved this post to render its player,
-    /// so the record already carries the metadata and the row is finished from
-    /// it — no network round trip, and nothing left owed.
-    @MainActor
-    func testHandoffWithMetadataFinishesTheRowWithoutAFetch() throws {
-        // 11 characters, because that is what a YouTube id is and
-        // `PlatformRecognizer` checks.
-        let videoID = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(11))
-        let store = SavesStore(containerURL: scratch)
-        let queue = completions()
-        let saved = PendingResolvedMediaDownloads.persistSave(
-            for: handoffRecord(urlString: "https://www.youtube.com/watch?v=\(videoID)",
-                               title: "A resolved clip"),
-            store: store, completions: queue)
-        let item = try XCTUnwrap(store.item(forURLString: saved))
 
-        XCTAssertEqual(item.state, .ready)
-        XCTAssertEqual(item.title, "A resolved clip")
-        XCTAssertEqual(item.platform, .youtube)
-        XCTAssertEqual(item.platformItemID, videoID)
-        XCTAssertTrue(queue.owed().isEmpty)
-    }
 
-    /// The fallback: the resolve had not finished when Download was pressed, so
-    /// the record carries no metadata. The row is reserved `.pending` and its
-    /// ingest is OWED — which is what the background pass pays off, with no
-    /// manual launch.
-    @MainActor
-    func testIncompleteHandoffLeavesTheRowOwedForTheBackgroundIngest() throws {
-        let videoID = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(11))
-        let store = SavesStore(containerURL: scratch)
-        let queue = completions()
-        let saved = PendingResolvedMediaDownloads.persistSave(
-            for: handoffRecord(urlString: "https://www.youtube.com/watch?v=\(videoID)",
-                               title: nil),
-            store: store, completions: queue)
-        let item = try XCTUnwrap(store.item(forURLString: saved))
-
-        XCTAssertEqual(item.state, .pending)
-        XCTAssertEqual(queue.owed().map(\.itemID), [item.id])
-        XCTAssertEqual(queue.owed().first?.urlString, saved)
-    }
-
-    /// A URL no platform rule recognizes has no `platform`/`platformItemID` to
-    /// write, so however good its title is it still goes through the classifying
-    /// pipeline rather than being guessed at here.
-    @MainActor
-    func testHandoffForAnUnrecognizedHostStaysOwed() throws {
-        let store = SavesStore(containerURL: scratch)
-        let queue = completions()
-        let saved = PendingResolvedMediaDownloads.persistSave(
-            for: handoffRecord(urlString: "https://example.org/clips/a-clip",
-                               title: "A resolved clip"),
-            store: store, completions: queue)
-        let item = try XCTUnwrap(store.item(forURLString: saved))
-
-        XCTAssertEqual(item.state, .pending)
-        XCTAssertEqual(queue.owed().map(\.itemID), [item.id])
-    }
 }

@@ -1,8 +1,5 @@
-// Luna Safari content script. Injects a Luna button on article pages (per the
-// app's visibility setting), known Downloader-platform pages, or recognized
-// product pages — but ONLY for the page kinds this extension's containing app
-// handles (the native handler's supportsArticles/Media/Products flags). A tap
-// always deep-links into the containing app via its own scheme.
+// Offers Luna Reader actions for articles and products, then hands the
+// selected page to the app.
 
 (function () {
     "use strict";
@@ -20,23 +17,15 @@
     var SURFACE_TINTS = {
         luna: "#5856D6",
         reader: "#ADB5F6",
-        downloader: "#CC7609",
         pricetracker: "#07FF9D"
     };
     // The central app's Luna indigo is also the fallback anywhere the native
     // handler didn't say which surface this is.
     var QUEUE_INDIGO = SURFACE_TINTS.luna;
 
-    // **A pill is coloured by the KIND it saves, never by the app showing it.**
-    // Those two rules agree everywhere it matters and only one of them is
-    // expressible: a single-content app shows exactly one kind of pill, so the
-    // Downloader's is always orange and the Price Tracker's always green — while
-    // the central Luna app, the only host that shows all three, colours each pill
-    // by the save it would make. App CHROME (the setup confirmation) is the other
-    // way round: it belongs to the app, not to any page, and takes `surface`.
+    // Pills use the saved kind’s colour. Setup uses Luna’s colour.
     var KIND_TINTS = {
         article: SURFACE_TINTS.reader,
-        media: SURFACE_TINTS.downloader,
         product: SURFACE_TINTS.pricetracker
     };
 
@@ -65,7 +54,7 @@
 
     // The identity colours span nearly the whole brightness range — the Price
     // Tracker's green is a near-neon and the Reader's periwinkle is pale, while
-    // the Downloader's amber and the Luna indigo are deep — so a pill filled with
+    // the Luna indigo is deep — so a pill filled with
     // one of them cannot also have a fixed text colour. 0.19 is where white and
     // this near-black tie on contrast (1.05/(L+0.05) == (L+0.05)/0.0555), so
     // picking the winner keeps every pill legible without tempering the colour
@@ -105,7 +94,7 @@
 
     /// The same tint, darkened only as far as it takes to be readable AS TEXT on
     /// white (4.5:1). A colour already dark enough is returned untouched, so the
-    /// Luna indigo and the Downloader's amber are exactly themselves.
+    /// Luna indigo  are exactly themselves.
     function readableOnWhite(hex) {
         var candidate = hex;
         for (var step = 0; step < 12; step++) {
@@ -138,12 +127,8 @@
         unlockedWithLuna: "Unlocked with Luna",
         openingLuna: "Opening Luna…",
         readInLuna: "📖  Read in Luna",
-        downloadInLuna: "Open in Luna",
         trackInLuna: "Track in Luna",
-        closeVideo: "Close",
-        videoPlaybackFailed: "Safari couldn’t play this video. You can open it in Luna.",
         lunaActions: "Luna actions",
-        playVideo: "Play Video",
         openInLuna: "Open in Luna",
         hideLuna: "Hide",
         setupCompleteTitle: "Nice!\nYou're all set up",
@@ -217,7 +202,7 @@
             // and is deliberately independent of pill eligibility: the app sends
             // the user to an ordinary web page to prove the extension runs, and
             // that page is frequently one this app would never offer a pill on
-            // (Wikipedia in Downloader) — while `mode: "never"` silences pills,
+            // (for example, Wikipedia) — while `mode: "never"` silences pills,
             // not the proof that setup worked. Pills resume when it dismisses.
             if (resp && resp.celebrateSetup) {
                 presentSetupCelebration(resp, function () { startPillDecision(resp); });
@@ -502,7 +487,7 @@
                 }),
                 PLUGIN_CLASSIFY_TIMEOUT_MS
             ).then(function (claim) {
-                if (claim && claim.kind && (meta.produces || []).indexOf(claim.kind) >= 0) {
+                if (claim && supportsPluginModel(claim.kind) && (meta.produces || []).indexOf(claim.kind) >= 0) {
                     recordPluginOutcome(outcomes, meta, "classify", "claimed", claim.kind);
                     return {
                         plugin: meta, claim: claim, matched: matched, index: index,
@@ -549,6 +534,10 @@
     /// on a Model, `null` on a decline (the plugin read the page and passed),
     /// and REJECTS with the `browser-deferred` `LunaError` so the caller can
     /// route to the save-first hand-off instead of the plain one (§7.2).
+    function supportsPluginModel(kind) {
+        return kind === "article" || kind === "product";
+    }
+
     function runPluginIngestOnce(walk, url, reason) {
         return loadPluginRuntime(walk.plugin).then(function (loaded) {
             if (typeof loaded.hooks.ingest !== "function") {
@@ -575,10 +564,9 @@
                 if (typeof model.rewriteURL !== "string" || Object.prototype.hasOwnProperty.call(model, "kind")) return null;
                 return { rewriteURL: model.rewriteURL };
             }
-            if ((walk.plugin.produces || []).indexOf(model.kind) < 0) { return null; }
+            if (!supportsPluginModel(model.kind) || (walk.plugin.produces || []).indexOf(model.kind) < 0) { return null; }
             recordPluginOutcome(walk.outcomes || [], walk.plugin, "ingest", "produced", model.kind);
-            return { model: model, raw: JSON.stringify(model), pluginId: walk.plugin.id, url: url,
-                autoShowSafariPlayer: walk.plugin.autoShowSafariPlayer === true };
+            return { model: model, raw: JSON.stringify(model), pluginId: walk.plugin.id, url: url };
         }, function (error) {
             if (error && error.code === "browser-deferred") { throw error; }
             recordPluginOutcome(
@@ -594,7 +582,6 @@
     /// to null only once every one of them has passed.
     function runPluginIngestForWalk(walk, url, reason, visited) {
         visited = visited || [];
-        if (walk.resolvedOutcome) { return Promise.resolve(walk.resolvedOutcome); }
         return runPluginIngestOnce(walk, url, reason).then(function (outcome) {
             if (outcome && outcome.rewriteURL) {
                 var destination;
@@ -629,7 +616,7 @@
 
     function queueModelAndNavigate(pluginId, modelJSON, resp, resolvedURL) {
         return browser.runtime.sendMessage(
-            { type: "plugins.queueModel", id: pluginId, url: resolvedURL || location.href, originalURL: location.href, model: modelJSON, returningToSource: false }
+            { type: "plugins.queueModel", id: pluginId, url: resolvedURL || location.href, originalURL: location.href, model: modelJSON }
         ).then(function (qr) {
             window.location.href = (qr && qr.deepLink) || pluginSaveDeepLink(resp);
         }, function () {
@@ -703,85 +690,6 @@
             : Promise.resolve(null);
     }
 
-    /// The video overlay target for a plugin's media claim: `ingest` confirms
-    /// a playable asset before the panel opens. Download hands the resolved
-    /// Model to the app instead of the native `queueResolvedDownload` round trip.
-    function pluginVideoOverlayTargetFor(resp, walk) {
-        var handoff = {
-            label: localizedMessage("downloadInLuna"),
-            tint: KIND_TINTS.media,
-            captureContent: false,
-            url: function () { return pluginSaveDeepLink(resp); }
-        };
-        var pendingModelJSON = null;
-        // The walk may carry on past the claiming plugin when its `ingest`
-        // declines, so the Model is queued against whichever plugin produced
-        // it rather than whichever one claimed the page.
-        var pendingModelPluginId = walk.plugin.id;
-        var pendingModelURL = location.href;
-        var resolveMedia = function (url) {
-            return runPluginIngestForWalk(walk, url, "save").then(function (outcome) {
-                if (!outcome || outcome.model.kind !== "media" || !Array.isArray(outcome.model.assets)) {
-                    return { assets: [] };
-                }
-                pendingModelJSON = outcome.raw;
-                pendingModelPluginId = outcome.pluginId;
-                pendingModelURL = outcome.url;
-                return {
-                    assets: outcome.model.assets.filter(function (asset) {
-                        return asset.type === "video" || asset.type === "gif";
-                    }).map(function (asset) {
-                        var mapped = { url: asset.url, kind: asset.type };
-                        if (asset.thumbnailURL) { mapped.thumbnailURL = asset.thumbnailURL; }
-                        return mapped;
-                    })
-                };
-            }, function () { return { assets: [] }; });
-        };
-        var performDownload = function () {
-            if (!pendingModelJSON) { return Promise.resolve(null); }
-            return browser.runtime.sendMessage({
-                type: "plugins.queueModel", id: pendingModelPluginId, url: pendingModelURL,
-                model: pendingModelJSON, returningToSource: true
-            }).then(function (qr) { return (qr && qr.deepLink) || null; }, function () { return null; });
-        };
-        return {
-            label: handoff.label,
-            tint: handoff.tint,
-            captureContent: false,
-            url: handoff.url,
-            canPlay: !(resp && resp.videoPlayer === false) && (!walk.resolvedOutcome || (walk.resolvedOutcome.model.assets || []).some(function (asset) {
-                return asset && asset.url && (asset.type === "video" || asset.type === "gif");
-            })),
-            openLuna: function () {
-                runPluginIngestForWalk(walk, location.href, "save").then(function (outcome) {
-                    if (outcome) { return queueModelAndNavigate(outcome.pluginId, outcome.raw, resp, outcome.url); }
-                    window.location.href = handoff.url();
-                }, function () { window.location.href = handoff.url(); });
-            },
-            present: function () {
-                presentVideoOverlay(
-                    resp, handoff, { resolveMedia: resolveMedia, performDownload: performDownload });
-            }
-        };
-    }
-
-    function presentPluginClaim(resp, walk) {
-        if (walk.claim.kind === "media") {
-            var target = pluginVideoOverlayTargetFor(resp, walk);
-            injectLunaButton(target);
-            // Use the producing plugin's preference after fallback/rewrite, never
-            // a broad claim from a plugin that ultimately declined the page.
-            if (walk.resolvedOutcome && walk.resolvedOutcome.autoShowSafariPlayer === true
-                && target.canPlay && target.present) { target.present(); }
-            return;
-        }
-        injectLunaButton(pluginSaveTargetFor(resp, walk));
-    }
-
-    /// Core's pill decisions belong to installed plugins. Media claims must
-    /// resolve before presentation; standalone extensions use the built-in
-    /// eligibility rules in `offerLunaButton` below.
     var lunaControlsHidden = false;
     var pluginPageGeneration = 0;
     var pluginPageURL = null;
@@ -791,10 +699,6 @@
             offerLunaButton(resp);
             return;
         }
-        // Core has no site rules outside installed plugins. In particular, X's
-        // login shell need not contain a timestamp, article or video element.
-        // The plugin resolves the named status and only its declared video can
-        // open a player. Replies and recommendations never enter this decision.
         function evaluate(attempt) {
             // Event callbacks pass an Event, while retries pass a number.
             attempt = typeof attempt === "number" ? attempt : 0;
@@ -804,8 +708,6 @@
             var generation = ++pluginPageGeneration;
             pluginPageSnapshot = null;
             removeLunaButton();
-            var overlay = document.getElementById(VIDEO_OVERLAY_ID);
-            if (overlay) { overlay.click(); }
             if (resp.mode === "never" || lunaControlsHidden) { return; }
             function current() {
                 return generation === pluginPageGeneration && sourceURL === location.href;
@@ -816,21 +718,7 @@
             }
             runPluginWalkForPage().then(function (walk) {
                 if (!current()) { return; }
-                if (!walk) { return; }
-                if (walk.claim.kind !== "media") {
-                    presentPluginClaim(resp, walk);
-                    return;
-                }
-                return runPluginIngestForWalk(walk, sourceURL, "save").then(function (outcome) {
-                    if (!current()) { return; }
-                    if (!outcome) { retry(); return; }
-                    if (outcome.model.kind === "media" && !(outcome.model.assets || []).some(function (asset) {
-                        return asset.type === "video" || asset.type === "gif" || asset.type === "audio";
-                    })) { return; }
-                    walk.resolvedOutcome = outcome;
-                    walk.claim = { kind: outcome.model.kind };
-                    presentPluginClaim(resp, walk);
-                });
+                if (walk) { injectLunaButton(pluginSaveTargetFor(resp, walk)); }
             }).catch(retry);
         }
         if (!pluginPageWatcher) {
@@ -839,7 +727,7 @@
             window.addEventListener("pageshow", evaluate);
             document.addEventListener("visibilitychange", evaluate);
             // Navigation events arrive immediately across isolated worlds;
-            // timers alone can be throttled after a player or app handoff.
+            // timers alone can be throttled after an app handoff.
             if (window.navigation) { window.navigation.addEventListener("navigatesuccess", evaluate); }
         }
         evaluate();
@@ -848,30 +736,11 @@
     /// Decides which pill (if any) this page earns, from the native context.
     function offerLunaButton(resp) {
         if (resp && resp.supportsPlugins) { startPillDecision(resp); return; }
-        if (isXHost()) { handleXPage(resp); return; }
         var mode = (resp && resp.mode) || "all";
         // "Never" silences PILLS, not the passive product snapshot: extraction
         // is local, non-refreshing product data, never a save -- and the
         // history it records is what a later save's graph is seeded from.
         if (mode === "never") { recordProductSnapshotSilently(resp); return; }
-        var platform = recognizedPlatformPage();
-        // Reddit is media-gated and SPA-aware; its own handler owns injection,
-        // the retry-on-hydration schedule, and the soft-nav watcher.
-        if (platform === "reddit") { handleReddit(resp); return; }
-        if (platform) {
-            if (!shouldShowDownloadPillForPlatform(platform)) { return; }
-            // Offer playback through the pill's menu. Recognizing a video page
-            // must not open a player before the user selects Play Video.
-            var downloadTarget = videoOverlayTargetFor(resp);
-            if (!downloadTarget) { return; }
-            injectLunaButton(downloadTarget);
-            return;
-        }
-        // Reddit feed / listing / comment-history pages are NOT posts: suppress
-        // the product/article heuristics entirely (a feed must never get any
-        // pill) while keeping the SPA watcher live so a soft-nav INTO a post
-        // still gains the pill.
-        if (isRedditHost()) { handleReddit(resp); return; }
         // Product pages win over the fallback article heuristics (a retail page's
         // long description can read as an article body). Deterministic known-news
         // hosts remain articles, matching Swift's Classifier/IngestPipeline:
@@ -904,7 +773,6 @@
     // silence the passive price record the mode was never about.
     function recordProductSnapshotSilently(resp) {
         if (!(resp && resp.supportsProducts)) { return; }
-        if (recognizedPlatformPage() || isRedditHost()) { return; }
         if (!looksLikeProductPage()) { return; }
         var snapshot = extractProductSnapshot();
         if (!snapshot) { return; }
@@ -1278,23 +1146,6 @@
     // Exposed so tests can load this file into a bare WKWebView (no `browser`
     // global) and exercise the heuristic directly.
     window.__lunaLooksLikeArticle = looksLikeArticle;
-
-    // Reddit gating hooks, exposed for the same bare-WKWebView test harness.
-    // `__lunaRedditPostID` parses a URL STRING (so URL gating doesn't depend on the
-    // harness propagating baseURL to `location`); the media/platform hooks read the
-    // loaded document.
-    window.__lunaRedditPostID = function (urlString) {
-        try {
-            var u = new URL(urlString);
-            var host = (u.hostname || "").toLowerCase();
-            var segments = u.pathname.split("/").filter(function (s) { return s.length > 0; });
-            if (host === "redd.it") { return nonEmptySegment(segments[0]); }
-            return redditPostID(segments);
-        } catch (e) { return null; }
-    };
-    window.__lunaRedditPostHasMedia = redditPostHasMedia;
-    window.__lunaRecognizedPlatformPage = recognizedPlatformPage;
-    window.__lunaShouldShowDownloadPillForPlatform = shouldShowDownloadPillForPlatform;
 
     // The app recognizes news/article sites by URL host (NewsSites.hardPaywall / .free
     // in LunaURLClassification, via KnownSite.matches' host-suffix test). The Safari
@@ -2717,577 +2568,12 @@
     window.__lunaSetupCelebrationID = SETUP_CELEBRATION_ID;
     window.__lunaSetupCelebrationDuration = SETUP_CELEBRATION_DURATION;
 
-    // ── The in-page video player ────────────────────────────────────────────────
-    // On a media host, selecting Play Video in the pill's menu opens a player
-    // right here instead of navigating: the native handler
-    // runs the app's own resolver over this post URL and hands back a direct CDN
-    // URL, which a plain <video> streams. The page's own CSP governs that load,
-    // which is why this only ever plays a SAME-PLATFORM asset — instagram.com
-    // allows *.cdninstagram.com, x.com allows *.twimg.com, and so on.
-    //
-    // The handler answers with assets `MediaAsset.isDirectlyPlayable` accepted.
-    // Resolve before showing the popup: an empty answer leaves the page alone.
-    var VIDEO_OVERLAY_ID = "luna-video-overlay";
-    // Longer than the handler's own 20s budget, so a native side that answers
-    // late still wins over this backstop and only a DEAD one trips it.
-    var RESOLVE_TIMEOUT = 25000;
-    var NIGHT_SURFACE = "#0b0b10";
-    // The stage's FLOOR, and the shape it opens at: the 16:9 this panel has
-    // always been. A wide clip therefore gets exactly the panel that shipped;
-    // only a taller-than-16:9 one grows the popup.
-    var PLAYER_MIN_ASPECT = 9 / 16;
-    // How much of the visible page the grown panel may take. It stops short of
-    // the whole of it in both directions so the page it is over still frames it.
-    var PLAYER_VIEWPORT_INSET = 14;
-    // How long the panel takes to CORRECT its height — a rotation, a toolbar
-    // collapsing, a second opinion about the clip's shape. Learning the shape in
-    // the first place is not a correction and never animates (see
-    // `setStageAspect`). Writable so a test can assert on a settled layout
-    // instead of waiting one out.
-    var PLAYER_GROWTH_SECONDS = 0.24;
-    window.__lunaSetPlayerGrowthSeconds = function (value) { PLAYER_GROWTH_SECONDS = value; };
-    // How long after the panel opens a shape still counts as the panel ARRIVING
-    // at its size (applied with no animation) rather than changing size in front
-    // of the user (animated). Long enough to cover the resolve round trip and
-    // the first metadata callback, short enough that a shape which only turns up
-    // when the user presses Play settles instead of snapping.
-    var PLAYER_INSTANT_SIZING_MS = 700;
-
-    // The native round trip, behind a swappable reference: the WKWebView test
-    // harness has no extension host at all (`browser` is undefined), so
-    // SafariVideoOverlayTests substitutes its own resolver here.
-    var resolveMediaRequest = function (url, title) {
-        if (typeof browser === "undefined") { return Promise.resolve({ assets: [] }); }
-        return browser.runtime.sendMessage(
-            { type: "resolveMedia", url: url, title: title });
-    };
-    window.__lunaSetResolveMediaRequest = function (fn) { resolveMediaRequest = fn; };
-
-    /// Resolves to the reply, or to an empty result if the native side never
-    /// answers — a promise that never settles would leave the player spinning
-    /// with no way out.
-    function requestResolvedMedia(url, title) {
-        return new Promise(function (resolve) {
-            var settled = false;
-            var finish = function (result) {
-                if (settled) { return; }
-                settled = true;
-                resolve(result && Array.isArray(result.assets) ? result : { assets: [] });
-            };
-            setTimeout(function () { finish(null); }, RESOLVE_TIMEOUT);
-            try {
-                resolveMediaRequest(url, title).then(finish, function () { finish(null); });
-            } catch (e) {
-                finish(null);
-            }
-        });
-    }
-
-    /// What the user can actually SEE, in CSS px — not the screen, and not the
-    /// layout viewport either.
-    ///
-    /// Both of the obvious answers are wrong here. `100vh` is the LARGE viewport
-    /// (as though Safari's toolbars were retracted), so a panel measured against
-    /// it runs under the address bar. And `position: fixed` is laid out against
-    /// the layout viewport, which is that same tall box — so the backdrop's own
-    /// height is no better an answer than `100vh` is. `visualViewport` is the one
-    /// thing that reports the box that is on screen right now, toolbars and all;
-    /// the safe-area insets are then subtracted from it as PADDING (below), since
-    /// they describe the unsafe part of exactly that box.
-    function visiblePageBox() {
-        var viewport = window.visualViewport;
-        if (viewport && viewport.height > 0) {
-            return { top: viewport.offsetTop || 0, height: viewport.height };
-        }
-        var fallback = window.innerHeight || document.documentElement.clientHeight || 0;
-        return { top: 0, height: fallback };
-    }
-    window.__lunaVisiblePageBox = visiblePageBox;
-
-    /// The clip's height ÷ width as the PAGE already knows it, or 0.
-    ///
-    /// Worth asking before the stream opens because it costs nothing and lands a
-    /// beat earlier than `loadedmetadata` — but it is only ever an optimisation:
-    /// most posts declare no video dimensions, and the element's own metadata
-    /// overrides whatever this says the moment it arrives. `exclude` keeps our
-    /// own panel out of the DOM walk.
-    ///
-    /// Three sources, strongest first. The last of them is the poster's shape
-    /// rather than the video's, and it is here because of Instagram: a reel
-    /// declares no video whatsoever, and its `og:image` cover is generated at the
-    /// clip's own aspect. A cover that lies costs one animated correction when
-    /// the real metadata lands; having nothing at all costs the panel opening
-    /// letterboxed and jumping.
-    function pageMediaAspect(exclude) {
-        var pairs = [
-            ["og:video:width", "og:video:height"],
-            ["twitter:player:width", "twitter:player:height"]
-        ];
-        for (var i = 0; i < pairs.length; i++) {
-            var width = metaNumber(pairs[i][0]);
-            var height = metaNumber(pairs[i][1]);
-            if (width > 0 && height > 0) { return height / width; }
-        }
-        var existing = document.querySelectorAll("video");
-        for (var j = 0; j < existing.length; j++) {
-            var element = existing[j];
-            if (exclude && exclude.contains(element)) { continue; }
-            if (element.videoWidth > 0 && element.videoHeight > 0) {
-                return element.videoHeight / element.videoWidth;
-            }
-        }
-        var coverWidth = metaNumber("og:image:width");
-        var coverHeight = metaNumber("og:image:height");
-        if (coverWidth > 0 && coverHeight > 0) { return coverHeight / coverWidth; }
-        return 0;
-    }
-
-    /// A `<meta>` value as a number, under either the `property` (Open Graph) or
-    /// the `name` (Twitter card) spelling. 0 when absent or not a number.
-    function metaNumber(key) {
-        var node = document.querySelector('meta[property="' + key + '"]')
-            || document.querySelector('meta[name="' + key + '"]');
-        var value = node && parseFloat(node.getAttribute("content"));
-        return value > 0 ? value : 0;
-    }
-
-    // Native's own "queue what you resolved" round trip: the default download
-    // step for a page whose media the SWIFT resolver handled. A plugin-driven
-    // page passes its own `performDownload` to `presentVideoOverlay` instead
-    // (see `presentPluginVideoOverlay`), since the app must be told to run
-    // `plugins.queueModel`, not `queueResolvedDownload`.
-    function defaultPerformResolvedDownload(sourceURL, context) {
-        // No extension host (the bare WKWebView test harness): there is
-        // nothing to queue through, so go straight to the drain link, exactly
-        // as `requestResolvedMedia`'s own no-`browser` branch always resolved
-        // to an already-answered result instead of degrading.
-        if (typeof browser === "undefined") { return Promise.resolve(resolvedMediaTarget(context)); }
-        return browser.runtime.sendMessage({ type: "queueResolvedDownload", url: sourceURL })
-            .then(function (resp) { return (resp && resp.queued) ? resolvedMediaTarget(context) : null; })
-            .catch(function () { return null; });
-    }
-
-    var pendingVideoOverlayResolve = null;
-
-    function presentVideoOverlay(context, handoff, options) {
-        options = options || {};
-        var resolveMedia = options.resolveMedia || requestResolvedMedia;
-        if (lunaControlsHidden || document.getElementById(VIDEO_OVERLAY_ID)) { return; }
-        var sourceURL = location.href;
-        if (pendingVideoOverlayResolve && pendingVideoOverlayResolve.url === sourceURL) { return; }
-        var request = { url: sourceURL };
-        pendingVideoOverlayResolve = request;
-        try {
-            Promise.resolve(resolveMedia(sourceURL, document.title || "")).then(function (result) {
-                if (lunaControlsHidden || pendingVideoOverlayResolve !== request) { return; }
-                pendingVideoOverlayResolve = null;
-                if (location.href !== sourceURL) { return; }
-                // Core's plugin ingest has already verified the opened post's
-                // playable assets. X may still show a loading/login shell or
-                // omit the timestamp that the standalone DOM gate needs.
-                // Keep that gate only for the built-in resolver path.
-                if (!(context && context.supportsPlugins)
-                    && isXHost() && xPageContentKind() !== "media") { return; }
-                var assets = result && Array.isArray(result.assets) ? result.assets : [];
-                var asset = assets.find(function (item) {
-                    return item && item.url && (item.kind === "video" || item.kind === "gif");
-                });
-                if (asset && !document.getElementById(VIDEO_OVERLAY_ID)) {
-                    showResolvedVideoOverlay(context, handoff, options, sourceURL, asset);
-                }
-            }, function () {
-                if (pendingVideoOverlayResolve === request) { pendingVideoOverlayResolve = null; }
-            });
-        } catch (e) {
-            if (pendingVideoOverlayResolve === request) { pendingVideoOverlayResolve = null; }
-        }
-    }
-
-    function showResolvedVideoOverlay(context, handoff, options, sourceURL, asset) {
-        var performDownload = options.performDownload || defaultPerformResolvedDownload;
-        var tint = (handoff && handoff.tint) || KIND_TINTS.media;
-
-        var backdrop = document.createElement("div");
-        backdrop.id = VIDEO_OVERLAY_ID;
-        backdrop.setAttribute("popover", "manual");
-        applyStyle(backdrop, {
-            position: "fixed", top: "0", left: "0", right: "0", bottom: "0",
-            width: "auto", height: "auto", border: "none",
-            zIndex: "2147483647", background: "rgba(0, 0, 0, 0.78)",
-            webkitBackdropFilter: "blur(4px)", backdropFilter: "blur(4px)",
-            boxSizing: "border-box", display: "flex", flexDirection: "column",
-            alignItems: "center", justifyContent: "center", margin: "0",
-            // The inset the panel is allowed to grow into, plus whatever of this
-            // box the system says is unsafe. On an ordinary page both insets
-            // resolve to 0 and this is the padding it always had; on a
-            // `viewport-fit=cover` page they are the notch and the home
-            // indicator, which `visualViewport` includes and nothing should
-            // render under.
-            paddingTop: "calc(" + PLAYER_VIEWPORT_INSET + "px + env(safe-area-inset-top))",
-            paddingBottom: "calc(" + PLAYER_VIEWPORT_INSET + "px + env(safe-area-inset-bottom))",
-            paddingLeft: "12px", paddingRight: "12px",
-            overscrollBehavior: "contain"
-        });
-
-        // Near the full width, and only as tall as what's in it.
-        var panel = document.createElement("div");
-        applyStyle(panel, {
-            boxSizing: "border-box", width: "calc(100vw - 24px)", maxWidth: "640px",
-            height: "auto", background: NIGHT_SURFACE, borderRadius: "20px",
-            border: "none", margin: "0", padding: "10px",
-            display: "flex", flexDirection: "column", alignItems: "stretch",
-            boxShadow: "0 24px 60px rgba(0,0,0,0.55)"
-        });
-        // A tap inside the panel is not a tap on the backdrop.
-        panel.addEventListener("click", function (event) { event.stopPropagation(); });
-
-        var header = document.createElement("div");
-        applyStyle(header, {
-            boxSizing: "border-box", display: "flex", justifyContent: "flex-start",
-            alignItems: "center", margin: "0", padding: "0 0 8px 0"
-        });
-
-        var close = document.createElement("div");
-        close.setAttribute("role", "button");
-        close.setAttribute("aria-label", localizedMessage("closeVideo"));
-        close.appendChild(document.createTextNode("✕"));
-        applyStyle(close, {
-            boxSizing: "border-box", display: "inline-flex",
-            alignItems: "center", justifyContent: "center",
-            width: "34px", height: "34px", minHeight: "0",
-            borderRadius: "999px", border: "none",
-            background: "rgba(255,255,255,0.12)", color: "#ffffff",
-            font: "500 17px/1 -apple-system, system-ui, sans-serif",
-            margin: "0", padding: "0", cursor: "pointer",
-            webkitTapHighlightColor: "transparent", touchAction: "manipulation",
-            webkitAppearance: "none", appearance: "none"
-        });
-        header.appendChild(close);
-        panel.appendChild(header);
-
-        // The stage opens at 16:9 and is the ONLY part of the panel that ever
-        // changes size.
-        // What does resize it is learning the clip's real shape: see
-        // `setStageAspect`, which is the whole of the popup's height.
-        var stage = document.createElement("div");
-        applyStyle(stage, {
-            boxSizing: "border-box", position: "relative", width: "100%",
-            aspectRatio: "16 / 9", background: "#000000", borderRadius: "12px",
-            overflow: "hidden", margin: "0", padding: "0",
-            display: "flex", alignItems: "center", justifyContent: "center"
-        });
-        panel.appendChild(stage);
-
-        var download = document.createElement("div");
-        download.setAttribute("role", "button");
-        download.appendChild(document.createTextNode(localizedMessage("downloadInLuna")));
-        applyStyle(download, {
-            boxSizing: "border-box", display: "inline-flex",
-            alignItems: "center", justifyContent: "center", whiteSpace: "nowrap",
-            // The same tint the pill that opened this panel carries.
-            background: tint, color: tintForeground(tint),
-            font: "600 16px/1 -apple-system, system-ui, sans-serif",
-            border: "none", borderRadius: "999px",
-            minHeight: "44px", height: "auto", width: "100%",
-            margin: "10px 0 0 0", padding: "13px 22px",
-            cursor: "pointer", webkitTapHighlightColor: "transparent",
-            touchAction: "manipulation", webkitAppearance: "none", appearance: "none"
-        });
-        panel.appendChild(download);
-
-        backdrop.appendChild(panel);
-
-        var video = null;
-        var closed = false;
-
-        // ── The popup's height ──────────────────────────────────────────────
-        // A 9:16 reel in a 16:9 letterbox is mostly black bars, so the stage
-        // takes the clip's own shape — clamped at BOTH ends. It never goes below
-        // the 16:9 it opens at (a wide clip keeps the panel exactly as it was),
-        // and never past what `visiblePageBox` says is on screen.
-        var stageAspect = 0;
-        // Whether the shape came from the media itself rather than from
-        // something the page said about its cover — see `setStageAspect`.
-        var hasAuthoritativeAspect = false;
-        // When the panel appeared, which is what separates "opening at the right
-        // size" from "changing size while someone is looking at it".
-        var openedAt = Date.now();
-
-        /// Everything in the panel that is not the stage: its padding, the header
-        /// and the download button. Measured rather than added up from the
-        /// constants above, so a wrapped button label or a large accessibility
-        /// font is already accounted for in what's left over for the stage.
-        var panelChromeHeight = function () {
-            return Math.max(0, panel.offsetHeight - stage.offsetHeight);
-        };
-
-        /// The tallest the stage may be and still leave the whole panel inside
-        /// the visible box, insets and all.
-        var stageCeiling = function () {
-            var box = visiblePageBox();
-            var style = window.getComputedStyle(backdrop);
-            var padding = (parseFloat(style.paddingTop) || 0)
-                + (parseFloat(style.paddingBottom) || 0);
-            return box.height - padding - panelChromeHeight();
-        };
-
-        // The backdrop is `position: fixed`, so it covers the LAYOUT viewport —
-        // taller than what's on screen, and centring in it puts the panel behind
-        // Safari's toolbar. Pin it to the visible box instead, and the flex
-        // centring inside it is then centring in what the user can see.
-        var layoutBackdrop = function () {
-            var box = visiblePageBox();
-            if (!(box.height > 0)) { return; }
-            backdrop.style.top = box.top + "px";
-            backdrop.style.bottom = "auto";
-            backdrop.style.height = box.height + "px";
-        };
-
-        var applyStageHeight = function () {
-            var width = stage.clientWidth;
-            if (!(width > 0)) { return; }
-            var floor = width * PLAYER_MIN_ASPECT;
-            var wanted = stageAspect > 0 ? width * stageAspect : floor;
-            // The floor wins over the ceiling, not the other way round: a landscape
-            // phone has less room than 16:9 needs, and shrinking the stage there
-            // would make the panel smaller than the one this feature shipped with.
-            var height = Math.min(Math.max(wanted, floor), Math.max(floor, stageCeiling()));
-            // An explicit height overrides the opening `aspect-ratio`; clearing it
-            // keeps the two from arguing about the same box.
-            stage.style.aspectRatio = "auto";
-            stage.style.height = Math.round(height) + "px";
-        };
-
-        /// `ratio` is the clip's height ÷ width. Ignored unless it actually says
-        /// something new, so a repeated `loadedmetadata` costs no layout.
-        ///
-        /// `authoritative` is the element's own metadata (or the resolver's
-        /// declared rendition size) rather than something the page implied about
-        /// its cover image. A guess may replace another guess, but never an
-        /// answer — otherwise a poster that decodes late would re-shape a panel
-        /// already sized by the stream.
-        var setStageAspect = function (ratio, authoritative) {
-            if (!(ratio > 0) || Math.abs(ratio - stageAspect) < 0.005) { return; }
-            if (hasAuthoritativeAspect && !authoritative) { return; }
-            if (authoritative) { hasAuthoritativeAspect = true; }
-            // LEARNING the shape is the panel arriving at its size and must not
-            // animate: it lands within a few hundred ms of the panel opening,
-            // while the stage still says "Finding video…", and a transition there
-            // is only a way for the first paint to be the wrong size. Changing
-            // its mind afterwards is a correction, and that one has to be a
-            // movement — the panel is already something the user is looking at.
-            //
-            // The same is true of a FIRST shape that arrives late. A platform
-            // that declares nothing anywhere can leave the answer to the stream,
-            // and on iOS the stream can wait for the Play tap — at which point
-            // an unanimated resize is the panel snapping under the user's thumb,
-            // which is the one thing the sizing is here to avoid. So the
-            // no-animation case is not "the first" shape, it is "a shape that
-            // arrived while the panel was still appearing".
-            var isArrival = stageAspect === 0
-                && (Date.now() - openedAt) < PLAYER_INSTANT_SIZING_MS;
-            if (!isArrival) {
-                stage.style.transition = "height " + PLAYER_GROWTH_SECONDS + "s ease";
-            }
-            stageAspect = ratio;
-            applyStageHeight();
-        };
-
-        // A toolbar collapsing, a rotation, or a pinch all change the visible box
-        // under a panel that is already up. `scroll` only ever moves it (cheap,
-        // writes only); `resize` may also change how much room the stage has.
-        var onViewportScroll = function () { if (!closed) { layoutBackdrop(); } };
-        var onViewportResize = function () {
-            if (closed) { return; }
-            layoutBackdrop();
-            applyStageHeight();
-        };
-
-        // Every platform this pill appears on autoplays its own player, and that
-        // player keeps running behind an overlay — two videos, two soundtracks.
-        // Pause the page's, remember exactly which ones WE paused, and put them
-        // back on dismiss; a video the user had already paused stays paused.
-        var pausedByOverlay = [];
-        var pausePageVideos = function () {
-            var existing = document.querySelectorAll("video");
-            for (var i = 0; i < existing.length; i++) {
-                var element = existing[i];
-                if (element.paused) { continue; }
-                try { element.pause(); pausedByOverlay.push(element); } catch (e) {}
-            }
-        };
-        var resumePageVideos = function () {
-            for (var i = 0; i < pausedByOverlay.length; i++) {
-                // A play() this far from a user gesture can be refused; it
-                // returns a rejecting promise rather than throwing, so both.
-                try {
-                    var resumed = pausedByOverlay[i].play();
-                    if (resumed && resumed.catch) { resumed.catch(function () {}); }
-                } catch (e) {}
-            }
-            pausedByOverlay = [];
-        };
-
-        // The player opens BEFORE the page's own has necessarily been created —
-        // an autoplaying post whose `<video>` hydrates a second later would
-        // otherwise start playing, unmuted, behind the panel. So the pause is not
-        // a one-shot sweep: for as long as the panel is up, anything that starts
-        // playing outside it is paused (and remembered) the moment it does.
-        var pageVideoPlayGuard = function (event) {
-            var element = event.target;
-            if (!element || element.tagName !== "VIDEO") { return; }
-            if (backdrop.contains(element)) { return; }
-            try { element.pause(); } catch (e) {}
-            if (pausedByOverlay.indexOf(element) < 0) { pausedByOverlay.push(element); }
-        };
-
-        var dismiss = function () {
-            if (closed) { return; }
-            closed = true;
-            document.removeEventListener("play", pageVideoPlayGuard, true);
-            if (window.visualViewport) {
-                window.visualViewport.removeEventListener("scroll", onViewportScroll);
-                window.visualViewport.removeEventListener("resize", onViewportResize);
-            }
-            window.removeEventListener("orientationchange", onViewportResize);
-            if (video) {
-                try { video.pause(); } catch (e) {}
-                video.removeAttribute("src");
-                try { video.load(); } catch (e) {}
-            }
-            if (backdrop.parentNode) { backdrop.parentNode.removeChild(backdrop); }
-            resumePageVideos();
-        };
-        backdrop.addEventListener("click", dismiss);
-        close.addEventListener("click", dismiss);
-
-        download.addEventListener("click", function () {
-            download.textContent = localizedMessage("openingLuna");
-            download.style.opacity = "0.7";
-            download.style.pointerEvents = "none";
-            if (video) { try { video.pause(); } catch (e) {} }
-            // The handler already holds the assets, so the app drains them from
-            // a payload-free link.
-            performDownload(sourceURL, context).then(function (destination) {
-                window.location.href = destination || handoff.url();
-            });
-        });
-
-        // Before our own <video> exists, so this only ever reaches the page's.
-        pausePageVideos();
-        // `play` does not bubble; a capture listener on the document still sees
-        // every one of them.
-        document.addEventListener("play", pageVideoPlayGuard, true);
-        (document.body || document.documentElement).appendChild(backdrop);
-        if (typeof backdrop.showPopover === "function") {
-            try { backdrop.showPopover(); } catch (_) {}
-        }
-
-        // In the document, so everything below can measure. The clip's shape is
-        // taken from the page if the page happens to know it — most don't, and an
-        // Instagram reel carries no video metadata at all — and corrected the
-        // moment our own element reports the real thing.
-        layoutBackdrop();
-        setStageAspect(pageMediaAspect(backdrop));
-        if (window.visualViewport) {
-            window.visualViewport.addEventListener("scroll", onViewportScroll);
-            window.visualViewport.addEventListener("resize", onViewportResize);
-        }
-        window.addEventListener("orientationchange", onViewportResize);
-
-        // The resolve itself often knows the rendition's size (the CDN names
-        // it in the URL — `MediaAsset.declaredPixelSize`), and it lands a
-        // whole network round trip before the element's metadata does. It is
-        // the media's own size, not a guess about it, so it counts as the
-        // answer.
-        if (asset.width > 0 && asset.height > 0) {
-            setStageAspect(asset.height / asset.width, true);
-        }
-        video = document.createElement("video");
-        video.setAttribute("controls", "");
-        video.setAttribute("playsinline", "");
-        video.setAttribute("webkit-playsinline", "");
-        video.setAttribute("preload", "metadata");
-        if (asset.thumbnailURL) { video.setAttribute("poster", asset.thumbnailURL); }
-        applyStyle(video, {
-            boxSizing: "border-box", display: "block", width: "100%", height: "100%",
-            objectFit: "contain", background: "#000000", margin: "0", padding: "0",
-            border: "none", borderRadius: "0"
-        });
-        // The authority on the clip's shape. We ask before playback below,
-        // then repeat the read across Safari's readiness signals.
-        var applyVideoAspect = function () {
-            if (closed || !video) { return; }
-            if (video.videoWidth > 0 && video.videoHeight > 0) {
-                setStageAspect(video.videoHeight / video.videoWidth, true);
-            }
-        };
-        // Nothing has said anything about the shape yet, and the stream may
-        // not either until the user presses Play (iOS defers metadata for an
-        // off-page player). The poster is already being fetched to fill the
-        // stage — decoding it costs nothing extra and is usually the clip's
-        // own shape. A guess, so the stream still overrides it.
-        if (asset.thumbnailURL && stageAspect === 0) {
-            var cover = new Image();
-            cover.addEventListener("load", function () {
-                if (closed || !(cover.naturalWidth > 0)) { return; }
-                setStageAspect(cover.naturalHeight / cover.naturalWidth, false);
-            });
-            cover.src = asset.thumbnailURL;
-        }
-        // iOS can defer `loadedmetadata` for an off-main-page player until a
-        // user gesture, and a restored page can race past that one event.
-        // Every subsequent readiness/playback signal repeats the cheap size
-        // read, while `setStageAspect` discards duplicates.
-        ["loadedmetadata", "loadeddata", "canplay", "durationchange", "playing"]
-            .forEach(function (eventName) {
-                video.addEventListener(eventName, applyVideoAspect);
-            });
-        // The page's CSP has the last word on the media load, and an expired
-        // googlevideo URL 403s — either way the element reports it here.
-        video.addEventListener("error", function () {
-            if (closed || stage.querySelector("[data-luna-playback-error]")) { return; }
-            // Keep the popup and its Open in Luna action visible. Previously an
-            // immediate load error removed it before the user could see it.
-            video.style.display = "none";
-            var failure = document.createElement("div");
-            failure.setAttribute("data-luna-playback-error", "");
-            failure.setAttribute("role", "status");
-            failure.textContent = localizedMessage("videoPlaybackFailed");
-            applyStyle(failure, { color: "#ffffff", padding: "24px", textAlign: "center",
-                font: "400 16px/1.4 -apple-system, system-ui, sans-serif" });
-            stage.appendChild(failure);
-        }, true);
-        video.setAttribute("src", asset.url);
-        stage.appendChild(video);
-        // `preload=metadata` is advisory on iOS. An explicit load starts the
-        // metadata request now, before Download or Play provides a gesture.
-        try { video.load(); } catch (e) {}
-        applyVideoAspect();
-    }
-
-    /// `<scheme>://resolvedmedia?ret=safari` — a payload-free hand-off, exactly
-    /// like `rescue`: the assets are already in the App Group, so the app drains
-    /// them and bounces back here (`SafariReturnPolicy`).
-    function resolvedMediaTarget(context) {
-        var scheme = (context && context.scheme) || "";
-        return scheme + "://resolvedmedia?ret=safari";
-    }
-
-    // For the WKWebView harness (no extension host) — see SafariVideoOverlayTests.
-    window.__lunaPresentVideoOverlay = presentVideoOverlay;
-    window.__lunaVideoOverlayID = VIDEO_OVERLAY_ID;
-    window.__lunaInstantSizingMilliseconds = PLAYER_INSTANT_SIZING_MS;
-
     var PILL_ID = "queue-read-button";
     var PILL_POSITION_STORAGE_KEY = "lunaPillPosition";
     var PILL_EDGE_PADDING = 16;
     var PILL_STACK_GAP = 10;
     var PILL_LONG_PRESS_MILLISECONDS = 350;
     var PILL_DRAG_SLOP = 10;
-    // These are the only compact, page-level floating controls. The video
-    // player is deliberately absent: it is a full-screen popup with its own
-    // layout and must never move when a page pill does.
     var LUNA_PILL_IDS = [PILL_ID, "queue-history-pill", SELLER_PILL_ID];
     // A ratio rather than a raw y coordinate preserves the user's intended
     // height across pages, orientation changes, and the one- versus two-pill
@@ -3632,15 +2918,9 @@
             item.addEventListener("blur", function () { item.style.background = "transparent"; });
             menu.appendChild(item);
         }
-        if (typeof target.present === "function" && target.canPlay !== false) {
-            addAction("playVideo", target.present);
-        }
         addAction("openInLuna", function () { openLunaTarget(target, pill); });
         addAction("hideLuna", function () {
             lunaControlsHidden = true;
-            pendingVideoOverlayResolve = null;
-            var overlay = document.getElementById(VIDEO_OVERLAY_ID);
-            if (overlay) { overlay.click(); }
             LUNA_PILL_IDS.forEach(function (id) {
                 var element = document.getElementById(id);
                 if (element) { element.remove(); }
@@ -3737,11 +3017,7 @@
         updateLunaPillPositioning();
     }
 
-    // A pill deep-links ONLY into this extension's OWN containing app (which is
-    // installed by definition): the native handler supplies the host's scheme
-    // (`luna` / `lunareader` / `lunadownloader` / `lunapricetracker`) plus its
-    // per-kind support flags. A page kind the host app doesn't handle shows no
-    // pill at all — the central Luna app is the only host that shows all three.
+    // The native handler supplies the containing app’s URL scheme.
     function ownSchemeTarget(context, sourceURL) {
         var scheme = context && context.scheme;
         if (!scheme) { return null; }
@@ -3755,42 +3031,6 @@
             tint: KIND_TINTS.article,
             captureContent: true,
             url: function () { return ownSchemeTarget(context, location.href); }
-        };
-    }
-
-    // Open in Luna stays in the app for every kind. Only the in-page player's
-    // resolved download asks to return to Safari after starting the transfer.
-    function downloadTargetFor(context) {
-        if (!(context && context.supportsMedia)) { return null; }
-        return {
-            label: localizedMessage("downloadInLuna"),
-            tint: KIND_TINTS.media,
-            captureContent: false,
-            url: function () { return ownSchemeTarget(context, location.href); }
-        };
-    }
-
-    // The pill's Play Video action opens the in-page player — with
-    // `downloadTargetFor`'s hand-off carried along for a failed
-    // queue operation after the user taps Download.
-    //
-    // Reddit deliberately does NOT come through here (see `handleReddit`): its
-    // video and audio are separate DASH streams, so there is nothing a single
-    // <video> can play, and its pill keeps the plain hand-off it has today.
-    function videoOverlayTargetFor(context) {
-        var handoff = downloadTargetFor(context);
-        if (!handoff) { return null; }
-        // The user can turn the player off (Settings → Safari, media apps only).
-        // The native handler answers `videoPlayer: false` then, and the pill goes
-        // back to being the plain hand-off it was before the player existed —
-        // same label, same tint, same deep link, no panel over their page.
-        if (context && context.videoPlayer === false) { return handoff; }
-        return {
-            label: handoff.label,
-            tint: handoff.tint,
-            captureContent: false,
-            url: handoff.url,
-            present: function () { presentVideoOverlay(context, handoff); }
         };
     }
 
@@ -3813,479 +3053,7 @@
     // targets rather than hand-building one — see SafariSurfaceTintTests.
     window.__lunaInjectLunaButton = injectLunaButton;
     window.__lunaReadTarget = readTarget;
-    window.__lunaDownloadTarget = downloadTargetFor;
     window.__lunaTrackTarget = trackTargetFor;
-
-    // The app's canonical platform table (PlatformRecognizer.rules, LunaURLClassification)
-    // shared through the generated platform_hosts.generated.js (self.__LUNA_PLATFORM_HOSTS),
-    // injected before this file by background.js -- guarded against drift by
-    // PlatformHostsJSParityTests, same pattern as the news-hosts list below.
-    function platformHosts(key) {
-        var data = (typeof self !== "undefined") ? self.__LUNA_PLATFORM_HOSTS : undefined;
-        return (data && data[key]) || [];
-    }
-
-    // Mirrors PlatformRecognizer for Downloader-relevant web platforms -- same host
-    // lists (via platformHosts) AND the same path-shape requirements (a bare Bluesky
-    // profile or Reddit subreddit/feed does NOT recognize; only a post does). These
-    // pages are not article candidates, even when captions/comments push body text
-    // over the reader threshold.
-    function recognizedPlatformPage() {
-        var host = (location.hostname || "").toLowerCase();
-        var segments = location.pathname.split("/").filter(function (s) { return s.length > 0; });
-        if (hostMatches(host, platformHosts("x"))) { return "x"; }
-        if (hostMatches(host, platformHosts("bluesky")) && blueskyPostID(segments)) { return "bluesky"; }
-        // Reddit classifies ONLY on an individual post permalink (comments / gallery
-        // / redd.it short link / app-native share link), never on a subreddit or
-        // home feed — mirrors PlatformRecognizer.reddit's `recognizes:` gate. Feed
-        // suppression and the animated-media gate live in handleReddit.
-        if (hostMatches(host, platformHosts("reddit")) && currentRedditIsPost()) { return "reddit"; }
-        if (hostMatches(host, platformHosts("tiktok"))) { return "tiktok"; }
-        if (hostMatches(host, platformHosts("instagram"))) { return "instagram"; }
-        if (hostMatches(host, platformHosts("facebook"))) { return "facebook"; }
-        if (hostMatches(host, platformHosts("youtube")) && currentYouTubeIsVideo(host, segments)) {
-            return "youtube";
-        }
-        return null;
-    }
-
-    // Mirrors PlatformRecognizer.youtube: a concrete watch/short/embed/live video
-    // or clip only, never the YouTube home page/channel/feed.
-    function currentYouTubeIsVideo(host, segments) {
-        function validID(value) {
-            return typeof value === "string" && /^[A-Za-z0-9_-]{11}$/.test(value);
-        }
-        if (host === "youtu.be") { return validID(segments[0]); }
-        if (segments[0] === "clip") { return !!nonEmptySegment(segments[1]); }
-        try {
-            if (validID(new URL(location.href).searchParams.get("v"))) { return true; }
-        } catch (e) {}
-        return ["shorts", "live", "embed", "v"].indexOf(segments[0]) >= 0
-            && validID(segments[1]);
-    }
-
-    // The Bluesky post rkey from /profile/<author>/post/<rkey>, or null — mirrors
-    // PlatformRecognizer's blueskyPostID structural check. Unlike a bare host match,
-    // a bare profile (no /post/) does NOT recognize; only a post does.
-    function blueskyPostID(segments) {
-        var authorIndex = segments.indexOf("profile");
-        if (authorIndex < 0 || segments.length <= authorIndex + 3 || segments[authorIndex + 2] !== "post") {
-            return null;
-        }
-        return nonEmptySegment(segments[authorIndex + 3]);
-    }
-
-    // Visibility-only media gate for Downloader-platform pages. Saving/downloading a
-    // URL still happens in the app when the user adds it manually; this only decides
-    // whether Safari should proactively show the "Open in Luna" pill.
-    function shouldShowDownloadPillForPlatform(platform) {
-        if (platform === "x") { return xPageContentKind() === "media"; }
-        if (platform === "reddit") { return redditPostHasMedia(); }
-        // A host match identifies the resolver, not a saveable item. Instagram's
-        // account/password/report pages often have no image metadata, so the
-        // static-photo veto alone let those empty utility pages earn a pill.
-        // Keep them in the platform branch (no article/product fallback), but
-        // require a post permalink before considering its media signals.
-        if (platform === "instagram" && !currentInstagramIsPost()) { return false; }
-        if (pathIsInherentlyVideo(platform)) { return true; }
-        return !looksLikeStaticImagePost();
-    }
-
-    function currentInstagramIsPost() {
-        // The media kinds supported by PlatformRecognizer.instagram, at the
-        // root or after one author segment (Instagram's own canonical URLs).
-        // Anchor the shape: a nested /accounts/.../reel/<token> isn't a reel.
-        return /^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/[^/]+(?:\/|$)/i.test(location.pathname);
-    }
-
-    // Surfaces whose URL SHAPE alone settles it: the page can only ever be a
-    // video, so the meta-tag heuristics below must not get a vote.
-    //
-    // This exists because Instagram serves a reel exactly the way it serves a
-    // photo post — `og:type` is literally "article", the only media meta is the
-    // JPG thumbnail, and there is no `og:video` / `twitter:player` anywhere in
-    // the document (verified against a live reel: the word "mp4" does not occur
-    // in the served HTML at all). Its <video> is hydrated by script well after
-    // this file runs, so `hasStaticImagePostSignal` matched and every reel lost
-    // its pill — while the same link, shared into the Downloader, downloaded
-    // fine. `/reel/`, `/reels/` and `/tv/` are video-only surfaces, so the path
-    // is the signal. `/p/` deliberately stays on the heuristics: it carries both
-    // photos and videos, and only a static-image verdict there is correct.
-    //
-    // Path shapes mirror PlatformRecognizer.instagram's media kinds — a leading
-    // username segment is allowed (`/<user>/reel/<code>/`, which is what
-    // Instagram's own og:url uses).
-    var INHERENTLY_VIDEO_PATH_SEGMENTS = {
-        instagram: ["reel", "reels", "tv"]
-    };
-
-    function pathIsInherentlyVideo(platform) {
-        var kinds = INHERENTLY_VIDEO_PATH_SEGMENTS[platform];
-        if (!kinds) { return false; }
-        var segments = location.pathname.split("/").filter(function (s) { return s.length > 0; });
-        for (var i = 0; i < segments.length - 1; i++) {
-            if (kinds.indexOf(segments[i].toLowerCase()) >= 0) {
-                return !!nonEmptySegment(segments[i + 1]);
-            }
-        }
-        return false;
-    }
-
-    function looksLikeStaticImagePost() {
-        if (hasVideoOrAnimatedImageSignal()) { return false; }
-        return hasStaticImagePostSignal();
-    }
-
-    function hasVideoOrAnimatedImageSignal() {
-        if (document.querySelector(
-            'meta[property="og:video"], meta[property="og:video:url"], '
-            + 'meta[property="og:video:secure_url"], meta[name="twitter:player"]')) {
-            return true;
-        }
-        var type = metaContent(["og:type", "twitter:card"]).toLowerCase();
-        if (type.indexOf("video") >= 0 || type.indexOf("player") >= 0) { return true; }
-        if (document.querySelector("video, source[type^='video/']")) { return true; }
-        if (document.querySelector("img[src$='.gif'], img[src*='.gif?']")) {
-            return true;
-        }
-        var urls = mediaURLCandidates();
-        for (var i = 0; i < urls.length; i++) {
-            if (urlLooksAnimatedOrVideo(urls[i])) { return true; }
-        }
-        return false;
-    }
-
-    function hasStaticImagePostSignal() {
-        var type = metaContent(["og:type", "twitter:card"]).toLowerCase();
-        var imageURL = metaContent(["og:image", "og:image:secure_url", "twitter:image", "twitter:image:src"]);
-        if (!imageURL) { return false; }
-        if (urlLooksAnimatedOrVideo(imageURL)) { return false; }
-        if (type.indexOf("image") >= 0) { return true; }
-        if (type === "summary_large_image" || type === "photo") { return true; }
-        // Social post pages often omit a precise media type, but a primary preview
-        // image with no video/player counterpart is the static-image shape we want
-        // to suppress.
-        return true;
-    }
-
-    function mediaURLCandidates() {
-        var names = [
-            "og:video", "og:video:url", "og:video:secure_url", "og:image",
-            "og:image:secure_url", "twitter:image", "twitter:image:src"
-        ];
-        var urls = [];
-        for (var i = 0; i < names.length; i++) {
-            var els = document.querySelectorAll(
-                'meta[property="' + names[i] + '"], meta[name="' + names[i] + '"]');
-            for (var j = 0; j < els.length; j++) {
-                var content = els[j].getAttribute("content");
-                if (content && content.trim()) { urls.push(content.trim()); }
-            }
-        }
-        return urls;
-    }
-
-    function urlLooksAnimatedOrVideo(raw) {
-        if (!raw) { return false; }
-        var url = raw.toLowerCase().split("#")[0].split("?")[0];
-        return /\.(gif|gifv|webm|mp4|m4v|mov|m3u8)$/.test(url);
-    }
-
-    // MARK: - X: only the opened status can earn controls
-
-    function isXHost() {
-        return hostMatches((location.hostname || "").toLowerCase(), platformHosts("x"));
-    }
-
-    function xStatusID(path) {
-        var match = /^\/(?:[^/]+\/(?:status|statuses)|i\/web\/status)\/([0-9]+)(?:\/(?:video|photo)\/[0-9]+)?\/?$/.exec(path);
-        return match ? match[1] : null;
-    }
-
-    // A reply or quoted status can link to the opened tweet too. Only the
-    // tweet's own timestamp permalink establishes ownership of its container.
-    function xPrimaryPost() {
-        var id = xStatusID(location.pathname);
-        if (!id) { return null; }
-        var posts = document.querySelectorAll('article[data-testid="tweet"]');
-        for (var i = 0; i < posts.length; i++) {
-            var times = posts[i].querySelectorAll('a[href] time');
-            for (var j = 0; j < times.length; j++) {
-                if (!xNodeBelongsToPost(times[j], posts[i])) { continue; }
-                var link = times[j].closest('a[href]');
-                try {
-                    var url = new URL(link.getAttribute("href"), location.href);
-                    if (hostMatches(url.hostname, platformHosts("x")) && xStatusID(url.pathname) === id) {
-                        return posts[i];
-                    }
-                } catch (e) {}
-            }
-        }
-        return null;
-    }
-
-    function xNodeBelongsToPost(node, post) {
-        return node.closest('article[data-testid="tweet"]') === post
-            && !node.closest('[data-testid="quoteTweet"], [role="link"]');
-    }
-
-    function xOwnedNodes(post, selector) {
-        return Array.prototype.filter.call(post.querySelectorAll(selector), function (node) {
-            return xNodeBelongsToPost(node, post);
-        });
-    }
-
-    function xPageContentKind() {
-        var post = xPrimaryPost();
-        if (!post) { return null; }
-        // Never use page-wide og:video, a reply's player, or our own overlay.
-        if (xOwnedNodes(post, 'video, source[type^="video/"], [data-testid="videoPlayer"]').length) {
-            return "media";
-        }
-        var textNodes = xOwnedNodes(post, '[data-testid="tweetText"]');
-        var text = textNodes.map(function (node) { return node.textContent || ""; }).join("\n").trim();
-        var counter = /(?:^|\s)(\d{1,3})\/(\d{1,3}|[nN])(?:\s|$|[.)])/.exec(text);
-        var thread = counter && (counter[2].toLowerCase() === "n" || Number(counter[2]) > 1);
-        if (Array.from(text).length > 280 || thread || xOwnedNodes(post,
-            '[data-testid="tweet-text-show-more-link"], [data-testid="twitterArticleRichTextView"], '
-            + '[data-testid="longformRichTextComponent"]').length) {
-            return "article";
-        }
-        return null;
-    }
-
-    var xPageContext = null;
-    var xPageWatcherStarted = false;
-    var xPageSignature = null;
-    var xPageGeneration = 0;
-
-    function handleXPage(resp) {
-        xPageContext = resp;
-        if (!xPageWatcherStarted) {
-            xPageWatcherStarted = true;
-            // X hydrates and navigates without reloading the content script.
-            // Recheck both the URL and the owned content, including late video.
-            setInterval(evaluateXPage, 500);
-            window.addEventListener("popstate", evaluateXPage);
-        }
-        evaluateXPage();
-    }
-
-    function evaluateXPage() {
-        var resp = xPageContext;
-        var kind = resp && resp.mode !== "never" ? xPageContentKind() : null;
-        var signature = location.href + "|" + kind + "|" + JSON.stringify(resp);
-        if (signature === xPageSignature) { return; }
-        xPageSignature = signature;
-        var generation = ++xPageGeneration;
-        removeLunaButton();
-        var overlay = document.getElementById(VIDEO_OVERLAY_ID);
-        if (overlay) { overlay.click(); } // run normal player/listener cleanup
-        if (!kind || !(kind === "media" ? resp.supportsMedia : resp.supportsArticles)) { return; }
-        var sourceURL = location.href;
-        var install = function (walk) {
-            if (generation !== xPageGeneration || location.href !== sourceURL || xPageContentKind() !== kind) { return; }
-            var target;
-            if (walk && walk.claim && walk.claim.kind === kind) {
-                target = kind === "media" ? pluginVideoOverlayTargetFor(resp, walk) : pluginSaveTargetFor(resp, walk);
-            } else {
-                target = kind === "media" ? videoOverlayTargetFor(resp) : readTarget(resp);
-                // X text is fetched by the reader's thread resolver; don't hand
-                // it the surrounding replies/feed as an article DOM snapshot.
-                if (target && kind === "article") { target.captureContent = false; }
-            }
-            if (!target) { return; }
-            var present = target.present;
-            var url = target.url;
-            target.present = function () {
-                // A tap can race the next navigation poll. Never open the old
-                // player or hand the new feed URL to Luna in that gap.
-                if (location.href !== sourceURL || xPageContentKind() !== kind) { return; }
-                if (present) { present(); }
-                else { window.location.href = url(); }
-            };
-            injectLunaButton(target);
-        };
-        // A plugin's broad media claim (which can include photos) is never
-        // permission to put a player over a feed or ordinary text-only tweet.
-        if (resp.supportsPlugins) {
-            runPluginWalkForPage().then(install, function () { install(null); });
-        } else { install(null); }
-    }
-
-    // MARK: - Reddit post-page + media gating
-    //
-    // Reddit's "Open in Luna" pill must appear ONLY on an individual post whose
-    // primary content is animated image/video (never static image posts, the home
-    // feed, a subreddit listing, a comment-history listing, or a text/link/poll
-    // post). New Reddit is a client-side-navigating SPA, so we also watch for
-    // soft-nav and re-evaluate.
-
-    var redditNavWatcherStarted = false;
-    var redditGeneration = 0;
-    var redditRetryTimers = [];
-    var lastRedditURL = "";
-
-    function nonEmptySegment(s) { return (typeof s === "string" && s.length > 0) ? s : null; }
-
-    // The base-36 post id when `segments` name a Reddit POST permalink, else null.
-    // Structural matching (NOT indexOf("comments")): a subreddit literally named
-    // "comments" (`/r/comments/top/`) is a feed, and `/user/<n>/comments/` with no
-    // id is a comment-history listing — neither is a post.
-    function redditPostID(segments) {
-        if (!segments || segments.length === 0) { return null; }
-        var first = segments[0];
-        // /comments/<id>/…
-        if (first === "comments") { return nonEmptySegment(segments[1]); }
-        // /r/<sub>/comments/<id>/…  or  /user|u/<name>/comments/<id>/…
-        if ((first === "r" || first === "user" || first === "u") && segments[2] === "comments") {
-            return nonEmptySegment(segments[3]);
-        }
-        // /gallery/<id> (gallery permalinks).
-        if (first === "gallery") { return nonEmptySegment(segments[1]); }
-        return null;
-    }
-
-    // The opaque share token from Reddit's own app-native share link,
-    // /r/<sub>/s/<token> — mirrors PlatformRecognizer.redditShareToken. Reddit only
-    // resolves it via a live HTTP redirect, so it carries no decodable post id;
-    // used only as a recognition gate (see currentRedditIsPost), never as an id.
-    function redditShareToken(segments) {
-        if (!segments || segments[0] !== "r" || segments.length <= 3
-            || !segments[1] || segments[2] !== "s" || !segments[3]) {
-            return null;
-        }
-        return segments[3];
-    }
-
-    // True when the CURRENT location is a recognized Reddit item — a post
-    // permalink OR an app-native share link — mirroring PlatformRecognizer.reddit's
-    // `recognizes` gate exactly. Id extraction (currentRedditPostID) stays
-    // narrower: a share link recognizes but has no decodable id, same as Swift's
-    // itemID staying nil for it.
-    function currentRedditIsPost() {
-        if (currentRedditPostID()) { return true; }
-        var segments = location.pathname.split("/").filter(function (s) { return s.length > 0; });
-        return redditShareToken(segments) !== null;
-    }
-
-    // A reddit / redd.it host (new reddit, old.reddit, or any redd.it subdomain,
-    // e.g. i.redd.it) — mirrors PlatformRecognizer.reddit's suffix-matched host set.
-    function isRedditHost() {
-        var host = (location.hostname || "").toLowerCase();
-        return hostMatches(host, platformHosts("reddit"));
-    }
-
-    // The reddit post id for the CURRENT location, or null on a feed/listing. The
-    // exact "redd.it" host (not a subdomain like i.redd.it) is the short-link
-    // redirector, whose one path segment IS the id — mirrors
-    // PlatformRecognizer.redditPostID's identical exact-host special case.
-    function currentRedditPostID() {
-        var host = (location.hostname || "").toLowerCase();
-        var segments = location.pathname.split("/").filter(function (s) { return s.length > 0; });
-        if (host === "redd.it") { return nonEmptySegment(segments[0]); }
-        return redditPostID(segments);
-    }
-
-    // True only when the current reddit POST page's primary content is animated
-    // image/video. Cheap and null-safe. (Reddit's bot wall blocks
-    // curl, so these mirror the documented server-rendered shapes rather than
-    // freshly-scraped DOM):
-    //   1. new reddit: `<shreddit-post post-type="…">` — the authoritative signal.
-    //      qualify video/gif; disqualify image/gallery/text/self/link/poll/crosspost.
-    //   2. `<meta property="og:video">` — video posts expose it.
-    //   3. animated image/video URLs in primary meta/image/video attributes.
-    //   4. old reddit: `#siteTable .thing.link` with a media `data-domain`
-    //      (`v.redd.it`) or an animated/video URL; static `i.redd.it` images do not
-    //      show the pill.
-    function redditPostHasMedia() {
-        var post = document.querySelector("shreddit-post");
-        if (post) {
-            var type = (post.getAttribute("post-type") || "").toLowerCase();
-            if (["video", "gif", "gifv"].indexOf(type) >= 0) { return true; }
-            if (["image", "gallery", "text", "self", "link", "poll", "crosspost", "prediction"].indexOf(type) >= 0) { return false; }
-            // Unknown post-type: fall through to the other signals rather than guess.
-        }
-
-        if (hasVideoOrAnimatedImageSignal()) { return true; }
-
-        var thing = document.querySelector("#siteTable .thing.link");
-        if (thing) {
-            var domain = (thing.getAttribute("data-domain") || "").toLowerCase();
-            if (domain === "v.redd.it") { return true; }
-            var dataURL = thing.getAttribute("data-url") || thing.getAttribute("data-permalink") || "";
-            if (urlLooksAnimatedOrVideo(dataURL)) { return true; }
-            var expando = thing.querySelector(".expando");
-            if (expando && expando.querySelector("video, source[type^='video/'], img[src$='.gif'], img[src*='.gif?']")) { return true; }
-        }
-
-        return false;
-    }
-
-    // Whether a post container has hydrated enough to give a definitive media
-    // verdict (new-reddit shreddit-post, or an old-reddit post row).
-    function redditPostContainerPresent() {
-        return !!(document.querySelector("shreddit-post")
-            || document.querySelector("#siteTable .thing.link"));
-    }
-
-    // Entry point for ANY reddit host (post or feed). Starts the soft-nav watcher
-    // once, then evaluates the current URL.
-    function handleReddit(resp) {
-        startRedditNavWatcher(resp);
-        evaluateRedditPage(resp);
-    }
-
-    // (Re)evaluate the current reddit URL: drop any stale pill, cancel pending
-    // retries (via the generation counter), and — on a post page — inject once the
-    // media check is satisfied.
-    function evaluateRedditPage(resp) {
-        redditGeneration++;
-        cancelRedditRetries();
-        removeLunaButton();
-        var target = downloadTargetFor(resp);
-        if (!target) { return; }
-        attemptRedditInjection(resp, target, 0);
-    }
-
-    // On a post page: inject when media is confirmed. If the post container hasn't
-    // hydrated yet (new-reddit SPA), retry on a bounded schedule; a definitive
-    // non-media verdict stops immediately (no pill).
-    function attemptRedditInjection(resp, target, attempt) {
-        var generation = redditGeneration;
-        if (!currentRedditIsPost()) { return; }
-        if (redditPostContainerPresent()) {
-            if (redditPostHasMedia()) { injectLunaButton(target); }
-            return;
-        }
-        // No container yet, but a gallery permalink is inherently media.
-        if (redditPostHasMedia()) { injectLunaButton(target); return; }
-        if (attempt >= 4) { return; }
-        var timer = setTimeout(function () {
-            if (generation !== redditGeneration) { return; }
-            attemptRedditInjection(resp, target, attempt + 1);
-        }, 1500);
-        redditRetryTimers.push(timer);
-    }
-
-    // A ~1s poll (reddit hosts only) that re-evaluates when the SPA soft-navigates,
-    // so feed→post gains the pill and post→feed loses it. Captures `resp` from the
-    // initial message — no per-tick background round-trip.
-    function startRedditNavWatcher(resp) {
-        if (redditNavWatcherStarted) { return; }
-        redditNavWatcherStarted = true;
-        lastRedditURL = location.href;
-        setInterval(function () {
-            if (location.href === lastRedditURL) { return; }
-            lastRedditURL = location.href;
-            evaluateRedditPage(resp);
-        }, 1000);
-    }
-
-    function cancelRedditRetries() {
-        for (var i = 0; i < redditRetryTimers.length; i++) { clearTimeout(redditRetryTimers[i]); }
-        redditRetryTimers = [];
-    }
 
     function removeLunaButton() {
         closeLunaMenu(false);

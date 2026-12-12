@@ -135,7 +135,7 @@ final class NightlyArticleAudioTests: XCTestCase {
         var awaitingArchive = item("awaiting-archive")
         awaitingArchive.pendingArchiveAt = date("2026-07-01T07:31:00Z")
         var media = item("media")
-        media.platform = .youtube
+        media.platform = .tiktok
         let article = item("article")
         var prepared: [UUID] = []
         try await worker(items: [archived, awaitingArchive, media, article], now: { self.date("2026-07-01T07:30:00Z") }) { item, _, _, _ in

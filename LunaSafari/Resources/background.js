@@ -2,10 +2,7 @@
 // script on web pages, and relays the Luna button settings/destinations from
 // the native app to the content script.
 //
-// The article path deep-links into the Reader app (lunareader://read?url=…), where
-// Luna does all archive.today / paywall handling in-app. Platform pages route to
-// the Downloader app/clip (lunadownloader://), product pages to Price Tracker
-// (lunapricetracker://), so the extension itself never touches archive.today.
+// Page actions use the containing app’s URL scheme.
 
 let lastSent = null;
 
@@ -66,7 +63,7 @@ function report(url) {
 function injectContentScript(tabId, url) {
     if (!/^https?:\/\//i.test(url || "")) { return; }
     if (!browser.scripting || !browser.scripting.executeScript) { return; }
-    // Generated files define the app's shared news/platform/product classification
+    // Generated files define the app's shared news and product classification
     // data FIRST, in the same injected world, so content.js sees the exact compiled
     // Swift rule values as soon as it runs.
     browser.scripting.executeScript({
@@ -112,16 +109,8 @@ browser.runtime.onMessage.addListener(function (message) {
                     scheme: (resp && resp.scheme) || "",
                     surface: (resp && resp.surface) || "",
                     supportsArticles: !!(resp && resp.supportsArticles),
-                    supportsMedia: !!(resp && resp.supportsMedia),
                     supportsProducts: !!(resp && resp.supportsProducts),
                     supportsPlugins: !!(resp && resp.supportsPlugins),
-                    // ABSENT means ON, exactly as the native side reads the key:
-                    // a non-media host never sends it, and a media host omits
-                    // nothing — so only an explicit `false` suppresses the
-                    // in-page player. This projection is an allow-list, so a
-                    // field missing HERE is a setting that silently does
-                    // nothing however correct the other two processes are.
-                    videoPlayer: (resp && resp.videoPlayer) !== false,
                     celebrateSetup: !!(resp && resp.celebrateSetup),
                     appName: (resp && resp.appName) || ""
                 };
@@ -132,10 +121,8 @@ browser.runtime.onMessage.addListener(function (message) {
                     scheme: "",
                     surface: "",
                     supportsArticles: false,
-                    supportsMedia: false,
                     supportsProducts: false,
                     supportsPlugins: false,
-                    videoPlayer: true,
                     celebrateSetup: false,
                     appName: ""
                 };
@@ -166,26 +153,6 @@ browser.runtime.onMessage.addListener(function (message) {
             { type: "saveContent", url: message.url, html: message.html })
             .then(function () { return { ok: true }; })
             .catch(function () { return { ok: false }; });
-    }
-    if (message.type === "resolveMedia") {
-        // The in-page player's resolve. The native handler runs the app's own
-        // SocialMediaResolver and answers with the URLs a <video> can stream;
-        // an empty list (unsupported host, split audio/video, a failure, its
-        // own 20s budget) is the page's cue to fall back to the hand-off pill.
-        return browser.runtime.sendNativeMessage("application.id",
-            { type: "resolveMedia", url: message.url, title: message.title })
-            .then(function (resp) {
-                return { assets: (resp && Array.isArray(resp.assets)) ? resp.assets : [] };
-            })
-            .catch(function () { return { assets: [] }; });
-    }
-    if (message.type === "queueResolvedDownload") {
-        // "Download what you resolved for this page" — the assets themselves
-        // never leave Swift, so there is nothing to carry but the page URL.
-        return browser.runtime.sendNativeMessage("application.id",
-            { type: "queueResolvedDownload", url: message.url })
-            .then(function (resp) { return { queued: !!(resp && resp.queued) }; })
-            .catch(function () { return { queued: false }; });
     }
     if (message.type === "productSnapshot") {
         // One round trip: the native handler both records the passive

@@ -257,9 +257,6 @@ enum SharedStageCatalog {
         items.append(StageFixtures.contentlessArticle(
             seed: "stage-locked", url: "https://wsj.com/locked-story",
             title: "A Hard-Paywalled Story", state: .needsCaptcha, daysAgo: 2))
-        items.append(StageFixtures.platformPost(
-            seed: "stage-video", url: "https://youtube.com/watch?v=stage",
-            title: "A Saved Video", platform: .youtube, daysAgo: 3))
         items.append(StageFixtures.alertingTracker(
             seed: "stage-tracker", name: "Discounted Gadget",
             url: "https://store.example.com/gadget", from: 200, to: 150, daysAgo: 4))
@@ -333,17 +330,13 @@ enum SharedStageCatalog {
         ]
     }
 
-    /// Not private: the media catalog builds the same card with a storage choice
-    /// installed, which only its own targets can offer
-    /// (`claudedocs/util-card.md`, "Where downloads are stored").
     @MainActor
     static func utilCard(
         showsOnboarding: Bool,
         recents: [RecentURLPreview],
         saveDates: [Date] = [],
         emailConnected: Bool = true,
-        weeklyDaysOld: Int? = nil,
-        storageChoice: (any DownloadStorageChoosing)? = nil
+        weeklyDaysOld: Int? = nil
     ) -> UIViewController {
         let onboarding = AppOnboardingStore(
             app: .current, defaults: scratchDefaults("utilCard"),
@@ -370,8 +363,7 @@ enum SharedStageCatalog {
             configuration: .configuration(for: .current, saveSetupMode: .actionButtonShortcut),
             onboardingStore: onboarding,
             weeklyStore: weekly,
-            now: { StageFixtures.now },
-            storageChoice: storageChoice)
+            now: { StageFixtures.now })
         let environment = StageUtilCardEnvironment(
             hasSaves: !saveDates.isEmpty, savedDates: saveDates,
             isEmailConnected: emailConnected, recentMatches: recents)
@@ -386,10 +378,6 @@ enum SharedStageCatalog {
                 urlString: "https://theatlantic.com/the-quiet-architecture-of-everyday-things",
                 title: "The Quiet Architecture of Everyday Things",
                 subtitle: "theatlantic.com", kind: .article, imageData: nil),
-            RecentURLPreview(
-                urlString: "https://youtube.com/watch?v=stage",
-                title: "A Short Film About Rain", subtitle: "youtube.com",
-                kind: .media, imageData: nil),
         ]
     }
 

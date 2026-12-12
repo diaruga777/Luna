@@ -6,7 +6,6 @@
 import LunaArticleIngest
 import LunaPriceIngest
 import LunaShareSurface
-import LunaMediaDownload
 import LunaPriceUI
 import LunaArchiveReader
 import LunaStorage
@@ -96,7 +95,6 @@ final class SurfaceParityTests: LegacyURLBehaviorTestCase {
                 if last is ReaderViewController || last is ShareReaderViewController {
                     return .reader
                 }
-                if last is SavedNonTextualViewController { return .nonTextual }
                 if last is ArchiveWebReaderViewController { return .archiveReader }
                 if last is RescueFailureViewController { return .rescue }
             }
@@ -182,11 +180,6 @@ final class SurfaceParityTests: LegacyURLBehaviorTestCase {
             Link(name: "tiktok",
                  url: "https://www.tiktok.com/@u/video/7212345678901234567",
                  fixtures: [:], expectedExtensionActionIntent: .nonTextual),
-            // YouTube uses the same shared `.video` outcome and the same extension
-            // non-textual playback surface as every other downloadable video.
-            Link(name: "youtube",
-                 url: "https://youtu.be/dQw4w9WgXcQ?t=30",
-                 fixtures: [:], expectedExtensionActionIntent: .nonTextual),
             Link(name: "instagram",
                  url: "https://www.instagram.com/reel/Cx/",
                  fixtures: [:],
@@ -195,9 +188,6 @@ final class SurfaceParityTests: LegacyURLBehaviorTestCase {
                  url: "https://x.com/jack/status/20",
                  fixtures: [:],
                  expectedExtensionActionIntent: .nonTextual),
-            // Bluesky is the one platform `MediaDownloadablePlatform` doesn't support —
-            // its non-downloadable-post path exercises the same auto-download/confirm
-            // terminal a non-social-platform (e.g. a bare document) would.
             Link(name: "bluesky",
                  url: "https://bsky.app/profile/someone/post/123",
                  fixtures: [:],

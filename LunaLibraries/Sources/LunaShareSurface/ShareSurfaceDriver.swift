@@ -201,15 +201,9 @@ public final class ShareSurfaceDriver {
             guard let productPresenter = Self.requireProductPresenter(host: host) else { return }
             productPresenter.presentPriceEditor(product: product, url: url, store: store, host: host)
 
-        case let .video(platform, itemID):
+        case let .video(platform, itemID), let .social(platform, itemID):
             persistPlatform(platform, itemID: itemID, url: url)
-            guard let media = Self.requireMediaPresenter(host: host) else { return }
-            media.presentNonTextual(urlString: url.absoluteString, host: host)
-
-        case let .social(platform, itemID):
-            persistPlatform(platform, itemID: itemID, url: url)
-            guard let media = Self.requireMediaPresenter(host: host) else { return }
-            media.presentNonTextual(urlString: url.absoluteString, host: host)
+            host.confirmSavedThenComplete()
 
         case .document:
             if host.readerMode != nil {
@@ -355,15 +349,6 @@ public final class ShareSurfaceDriver {
     private static func requireArticlePresenter(host: ExtensionHost?) -> ShareArticlePresenting? {
         guard let presenter = ShareKindPresenters.article else {
             assertionFailure("article outcome admitted with no ShareKindPresenters.article")
-            host?.completeSilently()
-            return nil
-        }
-        return presenter
-    }
-
-    private static func requireMediaPresenter(host: ExtensionHost?) -> ShareMediaPresenting? {
-        guard let presenter = ShareKindPresenters.media else {
-            assertionFailure("media outcome admitted with no ShareKindPresenters.media")
             host?.completeSilently()
             return nil
         }

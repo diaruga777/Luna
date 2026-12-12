@@ -55,7 +55,7 @@ final class IngestPipelineTimeoutLegTests: XCTestCase {
         var result: IngestResult?
         let lines = await trace {
             result = await IngestPipeline.processResolved(
-                IngestInput(url: url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+                IngestInput(url: url("https://www.tiktok.com/watch?v=dQw4w9WgXcQ"),
                             source: .shareSheet),
                 timeout: 28,
                 fetcher: MockArticleFetcher(),
@@ -65,7 +65,7 @@ final class IngestPipelineTimeoutLegTests: XCTestCase {
         }
 
         if case .video(let platform, _) = result?.outcome {
-            XCTAssertEqual(platform, .youtube)
+            XCTAssertEqual(platform, .tiktok)
         } else {
             XCTFail("expected .video, got \(String(describing: result?.outcome))")
         }

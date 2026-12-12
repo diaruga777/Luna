@@ -14,7 +14,6 @@ import LunaAppConfig
 import LunaDesignSystem
 import LunaIngest
 import LunaMailAccount
-import LunaMediaDownload
 import LunaPluginExport
 import LunaPluginIngest
 import LunaPluginTransport
@@ -48,18 +47,14 @@ enum KindWiring {
         SharedStageCatalog.install()
         ArticleStageCatalog.install()
         EmailStageCatalog.install()
-        MediaStageCatalog.install()
         ProductStageCatalog.install()
         PluginStageCatalog.install()
         #endif
         ArticleKindComposition.install()
         CardKindPresenters.article = ArticleCardPresenter()
-        MediaKindComposition.install()
-        CardKindPresenters.media = MediaCardPresenter()
         ProductKindComposition.install()
         CardKindPresenters.product = ProductCardPresenter()
         ArticleShellWiring.installPresentation()
-        MediaUtilCardStorageChoice.install()
     }
 
     @MainActor
@@ -73,7 +68,6 @@ enum KindWiring {
 
         if let installPlugins { installPlugins() } else { installFullPluginComposition() }
         installPluginRecoveryRoute()
-        PluginModelDrain.returnOpener = SystemPluginModelReturnOpener()
         // A destination plugin's "Auto-send" row opens the app shell's
         // per-capture-source screen, which LunaPluginUI cannot see.
         PluginDestinationAutoSend.presenter = PluginAutoSendRoute()
@@ -88,7 +82,6 @@ enum KindWiring {
         // single-kind app uses (`ArticleShellWiring` and its siblings), so the
         // central app can't drift from the app that specializes in that kind.
         ArticleShellWiring.install()
-        MediaShellWiring.install()
         ProductShellWiring.install()
         TranscriptionShellWiring.install()
         // A Luna email carrying a price tracker shows its graph as an image —
@@ -145,7 +138,6 @@ enum KindWiring {
         // after it. It also retires the Swift destinations its plugins take
         // over — `KindleDestination` is the Kindle plugin's now.
         PluginExportComposition.install(
-            mediaFiles: PluginMediaFileLocator(),
             recipientPicker: PluginMailRecipientPrompt(),
             migrateLegacySettings: migrateLegacySettings)
     }
@@ -231,15 +223,6 @@ enum KindWiring {
                 AutoSendBySourceScreen(
                     destinationID: destinationID, destinationName: displayName),
                 animated: true)
-        }
-    }
-
-    /// Where a media save's downloaded file is, for a plugin exporting one.
-    /// This app is the only place that sees both the export tier and the media
-    /// module.
-    private final class PluginMediaFileLocator: PluginExportMediaFileLocating {
-        func mediaFileURL(forSaveID saveID: UUID) -> URL? {
-            SavedMediaStore.shared.item(withID: saveID)?.fileURL
         }
     }
 
@@ -329,27 +312,16 @@ enum KindWiring {
                         ? nil : L10n.string("Common_signInRequired")
                 }
             ) { EmailAndKindleSettingsScreen() },
-            SettingsCategory(
-                title: L10n.string("Common_downloads"), symbol: "play.fill",
-                isVisible: { PluginFeatureAvailability.hasVideoPlugin }
-            ) {
-                DownloadsSettingsScreen()
-            },
             PluginsSettingsCategory.make(),
         ]
     }
 
     // MARK: - Lifecycle (called by AppDelegate/SceneDelegate at fixed points)
 
-    static func drainPendingResolvedMedia(returningToSource: Bool) {
-        MediaShellWiring.drainPendingResolvedMedia(returningToSource: returningToSource)
-    }
-
     /// Drains what the Safari content script queued through
     /// `plugins.queueModel` (`claudedocs/plans/plugin-platform.md` §13.1).
-    static func drainPendingPluginModels(returningToSource: Bool) {
+    static func drainPendingPluginModels() {
         PluginModelDrain.run(
-            returningToSource: returningToSource,
             productInfoBuilder: PluginProductInfoBuilder.make(from:imageURL:))
     }
 
@@ -386,7 +358,6 @@ enum KindWiring {
     static func appDidLaunch() {
         legacyOnboardingDemoSave.sweepLegacyDemoSave()
         ArticleShellWiring.appDidLaunch()
-        MediaShellWiring.appDidLaunch()
         Task { @MainActor in PluginUnlockFlow.resumeCompleted() }
         ProductShellWiring.appDidLaunch()
         TranscriptionShellWiring.appDidLaunch()
@@ -409,7 +380,6 @@ enum KindWiring {
 
     static func appDidEnterBackground() {
         ArticleShellWiring.appDidEnterBackground()
-        MediaShellWiring.appDidEnterBackground()
         ProductShellWiring.appDidEnterBackground()
     }
 
@@ -417,21 +387,18 @@ enum KindWiring {
         // An extension can install a plugin while this app is suspended, so the
         // runtime re-reads the App-Group store when its change token moved.
         Task { @MainActor in PluginPlatformComposition.reloadIfStoreChanged() }
-        MediaShellWiring.sceneDidForeground()
         Task { @MainActor in PluginUnlockFlow.resumeCompleted() }
         ArticleShellWiring.sceneDidForeground()
-        drainPendingPluginModels(returningToSource: false)
+        drainPendingPluginModels()
         PluginTransportComposition.sceneDidForeground()
         TranscriptionShellWiring.sceneDidForeground()
     }
 
     static func savesDidChange() {
-        MediaShellWiring.savesDidChange()
         TranscriptionShellWiring.savesDidChange()
     }
 
     static func wifiBecameAvailable() {
-        MediaShellWiring.resumePendingWiFiDownloads()
         ArticleShellWiring.resumeIncompletePreloads()
         // An ereader receives over local Wi-Fi, so joining a network is a
         // delivery opportunity for queued sends.
@@ -441,19 +408,6 @@ enum KindWiring {
     static func retryPendingArticleSends() {
         ArticleShellWiring.retryPendingSends()
     }
-
-    static func attachBackgroundURLSessionHandler(
-        identifier: String, _ completionHandler: @escaping () -> Void
-    ) {
-        MediaShellWiring.attachBackgroundURLSessionHandler(identifier: identifier, completionHandler)
-    }
-
-    static func mediaDeepLinkAction(forURLString urlString: String) -> MediaDeepLinkAction {
-        MediaShellWiring.deepLinkAction(forURLString: urlString)
-    }
-
-    static let mediaShareFileExporter: (any MediaShareFileExporting)? =
-        MediaShellWiring.shareFileExporter
 
     /// Runs one price-refresh pass and returns the processed-tracker count.
     /// Non-nil only in product-handling apps; its presence is what arms the

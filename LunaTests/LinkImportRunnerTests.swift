@@ -20,7 +20,6 @@ final class LinkImportRunnerTests: XCTestCase {
         super.setUp()
         // Process-wide seams: the app this suite hosts on installs the real ones at
         // launch, so every test starts from none.
-        LinkImportRunner.media = nil
         LinkImportRunner.articleUnlocker = nil
         tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
@@ -30,7 +29,6 @@ final class LinkImportRunnerTests: XCTestCase {
     }
 
     override func tearDown() {
-        LinkImportRunner.media = nil
         LinkImportRunner.articleUnlocker = nil
         try? FileManager.default.removeItem(at: tempDirectory)
         super.tearDown()

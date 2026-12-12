@@ -17,8 +17,8 @@ import UniformTypeIdentifiers
 /// First step of the Action Button capture flow. Pass the current app from
 /// Get Current App; the intent decides what the Shortcut should do next and
 /// returns a transient entity whose outcome is `.unhandled`, `.done`,
-/// `.screenshot`, or `.download`. It deliberately stays a normal AppIntent: a
-/// fast save finishes here, while a media transfer or work nearing the normal
+/// `.screenshot`, or `.save`. It deliberately stays a normal AppIntent: a
+/// fast save finishes here, while work nearing the normal
 /// runtime limit hands a resumable, opaque checkpoint to the LongRunning
 /// SaveIntent.
 struct ProvideContextIntent: AppIntent, ForegroundContinuableIntent {
@@ -165,7 +165,7 @@ struct ProvideContextIntent: AppIntent, ForegroundContinuableIntent {
     /// The one immediate-URL path for both Safari-extension URLs and URLs
     /// extracted from Shortcuts input. Every way it can end without content
     /// in the app throws: a foreign kind, an empty store, a `.failed` item,
-    /// or a media download that never ran, thrown from the handoff. The
+    /// or an unsuccessful handoff. The
     /// complete preparation path has one 20 second deadline. If it expires,
     /// the losing task is cancelled, and the durable prepared save is
     /// returned for SaveIntent to resume without another reservation or
@@ -209,9 +209,7 @@ struct ProvideContextIntent: AppIntent, ForegroundContinuableIntent {
         }
 
         let savedURLString: String
-        // A double save whose action is "View immediately": the article
-        // document is this run's media, so it replaces the media download
-        // below — an article has none anyway.
+        // An explicit export supplies the document returned by this intent.
         var exportedFile: IntentFile?
         switch outcome {
         case let .friendPromptRequested(savedURL):
@@ -235,7 +233,7 @@ struct ProvideContextIntent: AppIntent, ForegroundContinuableIntent {
             return ProvideContextResultEntity(outcome: .done, media: exportedFile)
         }
 
-        // A product save's own media is the comparison summary. The fan-out
+        // A product save can return a comparison summary. The fan-out
         // already ran inside the save above, since it is part of ingesting a
         // product, so what is left here is building the document: refreshing
         // any seller whose price is over a day old, fetching favicons,
@@ -263,74 +261,24 @@ struct ProvideContextIntent: AppIntent, ForegroundContinuableIntent {
             }
         }
 
-        let preparation: ActionButtonIntentSupport.MediaPreparation
-        do {
-            preparation = try await CaptureIntentFastPath.run(
-                timeout: deadline.timeIntervalSinceNow) {
-                    try await ActionButtonIntentSupport.prepareMediaIfNeeded(
-                        for: savedURLString)
-                }
-        } catch CaptureIntentFastPathError.timedOut {
-            SharedDiagnosticLog.record(
-                "provide context: 20 s fast path expired during media preflight; handing off \(savedURLString)",
-                category: "intents")
-            IntentIngestHelper.finishSaveAttempt(urlString: savedURLString)
-            return continuationResult(
-                phase: .download, urlString: savedURLString,
-                prepared: prepared)
-        }
-
         IntentIngestHelper.finishSaveAttempt(urlString: savedURLString)
-        switch preparation {
-        case .none:
-            return ProvideContextResultEntity(outcome: .done)
-        case .completed(let media):
-            return ProvideContextResultEntity(outcome: .done, media: media)
-        case .download(let media):
-            return continuationResult(
-                phase: .download, urlString: savedURLString,
-                prepared: prepared, media: media)
-        }
+        return ProvideContextResultEntity(outcome: .done)
     }
 
     private func continuationResult(
         phase: CaptureIntentMetadata.Phase,
         urlString: String,
-        prepared: IntentIngestHelper.PreparedSavePress,
-        media: IntentMediaCheckpoint? = nil
+        prepared: IntentIngestHelper.PreparedSavePress
     ) -> ProvideContextResultEntity {
         let metadata = CaptureIntentMetadata(
             phase: phase,
             currentApp: currentApp,
             resolvedURLString: urlString,
             isDoubleSave: prepared.isDoubleSave,
-            preparedSave: prepared,
-            media: media).opaqueString
+            preparedSave: prepared).opaqueString
         return ProvideContextResultEntity(
-            outcome: .download, metadata: metadata)
+            outcome: .save, metadata: metadata)
     }
-}
-
-/// The media-kind leg of the two Action Button intents, installed by
-/// `MediaIntentHandoff.install()` in media apps only (Downloader and the
-/// central Luna app). Left uninstalled in an article- or product-only app, so
-/// the intents return no media there, matching the gate that only
-/// media-handling apps hand off.
-protocol IntentMediaHandling {
-    /// Resolves redirects/assets, validates storage, and obtains the expected
-    /// byte count without starting a transfer.
-    func prepareMedia(
-        forURLString urlString: String
-    ) async throws -> ActionButtonIntentSupport.MediaPreparation
-
-    /// Performs the transfer, or hands back an already-downloaded file.
-    /// `foreground` runs only when a first read/write Photos authorization
-    /// prompt needs a visible host.
-    func downloadMedia(
-        forURLString urlString: String,
-        checkpoint: IntentMediaCheckpoint?,
-        foreground: () async -> Void
-    ) async throws -> IntentFile?
 }
 
 /// The product-kind comparison summary, installed by
@@ -359,48 +307,6 @@ protocol IntentArticleExporting {
 
 /// Shared plumbing for the two Action Button intents (Provide Context + Save).
 enum ActionButtonIntentSupport {
-
-    enum MediaPreparation {
-        /// The URL is not downloadable media in this app.
-        case none
-        /// Media already exists locally, so no long-running work is required.
-        case completed(IntentFile)
-        /// SaveIntent must perform the actual transfer. The checkpoint is nil
-        /// when resolution/preflight could not finish and Save should retry it.
-        case download(IntentMediaCheckpoint?)
-    }
-
-    /// The media leg, or nil in an app that handles no media.
-    static var media: (any IntentMediaHandling)?
-
-    /// Set for the duration of an awaited media handoff, so the transfer's
-    /// real `(received, expected)` byte counts reach the running intent's
-    /// progress reporter. A plain closure rather than a parameter, because the
-    /// handoff seam is installed per target and must stay kind-agnostic.
-    static var byteProgress: ((Int64, Int64?) -> Void)?
-
-    /// SaveIntent's media handoff for prepared and from-scratch paths.
-    /// `foreground` runs only when a first read/write Photos authorization
-    /// prompt needs a visible host.
-    static func downloadMediaIfNeeded(
-        for urlString: String,
-        checkpoint: IntentMediaCheckpoint? = nil,
-        foreground: () async -> Void
-    ) async throws -> IntentFile? {
-        guard let media else { return nil }
-        return try await media.downloadMedia(
-            forURLString: urlString, checkpoint: checkpoint, foreground: foreground)
-    }
-
-    /// Resolves redirects/assets, validates storage, and obtains the expected
-    /// byte count without starting a transfer. Only media targets install this
-    /// seam; other apps complete with `.none` immediately.
-    static func prepareMediaIfNeeded(
-        for urlString: String
-    ) async throws -> MediaPreparation {
-        guard let media else { return .none }
-        return try await media.prepareMedia(forURLString: urlString)
-    }
 
     /// The product comparison leg, or nil in an app that tracks no prices.
     static var productComparison: (any IntentProductComparisonProviding)?

@@ -54,8 +54,6 @@ public struct RescueScript: Equatable {
         case html
         /// The script returns a JSON string (embedded app state, JSON-LD, …).
         case json
-        /// The script returns a direct media-file URL.
-        case mediaURL = "media_url"
     }
 
     /// The page the WebView loads — the original URL or a validated reroute.
@@ -85,8 +83,6 @@ enum RescueDirective: Equatable {
     case productPayload(ProductInfo)
     case reroute(RescueReroute)
     case webJS(RescueScript)
-    /// A direct media-file URL evidenced by the digest.
-    case mediaURL(URL)
     /// Hand the page to the interactive archive-unlock tier: no automated fetch
     /// will pass this door, but a real browser session with the user's own
     /// cookies routinely does (`SaveFailureReason.browserMayRecover` documents
@@ -107,7 +103,6 @@ public enum RescueMethod: String {
     case productPayload
     case reroute
     case webJS
-    case mediaURL
     /// A reroute the model SELECTED from live search results rather than read
     /// off the digest. Tracked separately because it is the one method whose
     /// candidate URL came from outside the page.
@@ -142,8 +137,6 @@ public enum RescueOutcome {
     /// The rescue produced a persistable article/product outcome. The
     /// `IngestResult` carries the canonical URL the content was obtained from.
     case rescued(IngestResult, method: RescueMethod)
-    /// The rescue produced downloadable media assets (media hint only).
-    case rescuedMedia([MediaAsset], method: RescueMethod)
     /// The rescue's verdict is "only a real browser gets in" — the integration
     /// layer moves the item to the interactive archive-unlock tier. Not
     /// `succeeded` (no content was obtained), but it ADVANCES the item out of
@@ -162,7 +155,7 @@ public enum RescueOutcome {
     /// True when the attempt ended with usable content.
     public var succeeded: Bool {
         switch self {
-        case .rescued, .rescuedMedia: return true
+        case .rescued: return true
         case .needsBrowser, .unrescuable, .unavailable, .quotaExhausted, .failed:
             return false
         }

@@ -76,11 +76,6 @@ final class PluginLockedSaveRoutingTests: XCTestCase {
 
     // MARK: - The card face, per kind
 
-    func testAMediaCardDrawsTheLockRatherThanLookingForADownload() {
-        let content = MediaCardPresenter().cardContent(
-            for: lockedItem(pluginID: "app.luna.gate", seed: "media-locked"), host: makeHost())
-        XCTAssertTrue(content is PluginLockedCardContentViewController)
-    }
 
     func testAProductCardDrawsTheLockRatherThanLookingForATracker() {
         let content = ProductCardPresenter().cardContent(
@@ -104,20 +99,11 @@ final class PluginLockedSaveRoutingTests: XCTestCase {
 
     func testAnUnownedLockLeavesEachKindsCardAsItWas() {
         let item = lockedItem(pluginID: nil, seed: "archive-locked")
-        XCTAssertNil(MediaCardPresenter().cardContent(for: item, host: makeHost()))
         XCTAssertNil(ProductCardPresenter().cardContent(for: item, host: makeHost()))
     }
 
     // MARK: - The taps
 
-    func testAMediaCardsTapRunsTheUnlockInsteadOfTheOpenLadder() {
-        let host = makeHost()
-        let handled = MediaCardPresenter().itemWasTapped(
-            lockedItem(pluginID: "app.luna.gate", seed: "media-tap"),
-            cardContent: nil, host: host)
-        XCTAssertTrue(handled)
-        XCTAssertEqual(route.asked.count, 1)
-    }
 
     func testAProductCardsTapRunsTheUnlockAndStillConsumesTheTap() {
         let host = makeHost()

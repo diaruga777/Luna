@@ -22,20 +22,12 @@ final class CaptureIntentMetadataTests: XCTestCase {
             isDoubleSave: false,
             doubleSaveActionSurface: .reader,
             attemptDate: date)
-        let media = IntentMediaCheckpoint(
-            asset: MediaAsset(
-                url: URL(string: "https://cdn.example.com/video.mp4")!,
-                kind: .video,
-                thumbnailURL: URL(string: "https://cdn.example.com/poster.jpg"),
-                estimatedByteCount: 42_000),
-            expectedByteCount: 43_000)
         let value = CaptureIntentMetadata(
-            phase: .download,
+            phase: .save,
             currentApp: "Safari",
             resolvedURLString: prepared.urlString,
             isDoubleSave: false,
-            preparedSave: prepared,
-            media: media)
+            preparedSave: prepared)
 
         let encoded = try XCTUnwrap(value.opaqueString)
         XCTAssertTrue(encoded.hasPrefix("{"))
@@ -66,7 +58,7 @@ final class CaptureIntentMetadataTests: XCTestCase {
     func testOutcomeVocabularyMatchesShortcutBranches() {
         XCTAssertEqual(ProvideContextOutcome.done.rawValue, "done")
         XCTAssertEqual(ProvideContextOutcome.screenshot.rawValue, "screenshot")
-        XCTAssertEqual(ProvideContextOutcome.download.rawValue, "download")
+        XCTAssertEqual(ProvideContextOutcome.save.rawValue, "save")
         XCTAssertEqual(ProvideContextOutcome.unhandled.rawValue, "unhandled")
     }
 

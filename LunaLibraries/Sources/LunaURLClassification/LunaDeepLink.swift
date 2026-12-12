@@ -139,25 +139,7 @@ public enum LunaDeepLink {
         return UUID(uuidString: value)
     }
 
-    /// `<scheme>://resolvedmedia` — the Safari in-page player's download
-    /// hand-off. Payload-free on purpose: the resolved
-    /// assets travel in `PendingResolvedMediaStore` (App Group), so a link this
-    /// short can't truncate them and a foreground drain still finds them if the
-    /// open silently fails. The `resolvedMediaHost` constant is mirrored in
-    /// `content.js` — pinned by `SafariVideoOverlayTests`.
-    public static let resolvedMediaHost = "resolvedmedia"
-
-    /// True for `<any Luna scheme>://resolvedmedia` — an app with no media kind
-    /// simply drains nothing, so the broad scheme check is correct here too.
-    public static func isResolvedMediaLink(_ url: URL) -> Bool {
-        guard let scheme = url.scheme, allSchemes.contains(scheme) else { return false }
-        return url.host == resolvedMediaHost
-    }
-
-    /// `<scheme>://pluginmodel` — the Safari plugin walk's save/download
-    /// hand-off (`claudedocs/plans/plugin-platform.md` §13.1). Payload-free for
-    /// the same reason `resolvedMediaHost` is: the Model travels in
-    /// `PendingPluginModelStore` (App Group). Mirrored in `content.js`.
+    /// Opens the app to consume plugin results queued by the Safari extension.
     public static let pluginModelHost = "pluginmodel"
 
     /// Safari's plugin-recovery hand-off to central Luna. The recovery case
@@ -197,74 +179,6 @@ public enum LunaDeepLink {
     public static func isPluginModelLink(_ url: URL) -> Bool {
         guard let scheme = url.scheme, allSchemes.contains(scheme) else { return false }
         return url.host == pluginModelHost
-    }
-
-    /// The hosts whose links may ask to bounce back to Safari: a pill save
-    /// (`read`), the in-page player's download (`resolvedmedia`), and the
-    /// plugin walk's hand-off (`pluginmodel`). Every other host is refused
-    /// even when it carries the flag.
-    private static let returnToSourceHosts = ["read", resolvedMediaHost, pluginModelHost]
-
-    /// True for a `<scheme>://read?url=…&ret=safari` link — a media or product
-    /// pill tap (never the article pill's `readTarget`, which never carries the
-    /// flag), asking the app to reopen the original page in Safari once the
-    /// save is handled. Reading a bare `ret` query item rather than a fixed
-    /// position means extra/reordered query params still parse harmlessly, the
-    /// same guarantee `articleURL(from:)` already gives the `url` item.
-    public static func requestsReturnToSource(_ url: URL) -> Bool {
-        guard let scheme = url.scheme, allSchemes.contains(scheme),
-              let host = url.host, returnToSourceHosts.contains(host) else { return false }
-        return URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "ret" })?.value == "safari"
-    }
-
-    /// `<scheme>://media?url=…` — the download Live Activity's tap-to-view
-    /// link (finished, running, suspended, or failed): opens the app on the
-    /// item downloading/downloaded from `sourceURLString`, without going
-    /// through a save. See `SceneDelegate.route`'s `media` host branch.
-    public static func mediaViewLink(scheme: String = ownScheme, sourceURLString: String) -> URL? {
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = "media"
-        components.queryItems = [URLQueryItem(name: "url", value: sourceURLString)]
-        return components.url
-    }
-
-    /// `<scheme>://media?url=…&share=1` — the FINISHED download activity's
-    /// Share button. Deliberately the same `media` route as `mediaViewLink`
-    /// (so `mediaViewURLString(from:)` still recovers the source URL and the
-    /// deck still centers on the item); the flag is the one extra thing it
-    /// asks for — the system share sheet over the downloaded file.
-    public static func mediaShareLink(scheme: String = ownScheme, sourceURLString: String) -> URL? {
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = "media"
-        components.queryItems = [
-            URLQueryItem(name: "url", value: sourceURLString),
-            URLQueryItem(name: "share", value: "1"),
-        ]
-        return components.url
-    }
-
-    /// The wrapped source URL string from a `<any Luna scheme>://media?url=…`
-    /// link, or nil if `url` isn't one. Also answers a `&share=1` link — the
-    /// share route is the view route plus a flag.
-    public static func mediaViewURLString(from url: URL) -> String? {
-        guard let scheme = url.scheme, allSchemes.contains(scheme), url.host == "media" else { return nil }
-        return URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "url" })?.value
-    }
-
-    /// True for a `<any Luna scheme>://media?url=…&share=1` link — the finished
-    /// activity's Share tap, as opposed to a plain tap-to-view. Reads a bare
-    /// `share` query item rather than a fixed position, so extra or reordered
-    /// params still parse, the same tolerance `mediaViewURLString(from:)` and
-    /// `requestsReturnToSource(_:)` already give theirs.
-    public static func mediaShareRequested(from url: URL) -> Bool {
-        guard let scheme = url.scheme, allSchemes.contains(scheme), url.host == "media"
-        else { return false }
-        return URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "share" })?.value == "1"
     }
 
     /// Opens a tracked product's card and immediately starts its in-app seller

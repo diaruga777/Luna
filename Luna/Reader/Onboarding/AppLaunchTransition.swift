@@ -88,38 +88,6 @@ enum AppLaunchTransition {
     static let instantMinimumVisibleDuration: TimeInterval = 0.02
     static let instantFadeDuration: TimeInterval = 0.05
 
-    /// A launch that exists only to hand work off has no UI worth revealing.
-    /// Safari's in-page player opens the app to persist the save, start the
-    /// transfer and request the Live Activity, and then puts the user straight
-    /// back on the page they were watching (`PendingResolvedMediaDownloads`) —
-    /// so the deck it would otherwise cross-fade to is a flash of an app nobody
-    /// asked to be in. While this is held the splash simply stays, and the whole
-    /// visit reads as one launch image.
-    private(set) static var isHeldForHandoff = false
-    /// Held work is a couple of store writes and an `Activity.request`. If the
-    /// return to Safari never happens (an `open` the system refuses), the app is
-    /// still standing here — so the hold always ends on its own.
-    static let maximumHandoffHold: TimeInterval = 4
-    /// Set while a hold is parked mid-reveal, so releasing runs the fade that
-    /// was skipped rather than leaving the splash up forever.
-    private static var parkedReveal: (() -> Void)?
-
-    static func holdForHandoff() {
-        guard !hasFinished else { return }
-        isHeldForHandoff = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + maximumHandoffHold) {
-            releaseHandoffHold()
-        }
-    }
-
-    static func releaseHandoffHold() {
-        guard isHeldForHandoff else { return }
-        isHeldForHandoff = false
-        let reveal = parkedReveal
-        parkedReveal = nil
-        reveal?()
-    }
-
     @MainActor
     static func install(in window: UIWindow) {
         window.layoutIfNeeded()
@@ -133,65 +101,14 @@ enum AppLaunchTransition {
 
         OnboardingAnimationClock.installSlowMotionIfRequested(in: window)
         let target = window.rootViewController?.appLaunchTransitionTarget()
-        if !isHeldForHandoff {
-            target?.appLaunchTransitionWillReveal()
-            AppFirstFrame.perform {
-                hasFinished = true
-                target?.appLaunchTransitionDidFinish()
-                if target?.keepsOnboardingSlowMotionAfterLaunch != true {
-                    OnboardingAnimationClock.restoreNormalSpeed(in: window)
-                }
-                NotificationCenter.default.post(name: didFinish, object: nil)
+        target?.appLaunchTransitionWillReveal()
+        AppFirstFrame.perform {
+            hasFinished = true
+            target?.appLaunchTransitionDidFinish()
+            if target?.keepsOnboardingSlowMotionAfterLaunch != true {
+                OnboardingAnimationClock.restoreNormalSpeed(in: window)
             }
-            return
-        }
-        let targetFrame = target?.appLaunchTargetFrame(in: window)
-            ?? fallbackTargetFrame(in: window)
-        let overlay = makeLaunchView(frame: window.bounds, cardFrame: targetFrame)
-        window.addSubview(overlay)
-        overlay.setNeedsLayout()
-        overlay.layoutIfNeeded()
-
-        // Do not begin the fade in the same run-loop turn that installs the
-        // splash. On a warm/fast launch Core Animation can otherwise commit
-        // only the final alpha, producing a plain black frame with no eclipse.
-        // (An instant-reveal target keeps its own corona, so it only needs the
-        // next turn, not a guaranteed eclipse beat.)
-        let instant = target?.prefersInstantLaunchReveal == true
-        let hold = instant ? instantMinimumVisibleDuration : minimumVisibleDuration
-        let fade: TimeInterval = instant
-            ? instantFadeDuration
-            : (UIAccessibility.isReduceMotionEnabled ? 0 : fadeDuration)
-        let reveal = {
-            guard overlay.window != nil else { return }
-            target?.appLaunchTransitionWillReveal()
-            UIView.animate(
-                withDuration: fade,
-                delay: 0,
-                options: [.curveEaseOut, .beginFromCurrentState]
-            ) {
-                overlay.alpha = 0
-            } completion: { _ in
-                overlay.removeFromSuperview()
-                hasFinished = true
-                target?.appLaunchTransitionDidFinish()
-                if target?.keepsOnboardingSlowMotionAfterLaunch != true {
-                    OnboardingAnimationClock.restoreNormalSpeed(in: window)
-                }
-                NotificationCenter.default.post(name: didFinish, object: nil)
-            }
-        }
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + OnboardingAnimationClock.delay(hold)
-        ) {
-            // The hand-off deep link is routed after this is scheduled (it
-            // arrives with the scene's connection options), so the hold is
-            // checked when the reveal FIRES rather than when it is planned.
-            guard !isHeldForHandoff else {
-                parkedReveal = reveal
-                return
-            }
-            reveal()
+            NotificationCenter.default.post(name: didFinish, object: nil)
         }
     }
 

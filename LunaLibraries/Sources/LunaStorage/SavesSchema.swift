@@ -66,15 +66,6 @@ enum SavesSchema {
                 try database.execute(tables)
                 try database.execute(KeyboardStore.schema)
                 try database.execute(SavedLibrarySearchSchema.sql)
-                // Version 11 assigns every live media job to the exact
-                // process-specific background session that owns its tasks.
-                // CREATE TABLE above handles a fresh database; an existing
-                // schema-10 table needs the additive column explicitly.
-                if try mediaDownloadJobsNeedSessionIdentifier(in: database) {
-                    try database.execute(
-                        "ALTER TABLE media_download_jobs "
-                            + "ADD COLUMN background_session_identifier TEXT")
-                }
                 // Read-driven Xteink queue/delete tracking. CREATE TABLE above
                 // handles a fresh database; an existing `send_states` table
                 // needs the three additive columns explicitly, one ALTER per
@@ -84,13 +75,7 @@ enum SavesSchema {
                     try database.execute("ALTER TABLE send_states ADD COLUMN remote_name TEXT")
                     try database.execute("ALTER TABLE send_states ADD COLUMN remote_status TEXT")
                 }
-                // Version 12 records which plugin owns a save, a tracker store
-                // and a download job, plus the headers and expiry a plugin's
-                // asset needs; version 13 adds the leg's quality label, which
-                // is what matches a re-resolved asset back to the job that was
-                // downloading it. CREATE TABLE above handles a fresh database;
-                // an existing one needs each additive column explicitly, one
-                // ALTER per column since SQLite allows only one per statement.
+                // Add plugin provenance to saves and trackers on existing databases.
                 for (table, column, type) in pluginColumns
                 where try !hasColumn(column, in: table, of: database) {
                     try database.execute("ALTER TABLE \(table) ADD COLUMN \(column) \(type)")
@@ -166,16 +151,6 @@ enum SavesSchema {
         Int32(try database.scalarInt("PRAGMA user_version") ?? 0)
     }
 
-    private static func mediaDownloadJobsNeedSessionIdentifier(
-        in database: SavesDatabase
-    ) throws -> Bool {
-        var columns: Set<String> = []
-        try database.query("PRAGMA table_info(media_download_jobs)") { row in
-            if let name = row.string(1) { columns.insert(name) }
-        }
-        return !columns.contains("background_session_identifier")
-    }
-
     /// The columns versions 12 and 13 add to tables that already existed, as
     /// (table, column, SQL type). Each also appears in `tables`, which is what a
     /// fresh database gets.
@@ -184,10 +159,6 @@ enum SavesSchema {
         ("saves", "original_url_string", "TEXT"),
         ("pending_plugin_models", "original_url", "TEXT"),
         ("tracker_stores", "plugin_id", "TEXT"),
-        ("media_download_jobs", "plugin_id", "TEXT"),
-        ("media_download_jobs", "request_headers_json", "TEXT"),
-        ("media_download_jobs", "expires_at", "REAL"),
-        ("media_download_jobs", "quality", "TEXT"),
     ]
 
     /// Whether `table` already has `column`. An absent table answers true, so a
@@ -509,51 +480,6 @@ enum SavesSchema {
             PRIMARY KEY (url_key, position)
         ) WITHOUT ROWID;
 
-        -- One live media download in flight. Not a child of `saves`: a download
-        -- started from a share sheet need not have a save, and the row has to
-        -- outlive a cascade either way — its `id` is the prefix of every sibling
-        -- file in `LiveMediaDownloads/` AND of the background URLSession's
-        -- `taskDescription`, which is what a relaunch joins a surviving transfer
-        -- back to. So the id stays the opaque UUID string the job was created
-        -- with, never a rowid.
-        --
-        -- Only active jobs live here: the manager deletes a row when the download
-        -- finishes, fails, or has its suspension expire. `time_range_start` being
-        -- NULL means there is no trim range at all, since its start is
-        -- non-optional when a range exists.
-        CREATE TABLE IF NOT EXISTS media_download_jobs (
-            id                       TEXT    PRIMARY KEY NOT NULL,
-            source_url_string        TEXT    NOT NULL,
-            asset_url_string         TEXT,
-            audio_url_string         TEXT,
-            dash_manifest_url_string TEXT,
-            media_kind               TEXT,
-            title                    TEXT    NOT NULL,
-            resolve_kind             TEXT,
-            phase                    TEXT    NOT NULL,
-            progress                 REAL    NOT NULL,
-            thumbnail_file_name      TEXT,
-            file_extension           TEXT,
-            expected_byte_count      INTEGER,
-            received_byte_count      INTEGER,
-            resume_data_file_name    TEXT,
-            time_range_start         REAL,
-            time_range_end           REAL,
-            resolved_video_id        TEXT,
-            youtube_visitor_data     TEXT,
-            error_message            TEXT,
-            error_kind               TEXT,
-            resolve_attempts         INTEGER NOT NULL,
-            media_attempts           INTEGER NOT NULL,
-            suspend_deadline         REAL,
-            ownership                TEXT,
-            background_session_identifier TEXT,
-            plugin_id                TEXT,
-            request_headers_json     TEXT,
-            expires_at               REAL,
-            quality                  TEXT
-        ) WITHOUT ROWID;
-
         -- Legacy schema-9 Spotlight bookkeeping. Keep this table for independently
         -- updated older app binaries: they still read and replace it. Schema 10
         -- offers its ids to EACH article app once, so neither app-specific
@@ -721,13 +647,6 @@ enum SavesSchema {
         CREATE INDEX IF NOT EXISTS product_snapshots_day
             ON product_snapshots(day DESC, id ASC);
 
-        -- job(forSourceURLString:) — "is a download already running for this
-        -- link?", which every start path asks before it begins one.
-        CREATE INDEX IF NOT EXISTS media_download_jobs_url
-            ON media_download_jobs(source_url_string);
-
-        -- Exact URL fallback and durable platform-identity lookups used when a
-        -- media start reserves the save that will own its download.
         CREATE INDEX IF NOT EXISTS media_saves_url ON media_saves(source_url_string);
         CREATE INDEX IF NOT EXISTS media_saves_platform_item
             ON media_saves(platform, platform_item_id)

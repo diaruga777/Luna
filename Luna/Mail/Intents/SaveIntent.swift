@@ -24,9 +24,8 @@ import Foundation
 /// saves the matching post or page through the action-button save path, with
 /// double-save preserved. A near-immediate repeat of the same screenshot
 /// skips the model and re-runs the previous save, so the configured
-/// double-save action fires. Returns a transient entity containing the
-/// downloaded image or video when synchronous intent media is enabled;
-/// throws descriptive errors otherwise. See `CaptureIntentRuntime*.swift`:
+/// double-save action fires. Returns the document produced by an explicit
+/// export when one is available. See `CaptureIntentRuntime*.swift`:
 /// Save alone adopts the iOS 27 extended runtime in every app, while
 /// stable-SDK builds keep the ordinary-runtime fallback.
 struct SaveIntent: AppIntent, ForegroundContinuableIntent {
@@ -139,7 +138,7 @@ struct SaveIntent: AppIntent, ForegroundContinuableIntent {
     /// should return. Nil for every other outcome, and for an article with
     /// nothing to export, since a double save must never fail the save that
     /// preceded it. When non-nil, it is this run's media, replacing the media
-    /// download — an article has none.
+    /// document export.
     private static func exportedFile(
         from outcome: IntentIngestHelper.ActionButtonSaveOutcome
     ) async -> IntentFile? {
@@ -223,20 +222,18 @@ struct SaveIntent: AppIntent, ForegroundContinuableIntent {
                 urlString: savedURLString,
                 doubleSaveActionSurface: ActionButtonIntentSupport.doubleSaveSurface,
                 timeout: captureSaveTimeout, attemptDate: attemptDate)
-            // Verify the re-press before recording it or downloading anything:
+            // Verify the re-press before recording it:
             // re-running a save whose item is gone or failed is a failure too.
             _ = try self.savedURLString(from: outcome)
             if let exported = await Self.exportedFile(from: outcome) {
                 reporter.enter(.finishing)
                 return (SaveResultEntity(media: exported), "Done.")
             }
-            let media = try await downloadMedia(
-                for: savedURLString, reporter: reporter)
             reporter.enter(.finishing)
             if case .friendPromptRequested = outcome {
                 try? await requestToContinueInForeground()
             }
-            return (SaveResultEntity(media: media), "Done.")
+            return (SaveResultEntity(media: nil), "Done.")
         }
 
         let isSafari = AppNamePlatform.isSafari(forAppName: currentApp)
@@ -262,7 +259,6 @@ struct SaveIntent: AppIntent, ForegroundContinuableIntent {
         guard !fields.isEmpty else { throw SaveError.nothingIdentifiable }
 
         let outcome: IntentIngestHelper.ActionButtonSaveOutcome
-        var resolvedPlatformURLString: String?
         do {
             if isSafari {
                 outcome = try await SafariPageSave.save(
@@ -278,7 +274,6 @@ struct SaveIntent: AppIntent, ForegroundContinuableIntent {
                     saveTimeout: captureSaveTimeout, attemptDate: attemptDate,
                     onResolvedURL: commitResolvedURL)
                 outcome = result.outcome
-                resolvedPlatformURLString = result.resolvedURLString
             } else {
                 throw SaveError.unsupportedApp
             }
@@ -303,23 +298,13 @@ struct SaveIntent: AppIntent, ForegroundContinuableIntent {
             reporter.enter(.finishing)
             return (SaveResultEntity(media: exported), "Saved to Luna.")
         }
-        // Use the platform finder's resolved URL even when duplicate/double-save
-        // handling times out and reports no saved URL. Download handoff is an
-        // independent consequence of resolving downloadable media.
-        let media: IntentFile?
-        if let downloadURLString = resolvedPlatformURLString ?? savedURLString {
-            media = try await downloadMedia(
-                for: downloadURLString, reporter: reporter)
-        } else {
-            media = nil
-        }
         if case .friendPromptRequested = outcome {
             // Foreground Luna so the friend selector (pending prompt already
             // recorded) can appear.
             try? await requestToContinueInForeground()
         }
         reporter.enter(.finishing)
-        return (SaveResultEntity(media: media), "Saved to Luna.")
+        return (SaveResultEntity(media: nil), "Saved to Luna.")
     }
 
     /// Resumes a checkpoint emitted by Provide Context. Invalid, unknown, or
@@ -360,23 +345,12 @@ struct SaveIntent: AppIntent, ForegroundContinuableIntent {
                 reporter.enter(.finishing)
                 return (SaveResultEntity(media: comparison), "Saved to Luna.")
             }
-            let media = try await downloadMedia(
-                for: savedURLString, checkpoint: state.media,
-                reporter: reporter)
             if case .friendPromptRequested = outcome {
                 try? await requestToContinueInForeground()
             }
             IntentIngestHelper.finishSaveAttempt(urlString: savedURLString)
             reporter.enter(.finishing)
-            return (SaveResultEntity(media: media), "Saved to Luna.")
-        case .download:
-            guard let urlString = state.resolvedURLString else { return nil }
-            let media = try await downloadMedia(
-                for: urlString, checkpoint: state.media,
-                reporter: reporter)
-            IntentIngestHelper.finishSaveAttempt(urlString: urlString)
-            reporter.enter(.finishing)
-            return (SaveResultEntity(media: media), "Saved to Luna.")
+            return (SaveResultEntity(media: nil), "Saved to Luna.")
         case .comparison:
             // The product and its alternative sellers are already saved; the
             // summary is what Provide Context ran out of time for. Under the
@@ -401,23 +375,5 @@ struct SaveIntent: AppIntent, ForegroundContinuableIntent {
         return await ActionButtonIntentSupport.comparisonFile(for: urlString)
     }
 
-    private func downloadMedia(
-        for urlString: String,
-        checkpoint: IntentMediaCheckpoint? = nil,
-        reporter: IntentProgressReporter
-    ) async throws -> IntentFile? {
-        reporter.enter(.downloading)
-        reporter.setExpectedBytes(checkpoint?.expectedByteCount)
-        ActionButtonIntentSupport.byteProgress = { received, expected in
-            reporter.setExpectedBytes(expected)
-            reporter.setReceivedBytes(received)
-        }
-        defer { ActionButtonIntentSupport.byteProgress = nil }
-        return try await ActionButtonIntentSupport.downloadMediaIfNeeded(
-            for: urlString, checkpoint: checkpoint
-        ) {
-            try? await requestToContinueInForeground()
-        }
-    }
 
 }

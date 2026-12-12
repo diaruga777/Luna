@@ -32,20 +32,7 @@ enum SafariSuggestionSettings {
     /// App Group key the extension's native handler reads (raw `SafariSuggestionMode`).
     static let key = "safariSuggestionMode"
 
-    /// App Group key for the in-page video player (`claudedocs/safari-extension.md`).
-    /// Absent means on: the player is the shipped behavior on a media page, and a
-    /// user who has never opened Settings must get it. The extension reads this
-    /// as "off only when it says so", and nothing writes a default.
-    static let videoPlayerKey = "safariVideoPlayerEnabled"
-
-    /// App Group key for the extension's cookie auto-decline
-    /// (`claudedocs/safari-extension.md`). Same absent-means-on contract as the
-    /// player: answering "necessary cookies only" is the shipped behavior, and
-    /// nothing writes a default, so the extension treats it as "off only when it
-    /// says so". Only the two article apps expose the control, and only their
-    /// extensions read it. The Downloader's and Price Tracker's suppression
-    /// stays always on, so a Reader "off" can never reach through the shared
-    /// suite and silence them too.
+    /// App Group key for the extension’s cookie auto-decline.
     static let cookieAutoDeclineKey = "safariCookieAutoDeclineEnabled"
 
     private static var defaults: UserDefaults {
@@ -55,15 +42,6 @@ enum SafariSuggestionSettings {
     static var mode: SafariSuggestionMode {
         get { defaults.string(forKey: key).flatMap(SafariSuggestionMode.init(rawValue:)) ?? .all }
         set { defaults.set(newValue.rawValue, forKey: key) }
-    }
-
-    /// Whether a recognized media page opens the in-page player. Off leaves
-    /// the pill in its plain form: a tap hands the link to the app. Only the
-    /// two media-handling apps show the control, and only their extensions
-    /// ever ask.
-    static var videoPlayerEnabled: Bool {
-        get { defaults.object(forKey: videoPlayerKey) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: videoPlayerKey) }
     }
 
     /// Whether the Safari extension answers a site's cookie question for the

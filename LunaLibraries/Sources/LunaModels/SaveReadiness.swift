@@ -19,8 +19,7 @@ public protocol SaveReadinessObserving {
 ///
 /// It lives in LunaModels because every reporter is BELOW the send tier and
 /// none of them can see each other: the ingestor and the mail importer
-/// (LunaSaves), article persistence (LunaReaderUI), a landed media download
-/// (LunaMediaDownload) and a new price tracker (LunaPriceUI). One registry is
+/// (LunaSaves), article persistence (LunaReaderUI) and a new price tracker (LunaPriceUI). One registry is
 /// what makes those five reports one readiness path.
 public enum SaveReadiness {
     public static var observer: (any SaveReadinessObserving)?

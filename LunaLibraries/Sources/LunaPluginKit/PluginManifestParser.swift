@@ -183,7 +183,7 @@ public enum PluginManifestParser {
         guard let list = raw as? [String], !list.isEmpty else {
             throw PluginManifestError.invalidField(
                 field: "produces", line: lines.line(of: "produces"),
-                detail: "it must be a non-empty list of \"article\", \"media\" or \"product\"")
+                detail: "it must be a non-empty list of \"article\" or \"product\"")
         }
         var kinds: [PluginModelKind] = []
         for name in list {
@@ -191,7 +191,7 @@ public enum PluginManifestParser {
                 throw PluginManifestError.invalidField(
                     field: "produces", line: lines.line(of: "produces"),
                     detail: "\"\(name)\" is not a Model kind — "
-                        + "use \"article\", \"media\" or \"product\"")
+                        + "use \"article\" or \"product\"")
             }
             if !kinds.contains(kind) { kinds.append(kind) }
         }

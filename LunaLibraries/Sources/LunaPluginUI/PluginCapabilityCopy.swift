@@ -26,7 +26,6 @@ public enum PluginCapabilityCopy {
         case .files: return L10n.string("PluginCapability_files")
         case .crypto: return L10n.string("PluginCapability_crypto")
         case .browser: return L10n.string("PluginCapability_browser")
-        case .downloads: return L10n.string("PluginCapability_downloads")
         case .settings: return L10n.string("PluginCapability_settings")
         case .ui: return L10n.string("PluginCapability_ui")
         case .mail: return L10n.string("PluginCapability_mail")
@@ -49,7 +48,6 @@ public enum PluginCapabilityCopy {
     public static func sentence(for kind: PluginModelKind) -> String {
         switch kind {
         case .article: return L10n.string("Plugins_kindArticle")
-        case .media: return L10n.string("Plugins_kindMedia")
         case .product: return L10n.string("Plugins_kindProduct")
         }
     }

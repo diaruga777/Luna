@@ -4,7 +4,7 @@
 //
 //  Kind-neutral App-Group bookkeeping (every app writes its own marker at
 //  launch). It lives here, with the other App-Group stores, rather than in a
-//  kind module, so linking it never drags the media-download module into an
+//  kind module, so linking it never drags its features into an
 //  article- or product-only app.
 //
 

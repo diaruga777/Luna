@@ -109,7 +109,7 @@ final class AppReaderShareProviderTests: XCTestCase {
     @MainActor
     func testMediaItemOffersNoExport() {
         seed(urlString: "https://youtube.com/watch?v=abc", state: .ready,
-             contentPlatform: .youtube)
+             contentPlatform: .tiktok)
         let titles = menuTitles(for: "https://youtube.com/watch?v=abc")
         XCTAssertFalse(titles.contains("Export as…"), "\(titles)")
     }

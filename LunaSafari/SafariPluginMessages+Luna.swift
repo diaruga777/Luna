@@ -2,20 +2,7 @@
 //  SafariPluginMessages+Luna.swift
 //  LunaSafari
 //
-//  The plugin platform's native message handling
-//  (`claudedocs/plans/plugin-platform.md` §13.1) — compiled ONLY into the
-//  central `LunaSafari` target, the one Safari appex that actually links
-//  `LunaPluginKit`/`LunaBundledPlugins`. A membership exception excludes this
-//  file from the other three Safari targets' builds; their own copy of
-//  `SafariPluginMessages+None.swift` answers `nil` for `SafariPluginMessages
-//  .handler` instead. This is the same per-target-variant split
-//  `KindWiring+Luna.swift`/`KindWiring+Reader.swift` use (see the comment
-//  above `SafariPluginMessaging` in SafariWebExtensionHandler.swift for why a
-//  compiler module-visibility guard is not used here instead; this file's
-//  shape mirrors that split).
-//
-//  Every method here is an ADAPTER: parse the message, call `LunaPluginKit`,
-//  serialize the answer — no plugin-runtime logic lives in this file.
+//  The Safari extension’s native plugin message handlers.
 //
 
 import Foundation
@@ -38,13 +25,6 @@ final class LunaSafariPluginMessageHandler: SafariPluginMessaging {
     /// messaging caps a message around 1.5 MB; a plugin over the limit is
     /// skipped in Safari and logged by the content script.
     private static let pluginSourceMaxBytes = 1_500_000
-
-    /// Long enough for a cold containing-app launch and its Live Activity to
-    /// be created, but short enough that a responder-chain open which never
-    /// lands cannot bounce a manual app launch back to an old Safari page
-    /// tomorrow. Mirrors `SafariWebExtensionHandler.downloadReturnHandoffLifetime`
-    /// (a separate constant: the two hand-offs are independent messages).
-    private static let returnHandoffLifetime: TimeInterval = 60
 
     private let fetchService = PluginFetchService()
 
@@ -175,7 +155,7 @@ final class LunaSafariPluginMessageHandler: SafariPluginMessaging {
     private func pluginCatalogPayload() -> [String: Any] {
         let plugins = enabledPlugins(rescanning: true).filter(\.manifest.isIngestPlugin)
         let stamp = plugins
-            .map { "\($0.id)@\($0.manifest.version.description):player=\($0.state.autoShowSafariPlayer)" }
+            .map { "\($0.id)@\($0.manifest.version.description)" }
             .sorted()
             .joined(separator: "|")
         let list: [[String: Any]] = plugins.map { plugin in
@@ -186,7 +166,6 @@ final class LunaSafariPluginMessageHandler: SafariPluginMessaging {
                 "any": plugin.manifest.matchesAnyHost,
                 "priority": plugin.manifest.priority,
                 "produces": plugin.manifest.produces.map(\.rawValue),
-                "autoShowSafariPlayer": plugin.manifest.produces.contains(.media) && plugin.state.autoShowSafariPlayer,
                 "capabilities": plugin.manifest.capabilities.map(\.rawValue),
             ]
         }
@@ -462,8 +441,7 @@ final class LunaSafariPluginMessageHandler: SafariPluginMessaging {
         return ["openLuna": link.absoluteString]
     }
 
-    /// The page can neither write a save nor start a download: it hands the
-    /// already-`ingest`ed Model over, and the app adopts it on the
+    /// Hands the page’s plugin result to the app for adoption on the
     /// `pluginmodel` deep link (`KindWiring.drainPendingPluginModels`).
     private func pluginQueueModel(message: [String: Any]?) -> [String: Any] {
         guard let id = message?["id"] as? String,
@@ -477,21 +455,15 @@ final class LunaSafariPluginMessageHandler: SafariPluginMessaging {
               let model = try? JSONDecoder().decode(PluginModel.self, from: data),
               plugin.manifest.produces.contains(model.kind)
         else { return ["error": "malformed-model"] }
-        // Opening the pill's saved card stays in Luna. Only the player's
-        // download action requests a return after starting its transfer.
-        let returningToSource = message?["returningToSource"] as? Bool == true
         PendingPluginModelStore.shared.put(PendingPluginModel(
             urlString: urlString, modelJSON: modelJSON, pluginID: id, createdAt: Date(),
-            returnToSourceUntil: returningToSource
-                ? Date().addingTimeInterval(Self.returnHandoffLifetime) : nil,
             originalURLString: (message?["originalURL"] as? String).flatMap { raw in
                 guard let original = URL(string: raw),
                       ["http", "https"].contains(original.scheme?.lowercased() ?? ""),
                       original.host?.isEmpty == false else { return nil }
                 return raw
             }))
-        let returnQuery = returningToSource ? "?ret=safari" : ""
-        return ["deepLink": "\(hostScheme)://pluginmodel\(returnQuery)"]
+        return ["deepLink": "\(hostScheme)://pluginmodel"]
     }
 
     /// Stores the bounded evidence from a page whose plugin walk exhausted all

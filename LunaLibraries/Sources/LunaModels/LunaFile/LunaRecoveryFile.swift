@@ -14,7 +14,7 @@ import Foundation
 public struct LunaRecoveryRecipe: Equatable, Sendable {
     /// What the replay reads.
     public enum Returns: String, Equatable, Sendable, CaseIterable {
-        case html, json, mediaURL
+        case html, json
     }
 
     /// The only request headers a recipe may set. Everything else is dropped
@@ -193,7 +193,7 @@ extension LunaRecoveryRecipe: Decodable {
             guard let value = Returns(rawValue: raw) else {
                 throw LunaFileError.invalidField(
                     field: "recipe.returns", line: 0,
-                    detail: "expected html, json or mediaURL")
+                    detail: "expected html or json")
             }
             returns = value
         } else {

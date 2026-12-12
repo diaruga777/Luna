@@ -143,24 +143,7 @@ final class URLRescueDirectiveTests: XCTestCase {
 
     // MARK: - Media URL
 
-    func testMediaURLByExtensionAccepted() {
-        let plan = RescuePlanResponse(kind: "media_url", mediaURLString: "https://cdn.somewhere.net/v/clip.mp4")
-        let result = validate(plan, request: request(), digest: "")
-        guard case .success(.directive(.mediaURL(let u))) = result else { return XCTFail() }
-        XCTAssertEqual(u.pathExtension, "mp4")
-    }
 
-    func testMediaURLNoExtensionNeedsEvidence() {
-        let unproven = RescuePlanResponse(kind: "media_url", mediaURLString: "https://cdn.net/stream/abc")
-        guard case .failure(.badMediaURL) = validate(unproven, request: request(), digest: "") else {
-            return XCTFail("unevidenced non-extension URL must reject")
-        }
-        let proven = RescuePlanResponse(kind: "media_url", mediaURLString: "https://cdn.net/stream/abc")
-        guard case .success(.directive(.mediaURL)) = validate(proven, request: request(),
-                                                               digest: "src: https://cdn.net/stream/abc") else {
-            return XCTFail("verbatim-evidenced URL should pass")
-        }
-    }
 
     // MARK: - Kind legality
 
@@ -334,14 +317,6 @@ final class URLRescueDirectiveTests: XCTestCase {
         XCTAssertEqual(info.name, "Widget")
     }
 
-    func testValidatorAcceptsAMediaPayload() {
-        let plan = RescuePlanResponse(kind: "media_url", mediaURLString: "https://cdn.example.com/v.mp4")
-        guard case .success(.directive(.mediaURL(let url))) = validate(
-            plan, request: request()) else {
-            return XCTFail("the model must be free to choose media")
-        }
-        XCTAssertEqual(url.lastPathComponent, "v.mp4")
-    }
 
     func testValidatorAcceptsAnArticlePayloadOnPCC() {
         let plan = RescuePlanResponse(kind: "article")

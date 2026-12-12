@@ -322,7 +322,7 @@ public final class PluginFetchService: NSObject, PluginURLFetching {
         /// the plugin gets.
         var haltedRedirect: HTTPURLResponse?
         /// Set when a redirect target fails the live-network check.
-        var redirectError: PluginFetchError?
+        var policyError: PluginFetchError?
 
         init(
             request: PluginFetchRequest,
@@ -417,7 +417,7 @@ extension PluginFetchService {
                 }
                 try checkNetwork(target, context: "luna.fetch.redirect")
             } catch {
-                transfer.redirectError = networkRefused(error)
+                transfer.policyError = networkRefused(error)
                 completionHandler(nil)
                 return
             }
@@ -446,6 +446,14 @@ extension PluginFetchService {
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
         if let transfer = transfer(dataTask), let http = response as? HTTPURLResponse {
+            if transfer.request.method != "HEAD", let mime = http.mimeType?.lowercased(),
+               mime.hasPrefix("video/") || mime.hasPrefix("audio/")
+                || mime == "application/vnd.apple.mpegurl" || mime == "application/dash+xml" {
+                transfer.policyError = PluginFetchError(
+                    "This response type is unavailable to plugins", code: "unsupported")
+                completionHandler(.cancel)
+                return
+            }
             transfer.response = http
             if transfer.request.cookies != .none, let url = http.url {
                 let fields = http.allHeaderFields.reduce(into: [String: String]()) { result, entry in
@@ -461,7 +469,7 @@ extension PluginFetchService {
                 do {
                     try checkNetwork(target, context: "luna.fetch.redirect")
                 } catch {
-                    transfer.redirectError = networkRefused(error)
+                    transfer.policyError = networkRefused(error)
                     completionHandler(.cancel)
                     return
                 }
@@ -501,8 +509,8 @@ extension PluginFetchService {
         let response = transfer.haltedRedirect ?? transfer.response
             ?? task.response as? HTTPURLResponse
         // A cancel from the size cap is a success with a cut body, not a failure.
-        if let redirectError = transfer.redirectError {
-            transfer.completion(.failure(redirectError))
+        if let policyError = transfer.policyError {
+            transfer.completion(.failure(policyError))
             return
         }
         if let error, !(transfer.truncated && (error as NSError).code == NSURLErrorCancelled) {

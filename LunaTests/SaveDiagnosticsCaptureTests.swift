@@ -15,7 +15,6 @@
 import LunaIngest
 import LunaModels
 import LunaShareSurface
-@testable import LunaMediaDownload
 import LunaStorage
 import UIKit
 import XCTest
@@ -204,76 +203,6 @@ final class SaveDiagnosticsCaptureTests: LegacyURLBehaviorTestCase {
     }
 }
 
-/// `SaveFailureReason.noMediaFound`'s only writer. It has to reach the SHARED
-/// saves list because that is what the production callers (a background
-/// transfer's delegate callback, the awaited auto-download) can see — so these
-/// seed and remove their own row there.
-final class MediaSaveFailureRecordingTests: XCTestCase {
-
-    private var saved: SavedItem?
-
-    override func tearDown() {
-        if let saved {
-            SaveDiagnosticsStore.shared.delete(for: saved.id)
-            SaveFailureStore.shared.clear(saved.id)
-            SavesStore.shared.delete(saved)
-        }
-        super.tearDown()
-    }
-
-    private func seedItem() -> SavedItem {
-        let item = SavesStore.shared.add(
-            urlString: "https://www.instagram.com/reel/\(UUID().uuidString)/", source: .manual)
-        saved = item
-        return item
-    }
-
-    /// A media link that resolved no asset files `.noMediaFound` against its
-    /// item, so the rescue asks the model about media rather than about a
-    /// failed article. This is the one branch `URLRescueWiring` reads that
-    /// nothing else writes.
-    func testAResolveWithNoAssetFilesTheReasonAgainstTheItem() {
-        let item = seedItem()
-
-        MediaSaveFailureRecording.recordNoMedia(
-            sourceURLString: item.urlString, detail: "resolve ladder exhausted")
-
-        XCTAssertEqual(SaveFailureStore.shared.record(for: item.id)?.reason, .noMediaFound)
-    }
-
-    /// A background transfer fails minutes after the save's task tree is gone,
-    /// so there is no recorder to buffer into — the line has to reach the file
-    /// directly, in the same format the recorder writes.
-    func testWithoutABoundRecorderTheLineGoesStraightToTheTraceFile() {
-        let item = seedItem()
-
-        MediaSaveFailureRecording.recordNoMedia(
-            sourceURLString: item.urlString, detail: "resolve ladder exhausted")
-
-        let text = SaveDiagnosticsStore.shared.contents(for: item.id) ?? ""
-        XCTAssertTrue(text.contains("[media] media: no downloadable asset"), text)
-        XCTAssertTrue(text.contains("resolve ladder exhausted"), text)
-    }
-
-    /// Inside a save's task tree it marks the recorder terminal instead, which
-    /// is what stops the ingestor dropping the buffer as the success the
-    /// `Outcome` claims — a classified post IS a successful outcome.
-    func testInsideASaveItMarksTheRecorderTerminalRatherThanWritingEarly() {
-        let item = seedItem()
-        let recorder = SaveDiagnosticsRecorder(itemID: item.id)
-
-        SaveDiagnostics.$recorder.withValue(recorder) {
-            MediaSaveFailureRecording.recordNoMedia(
-                sourceURLString: item.urlString, detail: "no playable asset")
-        }
-
-        XCTAssertEqual(recorder.terminalFailure, .noMediaFound)
-        XCTAssertFalse(recorder.isEmpty, "the reason is in the buffer, not on disk yet")
-        XCTAssertFalse(SaveDiagnosticsStore.shared.hasDiagnostics(for: item.id))
-    }
-}
-
-/// The card and the deck menu only offer to share a trace that exists.
 @MainActor
 final class SaveDiagnosticsShareUITests: XCTestCase {
 

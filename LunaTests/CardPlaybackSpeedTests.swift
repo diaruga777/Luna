@@ -16,7 +16,6 @@ import UIKit
 import XCTest
 @testable import Luna
 @testable import LunaDesignSystem
-@testable import LunaMediaDownload
 
 final class CardPlaybackSpeedTests: XCTestCase {
 
@@ -276,51 +275,16 @@ final class CardPlaybackSpeedTests: XCTestCase {
             "Content with nothing to remember by always starts at normal speed")
     }
 
-    /// The card is destroyed as soon as it is two slots from center, so a NEW
-    /// player built for the same item is what has to come back at 2×.
-    @MainActor
-    func testVideoContentRebuiltForTheSameItemResumesAtTheRememberedSpeed() {
-        let fileURL = URL(fileURLWithPath: "/dev/null/clip.mp4")
-        let key = "savedMedia.\(UUID().uuidString)"
-
-        let first = VideoCardContentViewController(fileURL: fileURL, speedMemoryKey: key)
-        XCTAssertEqual(first.playbackSpeed, PlaybackSpeed.normal)
-        first.setPlaybackSpeed(2)
-
-        let rebuilt = VideoCardContentViewController(fileURL: fileURL, speedMemoryKey: key)
-        XCTAssertEqual(rebuilt.playbackSpeed, 2)
-
-        let otherItem = VideoCardContentViewController(
-            fileURL: fileURL, speedMemoryKey: "savedMedia.\(UUID().uuidString)")
-        XCTAssertEqual(
-            otherItem.playbackSpeed, PlaybackSpeed.normal,
-            "The speed belongs to one item, not to media in general")
-    }
-
     /// Memory only: nothing about a chosen speed may reach the App Group store
     /// or user defaults, so a fresh process starts every item at 1× again.
     @MainActor
     func testChosenSpeedIsNeverPersisted() {
         let key = "savedMedia.\(UUID().uuidString)"
-        VideoCardContentViewController(
-            fileURL: URL(fileURLWithPath: "/dev/null/clip.mp4"), speedMemoryKey: key
-        ).setPlaybackSpeed(0.25)
+        PlaybackSpeedMemory.shared.setSpeed(0.25, forKey: key)
 
         // The process boundary, as far as a memory-only store is concerned.
         PlaybackSpeedMemory.shared.reset()
 
         XCTAssertEqual(PlaybackSpeedMemory.shared.speed(forKey: key), PlaybackSpeed.normal)
-    }
-
-    /// One key per media row, shared by both decks and the fullscreen player.
-    func testMediaSpeedKeyIsTheRowIdentity() {
-        let id = UUID()
-        let item = SavedMediaItem(
-            id: id, sourceURLString: "https://x.com/luna/status/1", title: "Clip",
-            dateSaved: Date(), kind: .video, storageState: .undownloaded,
-            thumbnailFileName: nil)
-
-        XCTAssertEqual(
-            MediaCardFactory.speedMemoryKey(for: item), "savedMedia.\(id.uuidString)")
     }
 }

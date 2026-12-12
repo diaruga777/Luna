@@ -35,7 +35,6 @@ public struct RecoveryRecipeRunner {
     public init(
         scriptRunner: RescueScriptRunning = RescueWebScriptRunner(),
         fetcher: HTMLFetching = ArticleFetcher(),
-        mediaResolver: SocialMediaResolving = NoMediaResolver(),
         ruleStore: RescueRuleStoring = RescueRuleStore.shared,
         runPipeline: any RescuePipelineReentering = RawIngestPipelineReentry(),
         timeout: TimeInterval = RecoveryRecipeRunner.budget,
@@ -43,7 +42,7 @@ public struct RecoveryRecipeRunner {
     ) {
         self.applier = RescueDirectiveApplier(
             fetcher: fetcher, scriptRunner: scriptRunner,
-            mediaResolver: mediaResolver, runPipeline: runPipeline)
+            runPipeline: runPipeline)
         self.ruleStore = ruleStore
         self.timeout = timeout
         self.now = now

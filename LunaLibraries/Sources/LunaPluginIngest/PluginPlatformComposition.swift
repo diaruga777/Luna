@@ -112,7 +112,6 @@ public enum PluginPlatformComposition {
             scheduler: runtime, processKind: processKind))
         capabilities.register(PluginFilesBridge(scratch: scratch, scheduler: runtime))
         capabilities.register(PluginCryptoBridge(scheduler: runtime))
-        capabilities.register(PluginDownloadsBridge(scheduler: runtime))
         for bridge in additionalBridges(runtime) { capabilities.register(bridge) }
 
         let settings = PluginSettingsStore(values: keyValueStore) { id in
@@ -142,9 +141,6 @@ public enum PluginPlatformComposition {
 
             IngestPipeline.pluginStage = PluginIngestStage(
                 invoker: runtime, processKind: processKind, allowsStandardArticleCapture: true)
-            let resolver = PluginMediaResolver(invoker: runtime, processKind: processKind)
-            PluginMediaSeams.resolver = resolver
-            PluginMediaSeams.reresolver = resolver
             PluginTranscriptionSeams.reresolver = PluginTranscriptionReresolver(
                 invoker: runtime, processKind: processKind)
             PluginPriceSeams.fetcher = PluginPriceFetcher(

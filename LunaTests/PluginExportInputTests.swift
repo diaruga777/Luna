@@ -88,10 +88,9 @@ final class PluginExportInputTests: XCTestCase {
 
     private func produce(
         _ item: SavedItem, format: PluginExportInputFormat,
-        options: PluginExportSummary? = nil,
-        mediaFiles: (any PluginExportMediaFileLocating)? = nil
+        options: PluginExportSummary? = nil
     ) async throws -> PluginExportInput {
-        let producer = PluginExportInputProducer(store: store, mediaFiles: mediaFiles)
+        let producer = PluginExportInputProducer(store: store)
         return try await producer.makeInput(
             saveID: item.id, format: format,
             options: options ?? PluginExportFixtures.export(input: format.rawValue),
@@ -226,37 +225,11 @@ final class PluginExportInputTests: XCTestCase {
     private func mediaSave() throws -> SavedItem {
         let item = store.add(urlString: "https://videos.example.com/clip")
         return try XCTUnwrap(store.savePlatformMetadata(
-            platform: .youtube, platformItemID: "abc", title: "A Clip",
+            platform: .tiktok, platformItemID: "abc", title: "A Clip",
             thumbnailFileName: nil, for: item.id))
     }
 
-    func testMediaFileInputHandsTheDownloadedFileThroughAHandle() async throws {
-        let item = try mediaSave()
-        let fileURL = containerURL.appendingPathComponent("clip.mp4")
-        try Data("video-bytes".utf8).write(to: fileURL)
-        let locator = StubMediaFileLocator(url: fileURL)
 
-        let input = try await produce(item, format: .file, mediaFiles: locator)
-
-        let handle = try XCTUnwrap(input.file)
-        XCTAssertEqual(handle.name, "clip.mp4")
-        XCTAssertEqual(try data(of: handle), Data("video-bytes".utf8))
-        XCTAssertTrue(
-            FileManager.default.fileExists(atPath: fileURL.path),
-            "the library's own file is linked, never moved")
-    }
-
-    func testMediaFileInputRefusesWhenNothingIsDownloaded() async throws {
-        let item = try mediaSave()
-
-        do {
-            _ = try await produce(
-                item, format: .file, mediaFiles: StubMediaFileLocator(url: nil))
-            XCTFail("a media save with no file has no file to export")
-        } catch {
-            XCTAssertEqual(error as? PluginExportInputError, .noContent)
-        }
-    }
 
     /// An article save cannot be handed the media `file` format. The manifest
     /// parser refuses such a declaration; the producer refuses it too, because
@@ -330,10 +303,4 @@ final class PluginExportInputTests: XCTestCase {
     private static func contains(_ data: Data, _ text: String) -> Bool {
         data.range(of: Data(text.utf8)) != nil
     }
-}
-
-private final class StubMediaFileLocator: PluginExportMediaFileLocating {
-    private let url: URL?
-    init(url: URL?) { self.url = url }
-    func mediaFileURL(forSaveID saveID: UUID) -> URL? { url }
 }

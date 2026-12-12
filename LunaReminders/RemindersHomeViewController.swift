@@ -57,6 +57,7 @@ final class RemindersHomeViewController: UITableViewController {
             UIAction(title: String(localized: "New Group"), image: UIImage(systemName: "folder.badge.plus")) {
                 [weak self] _ in self?.editGroup(nil)
             },
+            UIDeferredMenuElement.uncached { completion in completion([CalendarStyle.menu()]) },
             UIAction(title: String(localized: "Automations"), image: UIImage(systemName: "gearshape")) {
                 [weak self] _ in
                 let settings = ReminderAutomationSettings()

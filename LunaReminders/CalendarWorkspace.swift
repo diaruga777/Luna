@@ -1,6 +1,27 @@
 import EventKitUI
 import UIKit
 
+enum CalendarStyle: String, CaseIterable {
+    case system = "System", colorful = "Colorful"
+
+    static var current: Self {
+        get { Self(rawValue: UserDefaults.standard.string(forKey: "calendar.style") ?? "") ?? .system }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "calendar.style") }
+    }
+
+    @MainActor
+    static func menu(changed: @escaping () -> Void = {}) -> UIMenu {
+        UIMenu(title: String(localized: "Calendar Style"), image: UIImage(systemName: "calendar"),
+               options: .singleSelection, children: allCases.map { style in
+            UIAction(title: style.rawValue, state: style == current ? .on : .off) { _ in
+                guard current != style else { return }
+                current = style
+                changed()
+            }
+        })
+    }
+}
+
 // Both presentations share one selection, permission boundary, and EventKit session.
 final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, EKEventViewDelegate {
     let agenda = CalendarAgenda()
@@ -8,6 +29,7 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
     var extended = false
     private var refresh: Task<Void, Never>?
     private var allowed = false
+    private var style = CalendarStyle.current
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -31,7 +53,7 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
             self?.refresh = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, !Task.isCancelled else { return }
-                if allowed != (CalendarWallpaperStore.authorization == .fullAccess) {
+                if allowed != (CalendarWallpaperStore.authorization == .fullAccess) || style != CalendarStyle.current {
                     showCalendar()
                 } else if allowed {
                     reload()
@@ -45,8 +67,15 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
         extended = false
         agenda.onChange = nil
         let root: UIViewController
+        style = CalendarStyle.current
+        let colorful = allowed && style == .colorful
+        view.tintColor = colorful ? Colorful.accent : .systemRed
+        setNavigationBarHidden(colorful, animated: false)
         if allowed {
-            root = SystemCalendarController(workspace: self)
+            if colorful {
+                setToolbarHidden(true, animated: false)
+                root = ColorfulCalendarController(workspace: self)
+            } else { root = SystemCalendarController(workspace: self) }
         } else {
             root = CalendarPermissionController()
             setToolbarHidden(true, animated: false)
@@ -76,7 +105,7 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
         editor.eventStore = agenda.store
         editor.event = event
         editor.editViewDelegate = self
-        editor.view.tintColor = .systemRed
+        editor.view.tintColor = view.tintColor
         present(editor, animated: true)
     }
 

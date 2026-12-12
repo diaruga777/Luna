@@ -22,6 +22,16 @@ final class CalendarSources: UITableViewController {
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
+        let style = UIButton(type: .system)
+        style.setTitle(CalendarStyle.current.rawValue, for: .normal)
+        style.accessibilityLabel = String(localized: "Calendar Style")
+        style.accessibilityValue = CalendarStyle.current.rawValue
+        style.showsMenuAsPrimaryAction = true
+        style.menu = CalendarStyle.menu { [weak self, weak workspace] in
+            self?.dismiss(animated: true) { workspace?.showCalendar() }
+        }
+        style.sizeToFit()
+        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: style)
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 58
         loadSources()

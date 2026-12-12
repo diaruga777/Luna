@@ -204,21 +204,13 @@ import LunaPodcastCore
         extrasTask?.cancel(); extrasTimeoutTask?.cancel(); sleepTask?.cancel(); bufferingTask?.cancel()
         queueDownloadChime?.stop()
     }
-    private func installItem(url: URL, episodeID: String, token: UUID, playbackEnd: Double?) async throws -> AVURLAsset {
+    private func installItem(url: URL, token: UUID) -> AVURLAsset {
         let source = AVURLAsset(url: url, options: [
             AVURLAssetPreferPreciseDurationAndTimingKey: false,
             AVURLAssetAllowsCellularAccessKey: library.state.settings.cellularStreaming
         ])
-        let endTime = playbackEnd.map { CMTime(seconds: $0, preferredTimescale: 60_000) }
-        var asset: AVAsset = source
-        if let endTime {
-            asset = await boundedAudioAsset(source, endTime: endTime)
-            try Task.checkCancellation()
-            guard token == generation, downloads.localURL(episodeID) == url else { throw CancellationError() }
-        }
         // Duration/chapters are not prerequisites for decoding the first audio.
-        let item = AVPlayerItem(asset: asset, automaticallyLoadedAssetKeys: [.tracks])
-        if let endTime { item.forwardPlaybackEndTime = endTime }
+        let item = AVPlayerItem(asset: source, automaticallyLoadedAssetKeys: [.tracks])
         item.audioTimePitchAlgorithm = .timeDomain
         item.preferredForwardBufferDuration = url.isFileURL ? 0 : 3
         player.automaticallyWaitsToMinimizeStalling = !url.isFileURL
@@ -231,22 +223,6 @@ import LunaPodcastCore
         sourceAsset = source
         player.replaceCurrentItem(with: item)
         return source
-    }
-    private func boundedAudioAsset(_ source: AVURLAsset, endTime: CMTime) async -> AVAsset {
-        do {
-            let containerDuration = try await source.load(.duration)
-            guard containerDuration.isNumeric, containerDuration > endTime else { return source }
-            // Now Playing reads the item's duration, which ignores the forward
-            // playback limit. Give the player a timeline that ends at the audio.
-            let composition = AVMutableComposition()
-            try await composition.insertTimeRange(CMTimeRange(start: .zero, duration: endTime), of: source, at: .zero)
-            return composition
-        } catch {
-            if !Task.isCancelled {
-                log.error("Could not trim the podcast playback timeline: \(error.localizedDescription, privacy: .public)")
-            }
-            return source
-        }
     }
     private func clearPlaybackStart() {
         playbackStartTime = nil
@@ -293,6 +269,9 @@ import LunaPodcastCore
            !isAtMediaEnd, library.state.progress[currentEpisode.id]?.listened != true {
             interruptedID = currentEpisode.id
         }
+        if episode.macSource != nil, library.state.progress[episode.id]?.macPodcastConsumed == true {
+            throw PodcastError("This episode was already removed from Luna Mac.")
+        }
         let retainedPosition = restorePosition && currentEpisode?.id == episode.id ? position : nil
         savePosition()
         willPlay?()
@@ -333,41 +312,33 @@ import LunaPodcastCore
         if local == nil || changesSelection { Task { await self.downloads.reconcile() } }
         if !isTakingOverAudio { try activateAudioSession(false, false) }
         if chimeWhileLoading, local == nil, !episode.mediaURL.isFileURL { startQueueDownloadChime() }
-        // A YouTube episode stores its canonical page URL, never a permanent
-        // enclosure. Wait for the owned audio instead of giving that page to AVPlayer.
-        if episode.youtubeVideoID != nil, local == nil {
+        if episode.macSource != nil, local == nil {
             bufferingTask?.cancel(); bufferingTask = nil
             await downloads.download(episode)
             let deadline = Date().addingTimeInterval(2400)
             while local == nil {
                 guard token == generation else { throw CancellationError() }
                 try Task.checkCancellation()
+                guard library.state.episodes[episode.id] != nil else {
+                    throw PodcastError("This episode is no longer on Luna Mac.")
+                }
                 if let record = downloads.downloads[episode.id], record.status == "failed" {
                     throw PodcastError(record.error ?? "The audio couldn’t be downloaded. Try again.")
                 }
                 guard Date() < deadline else { throw URLError(.timedOut) }
-                guard episode.byteCount <= library.state.settings.maximumDownloadBytes,
-                      library.state.settings.maximumDownloadBytes > 0 else { throw PodcastError("The audio exceeds your download limit.") }
                 try await Task.sleep(for: .milliseconds(250))
                 local = downloads.localURL(episode.id)
             }
             stopQueueDownloadChime(); setBuffering(true)
-        }
-        var playbackEnd: Double?
-        if episode.youtubeVideoID != nil, let local {
-            let audioEnd = try await downloads.youtubePlaybackDuration(episode.id, url: local)
-            guard token == generation, downloads.localURL(episode.id) == local else { throw CancellationError() }
-            playbackEnd = audioEnd
-            duration = audioEnd
             currentEpisode = library.state.episodes[episode.id] ?? episode
         }
         let cachedDuration = local == nil ? nil : downloads.cachedDuration(episode.id)
-        let asset = try await installItem(url: local ?? episode.mediaURL, episodeID: episode.id, token: token, playbackEnd: playbackEnd)
+        let asset = installItem(url: local ?? episode.mediaURL, token: token)
         publish()
         // RSS durations can be missing or inaccurate. Resolve the actual end
         // before restoring a saved seek so an EOF position cannot stall startup.
         if position > 0, restorePosition || hasReachedEnd(of: duration) {
-            var mediaDuration = playbackEnd ?? cachedDuration
+            var mediaDuration = cachedDuration
             if mediaDuration == nil {
                 let length = try? await asset.load(.duration)
                 guard token == generation else { throw CancellationError() }
@@ -388,7 +359,7 @@ import LunaPodcastCore
         // target may win; periodic callbacks must not overwrite it in the meantime.
         repeat {
             let revision = seekGeneration
-            let target = min(pendingSeek ?? position, playbackEnd ?? .infinity)
+            let target = pendingSeek ?? position
             var finished = true
             if target > 0 || pendingSeek != nil { finished = await player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
             guard token == generation else { throw CancellationError() }
@@ -846,7 +817,11 @@ import LunaPodcastCore
         if store.state.currentEpisodeID != episode.id { try library.edit { $0.currentEpisodeID = episode.id } }
         if sleepAtEnd {
             try store.markListened(episode.id, true)
-            try library.edit { $0.currentEpisodeID = nil; $0.naturallyExhaustedQueue = natural && $0.queue.isEmpty }
+            try library.edit {
+                $0.currentEpisodeID = nil
+                $0.naturallyExhaustedQueue = natural && $0.queue.isEmpty
+                if natural { $0.consumeMacPodcast(episode.id) }
+            }
             next = nil; sleepAtEpisodeEnd = false
         } else {
             // A manual seek may complete an explicit queue item, but cannot
@@ -855,7 +830,12 @@ import LunaPodcastCore
             library.reloadState()
         }
         if natural, episode.showID == ReaderPodcastSource.showID { readerCompletion(episode) }
-        downloads.remove(episode.id)
+        if episode.macSource == nil {
+            downloads.remove(episode.id)
+        } else if natural {
+            downloads.remove(episode.id, suppress: false)
+            Task { await downloads.macPodcasts?.refresh() }
+        }
         Task { await self.downloads.reconcile() }
         guard generation == token else { return }
         if let next, let episode = library.state.episodes[next] {

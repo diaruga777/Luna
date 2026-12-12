@@ -1,4 +1,3 @@
-import LunaCompanionSharing
 import UIKit
 import Intents
 import BackgroundTasks
@@ -36,9 +35,7 @@ final class MusicAppDelegate: UIResponder, UIApplicationDelegate {
             PodcastDownloads.shared.hlsBackgroundCompletion = completionHandler
             Task { await PodcastDownloads.shared.start() }
         } else {
-            do {
-                if try !MusicYouTubeShare.handleEvents(identifier, completion: completionHandler) { completionHandler() }
-            } catch { completionHandler() }
+            completionHandler()
         }
     }
 
@@ -62,6 +59,7 @@ final class MusicAppDelegate: UIResponder, UIApplicationDelegate {
                 self.schedule()
                 let work = Task { @MainActor in
                     await PodcastLibraryController.shared.refresh(minimumInterval: PodcastPolicies.refreshInterval)
+                    if !Task.isCancelled { await MacPodcastController.shared.refresh() }
                     if !Task.isCancelled { await PodcastDownloads.shared.prepareExistingDownloads() }
                     if !Task.isCancelled { try? await PodcastCloudSync.shared.synchronize() }
                     task.setTaskCompleted(success: !Task.isCancelled)

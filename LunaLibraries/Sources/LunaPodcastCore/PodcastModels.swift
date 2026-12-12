@@ -72,8 +72,7 @@ public struct PodcastEpisode: Codable, Identifiable, Equatable, Sendable {
     public var summary: String = ""
     public var publishedAt: Date
     public var mediaURL: URL
-    /// A stable source ID; expiring media URLs and request headers stay out of the library.
-    public var youtubeVideoID: String?
+    public var macSource: MacPodcastSource?
     public var author: String?
     public var mediaType: String = "audio/mpeg"
     public var byteCount: Int64 = 0
@@ -100,6 +99,7 @@ public struct PodcastEpisodeState: Codable, Equatable, Sendable {
     public var lastPlayedAt: Date?
     public var completedAt: Date?
     public var suppressAutomaticDownload = false
+    public var macPodcastConsumed: Bool?
     public var updatedAt = Date()
     public init() {}
 }
@@ -142,6 +142,7 @@ public struct PodcastSettings: Codable, Equatable, Sendable {
 public struct PodcastLibraryState: Codable, Equatable, Sendable {
     /// Durable outbox: a suspended refresh can deliver these on its next run.
     public var pendingNotificationEpisodeIDs: [String]?
+    public var pendingMacPodcastDeletions: [String: MacPodcastSource]?
     public var schemaVersion = 1
     public var shows: [String: PodcastShow] = [:]
     public var episodes: [String: PodcastEpisode] = [:]

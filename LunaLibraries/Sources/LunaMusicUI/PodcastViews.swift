@@ -84,17 +84,20 @@ import LunaDesignSystem
     }
     static func downloadStatus(_ id: String, downloads: PodcastDownloads? = nil) -> String? {
         let downloads = downloads ?? .shared
+        if let message = downloads.macDownloadMessages[id] {
+            if let fraction = downloads.progress[id], fraction.isFinite, fraction > 0 {
+                return "\(message) · \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+            }
+            return message
+        }
         switch downloads.downloads[id]?.status {
         case "waiting": return "Queued for Download"
         case "failed": return "Download Failed"
         case "downloading":
-            if downloads.waitsForWiFi(id) { return "Waiting for Wi-Fi" }
-            if downloads.youtubePhase[id] == .resolving { return "Getting YouTube Audio…" }
             if let fraction = downloads.progress[id], fraction > 0 {
                 if fraction >= 1 { return "Finishing Download…" }
                 return "Downloading · \(fraction.formatted(.percent.precision(.fractionLength(0))))"
             }
-            if downloads.youtubePhase[id] == .fetchingOnMac { return "Downloading on Mac…" }
             return "Downloading…"
         default: return nil
         }
@@ -110,7 +113,9 @@ import LunaDesignSystem
             UIAction(title: "Add to Queue", image: UIImage(systemName: "text.line.last.and.arrowtriangle.forward")) { _ in run(controller) { try library.requireStore().enqueue(episode.id, next: false); library.reloadState() } },
             UIAction(title: state.listened ? "Mark as Unplayed" : "Mark as Played", image: UIImage(systemName: state.listened ? "circle" : "checkmark.circle")) { _ in run(controller) { try library.requireStore().markListened(episode.id, !state.listened); library.reloadState(); await downloads.reconcile() } }
         ]
-        if episode.showID == ReaderPodcastSource.showID {
+        if state.macPodcastConsumed == true {
+            actions.removeAll()
+        } else if episode.showID == ReaderPodcastSource.showID {
             actions.append(UIAction(title: "Remove Readout", image: UIImage(systemName: "trash"), attributes: library.state.currentEpisodeID == episode.id ? [.destructive, .disabled] : .destructive) { _ in
                 run(controller) { try ReaderPodcastController.shared.removeReadout(episode) }
             })
@@ -121,16 +126,24 @@ import LunaDesignSystem
         } else {
             actions.append(UIAction(title: downloads.downloads[episode.id]?.status == "failed" ? "Retry Download" : "Download Episode", image: UIImage(systemName: "arrow.down.circle")) { _ in run(controller) { await downloads.download(episode) } })
         }
-        actions += [
-            UIAction(title: "Episode Details", image: UIImage(systemName: "info.circle")) { _ in controller.navigationController?.pushViewController(PodcastEpisodeViewController(episode: episode), animated: true) },
-            UIAction(title: episode.showID == ReaderPodcastSource.showID ? "Luna Reader" : "Go to Show", image: UIImage(systemName: "dot.radiowaves.left.and.right")) { _ in controller.navigationController?.pushViewController(episode.showID == ReaderPodcastSource.showID ? ReaderPodcastsViewController() : PodcastShowViewController(showID: episode.showID), animated: true) },
-            UIAction(title: "Share Episode", image: UIImage(systemName: "square.and.arrow.up")) { _ in
-                let activity = UIActivityViewController(activityItems: [episode.websiteURL ?? episode.mediaURL], applicationActivities: nil)
-                activity.popoverPresentationController?.sourceView = controller.view
-                activity.popoverPresentationController?.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 1, height: 1)
-                controller.present(activity, animated: true)
-            }
-        ]
+        actions.append(UIAction(title: "Episode Details", image: UIImage(systemName: "info.circle")) { _ in
+            controller.navigationController?.pushViewController(PodcastEpisodeViewController(episode: episode), animated: true)
+        })
+        if episode.macSource != nil {
+            actions.append(UIAction(title: "Luna Mac", image: UIImage(systemName: "desktopcomputer")) { _ in
+                controller.navigationController?.pushViewController(MacPodcastsViewController(), animated: true)
+            })
+        } else {
+            actions += [
+                UIAction(title: episode.showID == ReaderPodcastSource.showID ? "Luna Reader" : "Go to Show", image: UIImage(systemName: "dot.radiowaves.left.and.right")) { _ in controller.navigationController?.pushViewController(episode.showID == ReaderPodcastSource.showID ? ReaderPodcastsViewController() : PodcastShowViewController(showID: episode.showID), animated: true) },
+                UIAction(title: "Share Episode", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+                    let activity = UIActivityViewController(activityItems: [episode.websiteURL ?? episode.mediaURL], applicationActivities: nil)
+                    activity.popoverPresentationController?.sourceView = controller.view
+                    activity.popoverPresentationController?.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 1, height: 1)
+                    controller.present(activity, animated: true)
+                }
+            ]
+        }
         return UIMenu(children: actions)
     }
 }
@@ -200,7 +213,7 @@ import LunaDesignSystem
         downloadStatus.text = PodcastUI.downloadStatus(episode.id, downloads: downloads)
         downloadStatus.isHidden = downloadStatus.text == nil
         let player = PodcastPlaybackController.shared
-        let buffering = episode.youtubeVideoID == nil && player.currentEpisode?.id == episode.id && player.isBuffering
+        let buffering = episode.macSource == nil && player.currentEpisode?.id == episode.id && player.isBuffering
         if buffering {
             let spinner = UIActivityIndicatorView(style: .medium); spinner.startAnimating()
             spinner.accessibilityLabel = "Loading Audio"; spinner.accessibilityIdentifier = "podcasts.episodeLoading"

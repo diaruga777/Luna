@@ -3,33 +3,11 @@
 ## Shared and opened audio
 
 `LunaMusicShare` (`$(PRODUCT_BUNDLE_PREFIX).music.share`) accepts audio files,
-including MP3s, and single YouTube video URLs (also embedded in shared text).
+including MP3s.
 Open In uses the same screen inside Music. The segmented control
 defaults to Podcast; that page selects a local audio list and offers Add to Queue
 or Play Next. Song allows multiple file-library playlists, an optional new
 playlist, and Save. Successful terminal actions close the share sheet.
-
-For a YouTube link, the extension checks the paired Mac's current capability and
-resolves the audio over the shared authenticated connection. The sheet offers
-Add to Queue or Play Next and an optional title; song and local-list choices are
-hidden. Unsupported URLs, missing/uninstalled tools, old companions and connection
-failures all show the same generic “This item can’t be added to Luna Music.” error.
-No setup or tool names appear in the sheet.
-
-Saving starts an extension-owned background URLSession with the shared App Group
-container and a unique identifier per capture. The sheet closes once iOS owns the
-request; Music need not be foregrounded for the audio to download. Music handles
-background-session events, validates completed audio and imports it into the normal
-YouTube podcast queue and download manifest. Stable video IDs prevent duplicate
-episodes on replay; Play Next uses the existing queue. Captures persist the channel
-name and public thumbnail URL alongside the video ID and download policy. Expiring
-media URLs and headers stay with the transfer. The last published
-cellular setting and available byte budget constrain the transfer, and the current
-budget is checked again at import. Each subsequent range reads the latest published
-cellular setting. Media rejection uses the existing Mac fallback;
-network/policy/storage failures remain retryable without starting a Mac download.
-Each session is claimed by Music only when iOS delivers its background events,
-so foreground inbox polling cannot take ownership from a live extension.
 
 The extension copies all files into an atomically published App Group inbox
 before closing. Music consumes captures on launch/activation and every two seconds
@@ -51,8 +29,7 @@ shared across Vault, Music, and Code. See [One Luna Mac connection](mac-connecti
 Standalone iOS 26 player: scheme `LunaMusic`, bundle ID
 `$(PRODUCT_BUNDLE_PREFIX).music`, app module `LunaMusicApp`. Apple library songs
 and Luna Vault files coexist in the same songs, artists, albums and search views. Music owns its library and queue state. Its Reader integration reads text saves from the shared `saves.sqlite` without changing Reader progress.
-The app embeds `LunaMusicKit`. The share extension uses the embedded kit for
-Music sharing and links the Vault connection service for YouTube audio imports.
+The app embeds `LunaMusicKit`, which the share extension uses to import audio files.
 
 ## Library and playback
 
@@ -161,9 +138,7 @@ Music opens the last-used library and focuses search on a fresh launch. To
 open the optional connection settings, tap empty space five times in either
 Music Settings or Podcast Settings, then select **Luna Mac**. Reopening Settings
 starts with the row collapsed. Pairing remains shared with the existing Luna
-Mac connection store. The Podcast library only offers the Mac audio import
-action after a verified pairing and a positive peer capability response.
-The share extension also checks for a verified pairing before resolving a link.
+Mac connection store. A paired Mac appears as a source in the Podcasts library.
 
 ## Foreground behavior
 
@@ -1153,113 +1128,23 @@ See [composable-automation.md](composable-automation.md) for the App Entity and
 App Intent surface, mutation notifications, change tokens and the Reader-to-Music
 Shortcuts workflow.
 
-## YouTube audio through Luna Mac (2026-11-01)
+## Podcasts from Luna Mac
 
-In **Podcasts → Home**, the **+** button opens **Add YouTube Audio**.
-It accepts pasted watch, `youtu.be` share, Shorts, live-video and
-embed links, including sharing/tracking parameters. The action is absent until
-the paired Mac advertises this capability; older companions and unavailable
-connections quietly hide it. A previously downloaded episode remains playable
-without the Mac or these tools.
+Put an audio file in the `Podcasts` folder at the root selected in Luna Mac.
+The iPhone checks this folder over the existing paired connection. New episodes
+appear under **Podcasts → Luna Mac** and download automatically when space and
+network policy allow. Add episodes to the playback queue from their episode menu.
 
-Luna Mac checks Homebrew's standard Apple Silicon/Intel locations and its PATH,
-queries the installed `yt-dlp` formula, and verifies that formula's executable.
-A standalone/pip installation does not enable the feature. Detection runs at Mac
-startup; **Settings → Audio → Check for YouTube Audio** checks again. Nothing is
-automatically installed, and an unavailable feature has no iOS setup/upsell UI.
-Homebrew's yt-dlp dependencies supply its JavaScript runtime through the brew
-prefix's bin directory, including when Luna Mac launches without a shell PATH.
+For files that Luna Mac reports as in progress, the iPhone reads available
+512 KiB ranges while the file grows. Episode rows, the player, the queue, and
+download settings show progress. Each partial file is tied to a peer and a file
+version, so a restart or interrupted connection can resume from the last saved
+byte. iOS may suspend transfers in the background when no audio is playing.
+The next refresh resumes them.
 
-`CompanionYouTubeAudio` serves jobs over the existing authenticated Music RPC.
-It passes canonical single-video URLs to yt-dlp as arguments, never shell text,
-and disables user configuration and plugin directories. Extraction requests
-`bestaudio[ext=m4a][protocol=https]` with `--skip-download --dump-single-json`.
-Only an audio-only M4A HTTPS result is handed to iOS, with its HTTP headers and
-metadata. This selects natively playable AAC/M4A without adding ffmpeg or
-performing a lossy conversion. A video without that format fails explicitly.
-A tool failure runs `brew update`, then `brew upgrade yt-dlp`, and retries once;
-concurrent upgrades are shared and further upgrade attempts are limited to once
-per 15 minutes. Failed upgrades stop the job. Jobs are polled rather than keeping
-an RPC open through extraction, Homebrew work or downloading.
-
-Luna Music uses 8 MiB HTTP ranges for direct Google Video audio in both the
-podcast and share-extension background sessions. Each response must match the
-requested range and the storage budget before its bytes enter the partial file.
-The OS owns the pending request and the app can continue from the staged audio
-after a session handoff. The in-app session also upgrades pending full-file
-requests. YouTube can throttle full-file requests. In a live comparison on the
-same 10½-minute, 30.8 MB M4A, a full-file request averaged 94 KB/s over 20 seconds.
-The Swift range implementation downloaded and assembled the full file in 3.7
-seconds, and Core Audio identified one AAC track with a 634.58-second duration.
-
-**Music Settings → Podcast Settings → Downloads → Download over Cellular** is
-off by default. It also appears in the Podcasts settings menu. Changing it
-updates active in-app requests and publishes the preference to the share sheet.
-Episode rows, the playback queue, Now Playing and Manage Downloads show download
-status separately from episode metadata. Manage Downloads offers Retry for failures.
-
-HTTP/media rejection or an unplayable response asks the Mac to download the
-audio with yt-dlp, then reads bounded 512 KiB ranges over the paired connection.
-Luna Music checks the current network before starting and during that fallback
-when cellular downloads are disabled. Offline/DNS/timeout errors,
-cancellation, denied cellular data, and local storage failures do **not** trigger
-a Mac download. TLS/connection failures are retryable as iOS download failures.
-An interrupted Mac transfer can be retried from podcast download management;
-the Mac must stay awake and reachable, and iOS may interrupt this app-owned leg
-when its background execution time expires.
-
-YouTube audio uses the last AAC packet mapped through the M4A track edits to
-bound playback. Some containers advertise a longer timeline than their packets
-cover. Luna caches the playable duration and uses it for seeking and queue
-completion. When the container is longer, Luna plays a composition ending at
-the last audio packet so the Lock Screen and Control Center report the same
-duration. The downloaded file stays intact. Previously downloaded YouTube
-episodes with older timing metadata recheck the file the next time they play.
-
-Successful files enter the ordinary podcast download manifest, byte budget,
-queue-priority scheduler, offline player and played-file cleanup. Failed requests
-remain retryable in **Settings → Manage Downloads**. Queue removal/preemption
-cannot install a stale result. A queued YouTube item waits for its owned audio;
-the canonical YouTube webpage is never passed to AVPlayer as a stream.
-Each episode stores its own channel name as the author and uses the video's
-thumbnail as its cover. Luna Mac returns the channel (or uploader when the
-channel is missing) and public thumbnail from the same extraction that resolves
-audio. Older companions and pending share captures without thumbnail metadata
-use the public default thumbnail for the video ID. Artwork loads independently
-through the usual podcast image loader. When a retry resolves an older episode,
-Music can fill in its channel and cover while keeping its title and queue identity.
-Expiring media URLs and headers stay out of library and download manifests. The
-background URLSession owns its pending request. These device-local episodes are excluded
-from podcast iCloud sync. Mac temporary files are released after transfer or
-failure and abandoned jobs/files expire after 24 hours.
-
-Validation: 12 iOS YouTube cases pass, including the conditional rendered row,
-sharing-link deduplication, request headers, direct success, media rejection,
-connectivity/local-error exclusions, bounded fallback transfer, manifest restore,
-cleanup and cancellation. The focused iOS run passes 22 cases (two generated-MP3
-fixture cases skip); all 15 Mac music/service, 13 companion and 46 Foundation
-podcast tests pass. The supplied `youtu.be` example resolved live to an audio-only
-AAC/M4A HTTPS stream; fallback/network variants use deterministic fixtures. The
-broader Music run had one existing failure in
-`PodcastLocalResumeTests.testPauseImmediatelyPrimesColdAndInterruptedPodcastAndRestoresPosition`
-(three activation callbacks instead of two), reproduced with these iOS changes
-removed. It is not changed by this feature.
-
-## Last-known Mac capabilities
-
-YouTube audio availability restores from a private, peer-scoped successful
-snapshot at configuration/page appearance. The Podcasts page rechecks on every
-appearance and pull-to-refresh; foreground checks run alongside music catalog
-reads. Backgrounding and failed/malformed checks retain the previous capability;
-an explicit false reply replaces it. Changing/removing the paired Mac hides the
-old capability. Cached availability only controls the entry point; adding audio
-still needs an authenticated live RPC. No media URLs or credentials are cached.
-
-Cache validation (2026-11-02): the Music Simulator client built from committed
-detached source. All 14 YouTube tests and three library-navigation tests passed
-on the final code, including peer changes during an in-flight reply. A broader
-Music run was interrupted after overlapping Simulator runners; two audio-resume
-checks also failed when isolated. The unchanged main revision reproduced
-`testCancelledPrimingAfterAudioStartsRestoresOriginalPosition`'s local-resume
-timeout, while the immediate-pause check passed there. These extra audio checks
-are not counted as passing cache validation. No audio-playback code was changed.
+Once the Mac reports a finished file, Luna Music validates the local audio
+and makes it playable offline. Natural playback completion removes the local
+copy and records a deletion request for that exact Mac file version. The next
+connection retries any unacknowledged deletion. Marking an episode as played or
+seeking to the end leaves the Mac file in place. Podcast iCloud sync excludes
+Mac episodes and their deletion requests.

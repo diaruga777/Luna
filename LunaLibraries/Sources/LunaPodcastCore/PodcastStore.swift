@@ -185,6 +185,7 @@ import Glibc
             if !state.queue.isEmpty { next = state.queue.removeFirst() }
             state.currentEpisodeID = next
             state.naturallyExhaustedQueue = natural && next == nil
+            if natural { state.consumeMacPodcast(id) }
             // Last played remains the completed episode until the next actually plays.
         }
         return next

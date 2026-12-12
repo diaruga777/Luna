@@ -14,24 +14,11 @@ public struct CompanionShareCapture: Codable, Sendable {
     public let destinations: [String]
     public let newPlaylist: String
     public let playNext: Bool
-    /// Stable metadata only. Signed stream URLs/headers belong to URLSession.
-    public struct YouTube: Codable, Sendable {
-        public let videoID: String
-        public let author: String
-        public let duration: Double
-        public let maximumBytes: Int64
-        public let thumbnailURL: URL?
-        public init(videoID: String, author: String, duration: Double, maximumBytes: Int64, thumbnailURL: URL? = nil) {
-            self.videoID = videoID; self.author = author; self.duration = duration; self.maximumBytes = maximumBytes
-            self.thumbnailURL = thumbnailURL
-        }
-    }
-    public let youtube: YouTube?
     public init(kind: Kind, text: String = "", title: String = "", filenames: [String] = [],
-                destinations: [String] = [], newPlaylist: String = "", playNext: Bool = false, youtube: YouTube? = nil) {
+                destinations: [String] = [], newPlaylist: String = "", playNext: Bool = false) {
         id = UUID(); createdAt = Date(); self.kind = kind; self.text = text; self.title = title
         self.filenames = filenames; self.destinations = destinations
-        self.newPlaylist = newPlaylist; self.playNext = playNext; self.youtube = youtube
+        self.newPlaylist = newPlaylist; self.playNext = playNext
     }
 }
 
@@ -43,8 +30,6 @@ public struct CompanionShareChoices: Codable, Sendable {
     }
     public var playlists: [Choice] = []
     public var audioLists: [Choice] = []
-    public var downloadBytesAvailable: Int64?
-    public var cellularDownloads: Bool?
     public init() {}
 }
 

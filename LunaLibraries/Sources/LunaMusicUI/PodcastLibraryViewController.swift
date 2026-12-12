@@ -1,5 +1,4 @@
 import UIKit
-import Combine
 import LunaPodcastCore
 import LunaMusicCore
 import LunaDesignSystem
@@ -87,8 +86,6 @@ import LunaDesignSystem
 @MainActor final class PodcastBrowserViewController: PodcastListViewController, UISearchResultsUpdating {
     weak var navigationOwner: UIViewController? { didSet { configureSearch() } }
     var mode = 0 { didSet { cancelDirectoryOpening(); cancelPrefetching(); configureSearch(); reload(); if mode == 1 { Task { await discover() } } } }
-    var youtube = YouTubePodcastController.shared
-    private var youtubeAvailability: AnyCancellable?
     weak var rootSearch: LibraryRootSearch?
     private static let scopeTitles = ["Shows", "Episodes", "Your Library"]
     private lazy var scopes = UISegmentedControl(items: Self.scopeTitles)
@@ -112,20 +109,11 @@ import LunaDesignSystem
             rootSearch.onQueryChange = { [weak self] in self?.rootQueryChanged($0) }
             installScopes()
         }
-        if mode == 0 {
-            youtubeAvailability = youtube.$available.removeDuplicates().sink { [weak self] available in
-                guard let self else { return }
-                let add = UIBarButtonItem(systemItem: .add, primaryAction: UIAction { [weak self] _ in self?.addYouTubeAudio() })
-                add.accessibilityLabel = "Add YouTube Audio"
-                navigationItem.rightBarButtonItem = available ? add : nil
-            }
-        }
         configureSearch(); reload()
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        youtube.restoreAvailability(); reload()
-        Task { await youtube.refreshAvailability() }
+        reload()
     }
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
@@ -175,7 +163,7 @@ import LunaDesignSystem
     }
     private func openPage(_ mode: Int, title: String) {
         view.endEditing(true)
-        let page = PodcastBrowserViewController(); page.youtube = youtube; page.mode = mode; page.title = title
+        let page = PodcastBrowserViewController(); page.mode = mode; page.title = title
         navigationController?.pushViewController(page, animated: true)
     }
     func discover(force: Bool = false) async {
@@ -193,11 +181,9 @@ import LunaDesignSystem
         } catch { discoveryMessage = error.localizedDescription }
     }
     override func refreshContent() async {
-        async let availability: Void = youtube.refreshAvailability()
         if mode == 1 { charts = []; await discover(force: true) }
         else if showingSearch { updateSearch(); await searchTask?.value }
         else { await super.refreshContent() }
-        await availability
     }
     override func reload() {
         let state = podcasts.state
@@ -229,7 +215,10 @@ import LunaDesignSystem
                 .action("Home", "house") { [weak self] in self?.openPage(0, title: "Home") },
                 .action("New", "sparkles") { [weak self] in self?.openPage(1, title: "New") }
             ] : []
-            sections = [.init(title: "", rows: browsing + (ReaderPodcastsViewController.isReaderInstalled ? [
+            let mac: [Row] = MacPodcastController.shared.isPaired || !podcasts.episodes(for: MacPodcastSource.showID).isEmpty ? [
+                .action("Luna Mac", "desktopcomputer") { [weak self] in self?.navigationController?.pushViewController(MacPodcastsViewController(), animated: true) }
+            ] : []
+            sections = [.init(title: "", rows: browsing + mac + (ReaderPodcastsViewController.isReaderInstalled ? [
                 .action("Luna Reader", "book") { [weak self] in self?.navigationController?.pushViewController(ReaderPodcastsViewController(), animated: true) }
             ] : []) + [
                 .action("Shows", "dot.radiowaves.left.and.right") { [weak self] in self?.openEpisodes(title: "Shows", shows: followed) },
@@ -283,21 +272,6 @@ import LunaDesignSystem
             } catch { guard !Task.isCancelled, let self, searchToken == token else { return }; message = error.localizedDescription; isSearching = false; reload() }
         }
     }
-    private func addYouTubeAudio() {
-        let alert = UIAlertController(title: "Add YouTube Audio", message: nil, preferredStyle: .alert)
-        alert.addTextField {
-            $0.placeholder = "YouTube link"; $0.keyboardType = .URL
-            $0.autocapitalizationType = .none; $0.autocorrectionType = .no
-            $0.accessibilityIdentifier = "podcasts.youtubeURL"
-        }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Add to Queue", style: .default) { [weak self, weak alert] _ in
-            guard let self else { return }
-            let input = alert?.textFields?.first?.text ?? ""
-            PodcastUI.run(self) { _ = try await self.youtube.enqueue(input) }
-        })
-        present(alert, animated: true)
-    }
     private func openEpisodes(title: String, episodes: [PodcastEpisode] = [], shows: [PodcastShow] = []) {
         navigationController?.pushViewController(PodcastStaticListViewController(title: title, episodes: episodes, shows: shows), animated: true)
     }
@@ -310,6 +284,30 @@ extension PodcastBrowserViewController: UISearchBarDelegate {
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
     func searchBar(_ searchBar: UISearchBar, selectedScopeButtonIndexDidChange selectedScope: Int) { updateSearchResults(for: search) }
 }
+@MainActor final class MacPodcastsViewController: PodcastListViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Luna Mac"
+        reload()
+        Task { await refreshContent() }
+    }
+
+    override func refreshContent() async {
+        await MacPodcastController.shared.refresh()
+        reload()
+    }
+
+    override func reload() {
+        let episodes = podcasts.episodes(for: MacPodcastSource.showID).filter {
+            podcasts.state.progress[$0.id]?.macPodcastConsumed != true
+        }
+        sections = [.init(title: "", rows: episodes.map(Row.episode))]
+        table.tableFooterView = nil
+        if episodes.isEmpty { empty("No Podcasts from Luna Mac") }
+        super.reload()
+    }
+}
+
 @MainActor final class PodcastStaticListViewController: PodcastListViewController {
     private let ids: [String]; private let showIDs: [String]
     init(title: String, episodes: [PodcastEpisode] = [], shows: [PodcastShow] = []) { ids = episodes.map(\.id); showIDs = shows.map(\.id); super.init(nibName: nil, bundle: nil); self.title = title }

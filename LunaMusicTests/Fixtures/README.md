@@ -31,7 +31,7 @@ TEST_RUNNER_LUNA_PODCAST_DOWNLOAD_FIXTURE_URL=http://127.0.0.1:19265 TEST_RUNNER
 ```
 
 
-## YouTube audio duration
+## Short podcast transfer fixture
 
 `overlong-audio.m4a` contains a generated one-second 440 Hz AAC tone. It was
 encoded with FFmpeg at 16 kHz and 12 kb/s. The version-0 duration fields in

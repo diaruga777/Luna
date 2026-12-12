@@ -22,6 +22,26 @@ import LunaPodcastCore
         feedClient = PodcastFeedClient(session: session)
         do {
             store = try PodcastStore(url: url)
+            let obsoleteShows = Set(store!.state.shows.values.filter {
+                $0.feedURL.scheme == "lunamusic" &&
+                $0.feedURL.host != "audio-list" &&
+                $0.id != ReaderPodcastSource.showID &&
+                $0.id != MacPodcastSource.showID
+            }.map(\.id))
+            if !obsoleteShows.isEmpty {
+                try store!.update { state in
+                    let obsoleteEpisodes = Set(state.episodes.values.filter { obsoleteShows.contains($0.showID) }.map(\.id))
+                    state.shows = state.shows.filter { !obsoleteShows.contains($0.key) }
+                    state.episodes = state.episodes.filter { !obsoleteEpisodes.contains($0.key) }
+                    state.progress = state.progress.filter { !obsoleteEpisodes.contains($0.key) }
+                    state.cursors = state.cursors.filter { !obsoleteShows.contains($0.key) }
+                    state.queue.removeAll { obsoleteEpisodes.contains($0) }
+                    state.pendingNotificationEpisodeIDs?.removeAll { obsoleteEpisodes.contains($0) }
+                    if let id = state.currentEpisodeID, obsoleteEpisodes.contains(id) { state.currentEpisodeID = nil }
+                    if let id = state.lastPlayedEpisodeID, obsoleteEpisodes.contains(id) { state.lastPlayedEpisodeID = nil }
+                    for index in state.stations.indices { state.stations[index].showIDs.removeAll { obsoleteShows.contains($0) } }
+                }
+            }
             let directory = url.deletingLastPathComponent().appendingPathComponent("ReaderAudio", isDirectory: true)
             if store!.state.episodes.values.contains(where: { $0.showID == ReaderPodcastSource.showID && $0.mediaURL.deletingLastPathComponent() != directory }) {
                 try store!.update { state in

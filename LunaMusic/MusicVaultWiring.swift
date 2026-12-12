@@ -8,6 +8,7 @@ import LunaVaultTailscale
 @MainActor enum MusicVaultWiring {
     private static var runtime: VaultConnectedRuntime?
     private static var refreshTask: Task<Void, Never>?
+    private static var podcastTask: Task<Void, Never>?
     static func install() {
         do {
             let store = try VaultFolderStore.production()
@@ -16,18 +17,24 @@ import LunaVaultTailscale
             try VaultMusicController.shared.configure(peer: { (try? store.peer()?.deviceID.description) ?? "" }, request: { data in
                 try await connection.musicRequest(data)
             })
-            YouTubePodcastController.shared.configure(peer: {
+            MacPodcastController.shared.configure(peer: {
                 guard let peer = try? store.peer(), peer.lastConnectedAt != nil else { return "" }
                 return peer.deviceID.description
             }) { data in
                 try await connection.musicRequest(data)
             }
+            podcastTask = Task {
+                while !Task.isCancelled {
+                    await MacPodcastController.shared.refresh()
+                    do { try await Task.sleep(for: .seconds(3)) } catch { break }
+                }
+            }
             MusicSettings.connectionController = {
                 let settings = LunaMacConnectionViewController(services: connection, client: .music) { code, network in
                     try await connection.pair(code: code, network: network)
-                    async let availability: Void = YouTubePodcastController.shared.refreshAvailability()
+                    async let podcasts: Void = MacPodcastController.shared.refresh()
                     await VaultMusicController.shared.refresh()
-                    await availability
+                    await podcasts
                 }
                 settings.title = "Luna Mac"
                 return settings
@@ -39,16 +46,13 @@ import LunaVaultTailscale
         refreshTask = Task {
             while !Task.isCancelled {
                 await runtime?.reconnect()
-                async let availability: Void = YouTubePodcastController.shared.refreshAvailability()
                 await VaultMusicController.shared.refresh()
-                await availability
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
             }
         }
     }
     static func background() {
         refreshTask?.cancel(); refreshTask = nil
-        YouTubePodcastController.shared.disconnected()
         // Keep the paired transport alive for background audio/range requests.
     }
 }

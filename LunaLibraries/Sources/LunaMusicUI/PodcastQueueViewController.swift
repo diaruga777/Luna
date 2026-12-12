@@ -134,7 +134,7 @@ import LunaMusicCore
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     @discardableResult func showDownloadStatus(for episode: PodcastEpisode) -> Bool {
         let wasHidden = downloadStatus.isHidden
-        downloadStatus.text = episode.youtubeVideoID == nil ? nil : PodcastUI.downloadStatus(episode.id)
+        downloadStatus.text = episode.macSource == nil ? nil : PodcastUI.downloadStatus(episode.id)
         downloadStatus.isHidden = downloadStatus.text == nil
         return wasHidden != downloadStatus.isHidden
     }

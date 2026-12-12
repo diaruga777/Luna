@@ -8,6 +8,7 @@ public enum ReaderPodcastSource {
     }
     public static func cloudState(_ state: PodcastLibraryState) -> PodcastLibraryState {
         var result = state
+        result.pendingMacPodcastDeletions = nil
         let localShows = Set(result.shows.values.filter { $0.id == showID || $0.feedURL.scheme == "lunamusic" }.map(\.id)).union([showID])
         let ids = Set(result.episodes.values.filter { localShows.contains($0.showID) || $0.mediaURL.isFileURL }.map(\.id))
         result.shows = result.shows.filter { !localShows.contains($0.key) }

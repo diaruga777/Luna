@@ -141,7 +141,8 @@ import LunaMusicCore
         text.attributedText = content
         let play = UIButton(configuration: .tinted()); play.configuration?.title = "Play Episode"; play.configuration?.image = UIImage(systemName: "play.fill"); play.configuration?.imagePadding = 8
         play.addAction(UIAction { [weak self] _ in guard let self else { return }; PodcastUI.run(self) { try await PodcastPlaybackController.shared.play(self.episode) } }, for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [play, text]); stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(stack)
+        let consumed = PodcastLibraryController.shared.state.progress[episode.id]?.macPodcastConsumed == true
+        let stack = UIStackView(arrangedSubviews: consumed ? [text] : [play, text]); stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12), stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), play.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)])
     }
 }

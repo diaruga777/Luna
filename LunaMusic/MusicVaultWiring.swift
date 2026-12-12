@@ -23,12 +23,6 @@ import LunaVaultTailscale
             }) { data in
                 try await connection.musicRequest(data)
             }
-            podcastTask = Task {
-                while !Task.isCancelled {
-                    await MacPodcastController.shared.refresh()
-                    do { try await Task.sleep(for: .seconds(3)) } catch { break }
-                }
-            }
             MusicSettings.connectionController = {
                 let settings = LunaMacConnectionViewController(services: connection, client: .music) { code, network in
                     try await connection.pair(code: code, network: network)
@@ -43,6 +37,12 @@ import LunaVaultTailscale
     }
     static func foreground() {
         guard refreshTask == nil else { return }
+        podcastTask = Task {
+            while !Task.isCancelled {
+                await MacPodcastController.shared.refresh()
+                do { try await Task.sleep(for: .seconds(3)) } catch { break }
+            }
+        }
         refreshTask = Task {
             while !Task.isCancelled {
                 await runtime?.reconnect()
@@ -53,6 +53,7 @@ import LunaVaultTailscale
     }
     static func background() {
         refreshTask?.cancel(); refreshTask = nil
+        podcastTask?.cancel(); podcastTask = nil
         // Keep the paired transport alive for background audio/range requests.
     }
 }

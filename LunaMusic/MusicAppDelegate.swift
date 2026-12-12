@@ -58,8 +58,7 @@ final class MusicAppDelegate: UIResponder, UIApplicationDelegate {
             Task { @MainActor in
                 self.schedule()
                 let work = Task { @MainActor in
-                    await PodcastLibraryController.shared.refresh(minimumInterval: PodcastPolicies.refreshInterval)
-                    if !Task.isCancelled { await MacPodcastController.shared.refresh() }
+                    await self.refreshSources()
                     if !Task.isCancelled { await PodcastDownloads.shared.prepareExistingDownloads() }
                     if !Task.isCancelled { try? await PodcastCloudSync.shared.synchronize() }
                     task.setTaskCompleted(success: !Task.isCancelled)
@@ -73,17 +72,26 @@ final class MusicAppDelegate: UIResponder, UIApplicationDelegate {
     func foreground() {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: PodcastPolicies.refreshInterval, repeats: true) { _ in
-            Task { @MainActor in await PodcastLibraryController.shared.refresh(minimumInterval: PodcastPolicies.refreshInterval); try? await PodcastCloudSync.shared.synchronize() }
+            Task { @MainActor in
+                await self.refreshSources()
+                try? await PodcastCloudSync.shared.synchronize()
+            }
         }
         Task {
             let library = PodcastLibraryController.shared
             if library.state.shows.values.contains(where: { $0.followed && $0.settings.notifications }) {
                 await PodcastEpisodeNotifications.shared.requestPermissionIfNeeded()
             }
-            await library.refresh(minimumInterval: PodcastPolicies.refreshInterval)
+            await refreshSources()
             try? await PodcastCloudSync.shared.synchronize()
         }
     }
+    private func refreshSources() async {
+        async let feeds: Void = PodcastLibraryController.shared.refresh(minimumInterval: PodcastPolicies.refreshInterval)
+        await MacPodcastController.shared.refresh()
+        await feeds
+    }
+
     func background() {
         timer?.invalidate(); timer = nil; PodcastPlaybackController.shared.persistPosition(); schedule()
         Task { await PodcastDownloads.shared.prepareExistingDownloads() }

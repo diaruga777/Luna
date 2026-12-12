@@ -109,7 +109,12 @@ import LunaPodcastCore
         }
         for episode in missing { downloads.remove(episode.id, suppress: false) }
         let updates = episodes.map(\.1).filter { state.episodes[$0.id] != $0 }
-        if !updates.isEmpty || !missing.isEmpty {
+        let ready = episodes.filter { $0.0.state == .ready }.map(\.1).sorted {
+            if $0.publishedAt == $1.publishedAt { return $0.id < $1.id }
+            return $0.publishedAt < $1.publishedAt
+        }
+        let unhandled = ready.filter { state.progress[$0.id]?.macPodcastQueueHandled != true }
+        if !updates.isEmpty || !missing.isEmpty || !unhandled.isEmpty {
             try library.edit { state in
                 if state.shows[MacPodcastSource.showID] == nil {
                     var show = PodcastShow(feedURL: MacPodcastSource.feedURL, title: "Luna Mac", id: MacPodcastSource.showID)
@@ -118,6 +123,19 @@ import LunaPodcastCore
                     state.shows[show.id] = show
                 }
                 for episode in updates { state.episodes[episode.id] = episode }
+                var queued = Set(state.queue)
+                for episode in unhandled {
+                    let id = episode.id
+                    var progress = state.progress[id] ?? .init()
+                    guard progress.macPodcastQueueHandled != true else { continue }
+                    if progress.lastPlayedAt == nil, !progress.listened, state.currentEpisodeID != id,
+                       queued.insert(id).inserted {
+                        state.queue.append(id)
+                    }
+                    progress.macPodcastQueueHandled = true
+                    progress.updatedAt = Date()
+                    state.progress[id] = progress
+                }
                 for episode in missing {
                     let id = episode.id
                     state.episodes[id] = nil
@@ -128,7 +146,8 @@ import LunaPodcastCore
             }
         }
         // Prefer the episode waiting to play, then the existing queue order.
-        let prioritized = [state.currentEpisodeID].compactMap { $0 } + state.queue
+        let current = library.state
+        let prioritized = [current.currentEpisodeID].compactMap { $0 } + current.queue
         let priorities = Dictionary(prioritized.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
         return episodes.sorted {
             let left = priorities[$0.1.id] ?? Int.max

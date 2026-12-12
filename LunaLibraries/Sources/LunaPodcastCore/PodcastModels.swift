@@ -100,6 +100,7 @@ public struct PodcastEpisodeState: Codable, Equatable, Sendable {
     public var completedAt: Date?
     public var suppressAutomaticDownload = false
     public var macPodcastConsumed: Bool?
+    public var macPodcastQueueHandled: Bool?
     public var updatedAt = Date()
     public init() {}
 }

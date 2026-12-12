@@ -1119,8 +1119,9 @@ Shortcuts workflow.
 
 Put an audio file in the `Podcasts` folder at the root selected in Luna Mac.
 The iPhone checks this folder over the existing paired connection. New episodes
-appear under **Podcasts → Luna Mac** and download automatically when space and
-network policy allow. Add episodes to the playback queue from their episode menu.
+appear under **Podcasts → Luna Mac**. The app checks for them during its periodic
+background refresh and while it is open. It adds ready, unplayed episodes to
+the queue once and downloads them when space and network policy allow.
 
 For files that Luna Mac reports as in progress, the iPhone reads available
 512 KiB ranges while the file grows. Episode rows, the player, the queue, and

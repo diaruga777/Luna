@@ -289,6 +289,12 @@ final class PodcastAudioTakeoverTests: XCTestCase {
         let offsets = await transport.readOffsets
         XCTAssertEqual(Array(offsets.prefix(3)), [0, Int64(MusicFileProtocol.chunkSize), Int64(received)])
         XCTAssertEqual(library.state.episodes.count, 1)
+        XCTAssertEqual(library.state.queue, [episode.id])
+        await controller.refresh()
+        XCTAssertEqual(library.state.queue, [episode.id])
+        try library.edit { $0.queue.removeAll() }
+        await controller.refresh()
+        XCTAssertTrue(library.state.queue.isEmpty)
 
         let store = try library.requireStore()
         try store.recordPlaybackStarted(episode.id)

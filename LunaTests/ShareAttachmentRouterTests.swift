@@ -83,6 +83,16 @@ final class ShareAttachmentRouterTests: XCTestCase {
         XCTAssertNil(ShareTextURL.firstLink(in: "Just some shared thoughts, no links."))
     }
 
+    func testNewsShareWithPlainURLStringAndSeparateThumbnailRoutesAsText() {
+        for link in ["https://apple.news/A1b2C3", "https://news.google.com/articles/CBMiTest"] {
+            let text = NSItemProvider(item: link as NSString, typeIdentifier: UTType.utf8PlainText.identifier)
+            XCTAssertEqual(ShareAttachmentRouter.route(providerTypes: [
+                [UTType.jpeg.identifier], text.registeredTypeIdentifiers,
+            ]), .text(index: 1))
+            XCTAssertEqual(ShareTextURL.extract(from: " \(link)\n")?.absoluteString, link)
+        }
+    }
+
     // MARK: - The whole text leg against a real provider
 
     /// End-to-end over the pieces `handleText` chains, driven by a REAL

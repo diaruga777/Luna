@@ -143,6 +143,13 @@ public enum ShareAttachmentRouter {
         types.first { UTType($0)?.conforms(to: .text) ?? false } ?? UTType.text.identifier
     }
 
+    /// Ask for the registered representation. Some hosts vend a URL subtype
+    /// without also registering a load handler under public.url.
+    static func urlTypeIdentifier(among types: [String]) -> String {
+        if types.contains(UTType.url.identifier) { return UTType.url.identifier }
+        return types.first { UTType($0)?.conforms(to: .url) ?? false } ?? UTType.url.identifier
+    }
+
     /// True when a provider advertises a web link: `public.url` without
     /// being a `public.file-url`.
     ///

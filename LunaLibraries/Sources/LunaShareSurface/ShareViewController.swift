@@ -161,7 +161,7 @@ open class ShareViewController: UIViewController {
         // Safari's action extension delivers the page URL through the
         // JavaScript preprocessing result, a property-list attachment, not
         // a public.url.
-        if let item = items.first(where: { item in
+        if isActionExtension, let item = items.first(where: { item in
             (item.attachments ?? []).contains {
                 $0.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier)
             }
@@ -174,7 +174,14 @@ open class ShareViewController: UIViewController {
 
         switch route {
         case let .webURL(index):
-            handleURL(providers[index])
+            let provider = providers[index]
+            let textFallback = [provider] + providers.enumerated().compactMap { offset, other in
+                offset == index ? nil : other
+            }
+            handleURL(provider, textFallback: textFallback.first {
+                $0.hasItemConformingToTypeIdentifier(UTType.text.identifier)
+                    && !$0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+            })
         case let .document(index, type):
             handleDocument(providers[index], type: type)
         case let .lunaFile(index, typeIdentifier):
@@ -379,23 +386,53 @@ open class ShareViewController: UIViewController {
         }
     }
 
-    private func handleURL(_ provider: NSItemProvider) {
-        provider.loadItem(forTypeIdentifier: UTType.url.identifier) { [weak self] value, _ in
+    private func handleURL(_ provider: NSItemProvider, textFallback: NSItemProvider?) {
+        let identifier = ShareAttachmentRouter.urlTypeIdentifier(among: provider.registeredTypeIdentifiers)
+        provider.loadItem(forTypeIdentifier: identifier) { [weak self] value, _ in
             guard let self else { return }
-            self.cancelLoadWatchdog()
-            let raw = value as? URL
-            if let raw, raw.isFileURL {
-                self.saveDocumentDirectly(sourceURL: raw)
-            } else if let raw, let url = URLUnwrapper.ingestURL(from: raw.absoluteString) {
-                if self.presentShareSetupPracticeIfNeeded(url) { return }
-                SavesStore.shared.addIfAbsent(
-                    urlString: url.absoluteString, source: .shareSheet)
-                SharedDiagnosticLog.record("saved url \(url.absoluteString)", category: "share")
-                self.presentSavedOrReader(url: url)
-            } else {
-                SharedDiagnosticLog.record("url attachment had no URL value", category: "share")
-                self.failOrComplete(L10n.string("ShareExtension_share_missingLinkMessage"))
+            if let raw = value as? URL {
+                if raw.isFileURL {
+                    self.cancelLoadWatchdog()
+                    self.saveDocumentDirectly(sourceURL: raw)
+                    return
+                }
+                if self.saveSharedLink(raw.absoluteString) { return }
+            } else if let text = Self.sharedString(value, identifier: identifier),
+                      let link = ShareTextURL.extract(from: text),
+                      self.saveSharedLink(link.absoluteString) {
+                return
             }
+            if let textFallback {
+                self.handleText(textFallback)
+                return
+            }
+            SharedDiagnosticLog.record("url attachment had no usable URL value", category: "share")
+            self.failOrComplete(L10n.string("ShareExtension_share_missingLinkMessage"))
+        }
+    }
+
+    @discardableResult
+    private func saveSharedLink(_ link: String) -> Bool {
+        guard let url = URLUnwrapper.ingestURL(from: link) else { return false }
+        cancelLoadWatchdog()
+        if presentShareSetupPracticeIfNeeded(url) { return true }
+        SavesStore.shared.addIfAbsent(urlString: url.absoluteString, source: .shareSheet)
+        SharedDiagnosticLog.record("saved url \(url.absoluteString)", category: "share")
+        presentSavedOrReader(url: url)
+        return true
+    }
+
+    private static func sharedString(_ value: NSSecureCoding?, identifier: String) -> String? {
+        if let text = value as? String { return text }
+        if let attributed = value as? NSAttributedString { return attributed.string }
+        guard let data = value as? Data else { return nil }
+        switch identifier {
+        case UTType.utf16ExternalPlainText.identifier:
+            return String(data: data, encoding: .utf16)
+        case UTType.utf16PlainText.identifier:
+            return String(data: data, encoding: .utf16LittleEndian)
+        default:
+            return String(data: data, encoding: .utf8)
         }
     }
 
@@ -507,10 +544,8 @@ open class ShareViewController: UIViewController {
         provider.loadItem(forTypeIdentifier: identifier) { [weak self] value, _ in
             guard let self else { return }
             self.cancelLoadWatchdog()
-            let text = (value as? String)
-                ?? (value as? NSAttributedString)?.string
-                ?? (value as? Data).flatMap { String(data: $0, encoding: .utf8) }
-            guard let text else {
+            if let url = value as? URL, self.saveSharedLink(url.absoluteString) { return }
+            guard let text = Self.sharedString(value, identifier: identifier) else {
                 self.failOrComplete(L10n.string("ShareExtension_share_noLinkFoundMessage"))
                 return
             }
@@ -528,13 +563,7 @@ open class ShareViewController: UIViewController {
             if let extracted = Self.facebookTargetIfPresent(in: text)
                 ?? ShareTextURL.extract(from: text)
                 ?? ShareTextURL.firstLink(in: text),
-               let url = URLUnwrapper.ingestURL(from: extracted.absoluteString) {
-                if self.presentShareSetupPracticeIfNeeded(url) { return }
-                SavesStore.shared.addIfAbsent(
-                    urlString: url.absoluteString, source: .shareSheet)
-                SharedDiagnosticLog.record(
-                    "saved url (text) \(url.absoluteString)", category: "share")
-                self.presentSavedOrReader(url: url)
+               self.saveSharedLink(extracted.absoluteString) {
                 return
             }
             self.saveTextAsDocument(text)

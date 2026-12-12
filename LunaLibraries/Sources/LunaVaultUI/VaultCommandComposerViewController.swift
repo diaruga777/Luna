@@ -189,7 +189,7 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
 
     private func showExamples() {
         let menu = UIAlertController(title: "Command Examples", message: nil, preferredStyle: .actionSheet)
-        for example in ["pwd", "ls -la", "cat \"$LUNA_INPUT_1\"", "printf '%s\\n' \"$1\""] {
+        for example in ["pwd", "ls -la", "cat \"$LUNA_INPUT_1\"", "mkdir folder"] {
             menu.addAction(UIAlertAction(title: example, style: .default) { [weak self] _ in
                 self?.script.insertText(example)
             })

@@ -18,6 +18,7 @@ public actor CompanionYouTubeAudio {
         let arguments: [String]
         let bin: URL
         var timeout: TimeInterval = 120
+        var downloadDirectory: URL?
     }
 
     struct Metadata: Sendable {
@@ -53,6 +54,12 @@ public actor CompanionYouTubeAudio {
         let details = try Self.metadata(info, video: video)
         try await metadata(details)
         try await Self.transcode(tools: tools, url: url, output: output, progress: progress)
+    }
+
+    func downloadVideo(_ url: URL, job: UUID, vaultRoot: URL) async throws -> String {
+        if toolchain == nil { await refreshCapability() }
+        guard let tools = toolchain else { throw MusicFileError("Install yt-dlp and ffmpeg on Luna Mac.") }
+        return try await CompanionVideoDownload.save(url, job: job, root: vaultRoot, tools: tools, run: runner)
     }
 
     private static let arguments = ["--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-warnings",
@@ -190,10 +197,17 @@ public actor CompanionYouTubeAudio {
             try Task.checkCancellation(); try process.run()
             let deadline = Date().addingTimeInterval(command.timeout)
             var interrupted = false
+            var nextDiskCheck = Date.distantPast
             while process.isRunning {
                 let size = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 let errorSize = (try? errors.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                if Task.isCancelled || Date() > deadline || size > 4 * 1024 * 1024 || errorSize > 1024 * 1024 {
+                let now = Date()
+                var exceedsStorage = false
+                if let directory = command.downloadDirectory, now >= nextDiskCheck {
+                    exceedsStorage = CompanionVideoDownload.exceedsStorage(in: directory)
+                    nextDiskCheck = now.addingTimeInterval(1)
+                }
+                if Task.isCancelled || now > deadline || size > 4 * 1024 * 1024 || errorSize > 1024 * 1024 || exceedsStorage {
                     interrupted = true; process.terminate()
                     try? await Task.sleep(for: .milliseconds(200))
                     if process.isRunning { kill(process.processIdentifier, SIGKILL) }
@@ -205,7 +219,9 @@ public actor CompanionYouTubeAudio {
             guard !interrupted, process.terminationStatus == 0 else {
                 // Do not send signed media URLs, headers or tool diagnostics to
                 // the phone/UI. yt-dlp output is diagnostic data, not copy.
-                throw MusicFileError("YouTube audio couldn’t be fetched on the Mac. Try again later.")
+                throw MusicFileError(command.downloadDirectory == nil
+                    ? "YouTube audio couldn’t be fetched on the Mac. Try again later."
+                    : "Luna Mac couldn’t download the file.")
             }
             return try Data(contentsOf: output)
         }

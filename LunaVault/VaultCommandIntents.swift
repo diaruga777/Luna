@@ -170,7 +170,7 @@ struct MacCommandResultQuery: EntityQuery {
 
 struct RunMacCommandIntent: AppIntent {
     static let title: LocalizedStringResource = "Run Command"
-    static let description = IntentDescription("Run a Bash script. Arguments become $1, $2 and so on. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for attached files and declared outputs. Write an optional text result to $LUNA_RESULT_TEXT.")
+    static let description = IntentDescription("Run a script with optional file inputs and outputs. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for the first file in each list.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Bash Script", inputOptions: .init(keyboardType: .asciiCapable,

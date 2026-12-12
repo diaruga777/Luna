@@ -82,7 +82,7 @@ public actor CompanionCommandService {
             reply.job = try reserve(key(id), manifest: manifest)
         case .reserveNamed(let id, let command):
             guard vaultRoot != nil else { throw Command.Failure("Select a folder in Luna Mac first.") }
-            _ = try Self.podcastVideo(command)
+            _ = try Self.namedCommand(command)
             let manifest = Command.Manifest(script: command, arguments: [], inputs: [], outputs: [])
             reply.job = try reserve(key(id), manifest: manifest, named: true)
         case .submit(let id):
@@ -224,21 +224,37 @@ public actor CompanionCommandService {
         return record.snapshot
     }
 
-    static func podcastVideo(_ command: String) throws -> String {
+    enum NamedCommand: Equatable {
+        case podcast(String)
+        case download(URL)
+    }
+
+    static func namedCommand(_ command: String) throws -> NamedCommand {
         guard command.utf8.count <= 4096, !command.utf8.contains(0) else {
             throw Command.Failure("The Mac command is too long or invalid.")
         }
         let parts = command.split(whereSeparator: \.isWhitespace)
-        guard parts.first == "podcast" else { throw Command.Failure("Unknown Mac command.") }
-        guard parts.count == 2, let video = YouTubeAudioURL.videoID(String(parts[1])) else {
-            throw Command.Failure("Use podcast followed by one YouTube video link.")
+        guard parts.count == 2 else { throw Command.Failure("Invalid Mac command.") }
+        let input = String(parts[1])
+        switch parts[0] {
+        case "podcast":
+            guard let video = YouTubeAudioURL.videoID(input) else {
+                throw Command.Failure("This YouTube link is invalid.")
+            }
+            return .podcast(video)
+        case "download":
+            guard let url = CompanionVideoDownload.source(input) else {
+                throw Command.Failure("This download link is unsupported or invalid.")
+            }
+            return .download(url)
+        default:
+            throw Command.Failure("Unknown Mac command.")
         }
-        return video
     }
 
     private func startNamed(_ key: Key, record initial: Record, vaultRoot: URL,
                             paired: @escaping @Sendable () -> Bool) throws {
-        let video = try Self.podcastVideo(initial.manifest.script)
+        let command = try Self.namedCommand(initial.manifest.script)
         var record = initial
         record.snapshot.state = .running
         try save(record, key: key)
@@ -254,15 +270,21 @@ public actor CompanionCommandService {
                 namedRuns[key] = nil
             }
             do {
-                let (episode, digest) = try await CompanionPodcasts.shared.download(video: video, job: key.id, vaultRoot: vaultRoot) {
-                    await self.namedStatus($0, key: key)
+                switch command {
+                case .podcast(let video):
+                    let (episode, digest) = try await CompanionPodcasts.shared.download(video: video, job: key.id, vaultRoot: vaultRoot) {
+                        await self.namedStatus($0, key: key)
+                    }
+                    record.episode = episode
+                    record.snapshot.artifacts = [.init(id: key.id, name: Self.artifactName(episode.file.title),
+                        size: episode.file.size ?? 0, digest: digest)]
+                    record.snapshot.resultText = "Saved to Podcasts."
+                case .download(let source):
+                    let path = try await CompanionYouTubeAudio.shared.downloadVideo(source, job: key.id, vaultRoot: vaultRoot)
+                    record.snapshot.resultText = path
                 }
-                record.episode = episode
-                record.snapshot.artifacts = [.init(id: key.id, name: Self.artifactName(episode.file.title),
-                    size: episode.file.size ?? 0, digest: digest)]
                 record.snapshot.state = .succeeded
                 record.snapshot.exitCode = 0
-                record.snapshot.resultText = "Saved to Podcasts."
                 record.snapshot.message = nil
             } catch {
                 record.snapshot.state = error is CancellationError ? .cancelled : .failed

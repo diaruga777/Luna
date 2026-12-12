@@ -114,6 +114,20 @@ collected files to a later action. The wait defaults to 30 seconds and can
 be set from 1 to 120 seconds. Commands can keep running after the action
 returns.
 
+### Luna Mac named commands
+
+Enter these in **Send Mac Command** in Vault or Shortcuts on a paired device.
+Luna Mac needs `yt-dlp` and `ffmpeg` installed through Homebrew. Each command
+accepts one HTTP or HTTPS link. Source availability depends on yt-dlp and the
+publisher.
+
+- `download <url>` saves a complete video with audio when available. It accepts
+  video page links and direct media links. Vault can browse the completed file
+  in **Downloads** inside the Mac's shared folder. The command result gives
+  its relative path.
+- `podcast <YouTube URL>` saves an MP3 into **Podcasts** in the shared folder.
+  Luna Music discovers and queues it when the Mac marks it ready.
+
 ### Command implementation
 
 A verified pairing selects the existing authenticated command service,

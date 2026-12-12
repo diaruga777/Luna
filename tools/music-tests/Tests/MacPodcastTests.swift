@@ -7,12 +7,40 @@ final class MacPodcastTests: XCTestCase {
         let id = "dQw4w9WgXcQ"
         for url in ["https://youtu.be/\(id)?si=test", "https://www.youtube.com/watch?v=\(id)&list=abc",
                     "https://m.youtube.com/shorts/\(id)"] {
-            XCTAssertEqual(try CompanionCommandService.podcastVideo("podcast \(url)"), id)
+            XCTAssertEqual(try CompanionCommandService.namedCommand("podcast \(url)"), .podcast(id))
         }
         for command in ["", "printf test", "podcast https://example.com/\(id)",
                         "podcast https://youtu.be/\(id) --help", "podcast https://youtu.be@elsewhere.test/\(id)"] {
-            XCTAssertThrowsError(try CompanionCommandService.podcastVideo(command))
+            XCTAssertThrowsError(try CompanionCommandService.namedCommand(command))
         }
+    }
+
+    func testFullVideoDownloadPublishesOnlyTheCompletedFileToVault() async throws {
+        let root = try temporary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try XCTUnwrap(URL(string: "https://www.tiktok.com/@user/video/123"))
+        XCTAssertEqual(try CompanionCommandService.namedCommand("download \(source)"), .download(source))
+        for rejected in ["download --help", "download file:///tmp/example.mp4",
+                         "download https://127.0.0.1/example.mp4", "download \(source) --exec"] {
+            XCTAssertThrowsError(try CompanionCommandService.namedCommand(rejected))
+        }
+        let job = UUID()
+        let executable = URL(fileURLWithPath: "/usr/bin/false")
+        let tools = CompanionYouTubeAudio.Toolchain(brew: executable, ytDLP: executable,
+            ffmpeg: executable, bin: executable.deletingLastPathComponent())
+        let path = try await CompanionVideoDownload.save(source, job: job, root: root, tools: tools) { command in
+            XCTAssertEqual(Array(command.arguments.suffix(2)), ["--", source.absoluteString])
+            let staging = try XCTUnwrap(command.downloadDirectory)
+            XCTAssertTrue(staging.lastPathComponent.hasPrefix("."))
+            let output = staging.appendingPathComponent("Fixture.mp4")
+            try Data([42]).write(to: output)
+            return Data((output.path + "\n").utf8)
+        }
+        XCTAssertEqual(path, "Downloads/Fixture-\(job.uuidString).mp4")
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(path)), Data([42]))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Downloads").path),
+                       ["Fixture-\(job.uuidString).mp4"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Podcasts").path))
     }
 
     func testFolderReadAndIdempotentVersionCheckedDeletion() async throws {

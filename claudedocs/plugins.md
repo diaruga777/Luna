@@ -157,6 +157,11 @@ and cookies. Capture has at most ten seconds and cannot extend the request deadl
 a stalled capture stops the spinner, shows the timeout message and offers Safari.
 Late capture callbacks leave that timeout state intact.
 
+Fortune's article continuation can be wrapped in an active paywall element
+even when its paragraphs are present in the response. Both web and publisher
+access use `docs/plugins/lib/fortune.js` to preserve that prose. A wrapper
+containing only a subscription prompt still goes through publisher recovery.
+
 Secondary paths audited and gated: inline/RSVP/rabbit-hole article loading, article
 refresh, archive unlock and unattended recovery, artwork/favicon backfill, recent
 URL identity/listing filters, platform-specific external-open ladders, seller UI,

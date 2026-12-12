@@ -47,6 +47,35 @@ for(const suppliedPage of [true,false]) {
     assert.deepEqual(requests,suppliedPage?[]:[beastURL]);
 }
 const shape=plugin('publisher-access',async()=>({ok:false}));
+// Fortune can wrap delivered continuation paragraphs in its active paywall.
+const fortuneContinuation = '<div class="paywall paywallActive">' +
+    '<p>First continuation. ' + 'Public fixture prose for the next section. '.repeat(4) + '</p>' +
+    '<h2>What comes next</h2><p>Last continuation. ' + 'Public fixture prose for the final section. '.repeat(4) +
+    '<a href="/news/">Source link</a></p></div>';
+const fortuneHTML = '<html><head><title>Fortune fixture</title></head><body><article>' +
+    '<p>' + 'Introductory text outside the continuation. '.repeat(10) + '</p>' +
+    fortuneContinuation + '</article></body></html>';
+for (const [pluginName, url] of [
+    ['web', 'https://fortune.com/2025/06/16/sample-story/'],
+    ['publisher-access', 'https://www.fortune.com/article/sample-story/'],
+]) {
+    const publisher = plugin(pluginName, async req => {
+        assert.equal(req.url, url);
+        return {ok: true, text: fortuneHTML, url};
+    });
+    const answer = await publisher.hooks.ingest({url, context: 'share', reason: 'save'});
+    assert.equal(answer?.title, 'Fortune fixture');
+    assert.match(answer.html, /Introductory text[\s\S]+First continuation[\s\S]+What comes next[\s\S]+Last continuation/);
+    assert.match(answer.html, /href="\/news\/"/);
+}
+const fortuneTeaser = fortuneHTML.replace(fortuneContinuation,
+    '<div class="paywall paywallActive"><p>Subscribe to continue reading.</p></div>');
+const fortuneWeb = plugin('web', async () => ({ok: true, text: fortuneTeaser}));
+assert.equal(await fortuneWeb.hooks.ingest({url: 'https://fortune.com/article/sample-story/'}), null);
+const otherPublisher = plugin('web', async () => ({ok: true, text: fortuneHTML}));
+const otherArticle = await otherPublisher.hooks.ingest({url: 'https://notfortune.com/article/sample-story/'});
+assert(!otherArticle?.html.includes('Last continuation'));
+
 // New Yorker's JSON-LD omits the intro while the DOM labels later prose paywall.
 const newYorkerURL='https://www.newyorker.com/magazine/2026/10/05/cookie-monster-tries-to-meet-his-ai-mandate';
 const newYorkerHTML=read('LunaTests/Fixtures/Plugins/newyorker-paywall-paragraphs.html');

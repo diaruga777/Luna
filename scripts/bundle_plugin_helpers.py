@@ -6,7 +6,7 @@ for path in [*(root / 'LunaLibraries/Sources/LunaBundledPlugins/Plugins').glob('
              *(root / 'docs/plugins/ingest').glob('*.js'),
              *(root / 'docs/plugins/media').glob('*.js'), root / 'LunaAction/GetURL.js']:
     source = path.read_text()
-    for name in ['web', 'newyorker', 'retail-data', 'shop', 'access-data', 'access', 'nytimes-gift']:
+    for name in ['web', 'newyorker', 'fortune', 'retail-data', 'shop', 'access-data', 'access', 'nytimes-gift']:
         tag = name.upper().replace('-', '_')
         start, end = f'// BEGIN BUNDLED {tag} HELPER', f'// END BUNDLED {tag} HELPER'
         if start not in source: continue

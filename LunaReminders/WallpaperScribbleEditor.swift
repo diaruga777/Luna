@@ -1,97 +1,149 @@
+import PhotosUI
+import UniformTypeIdentifiers
 import UIKit
 
-final class WallpaperScribbleEditor: UIViewController, UIColorPickerViewControllerDelegate {
-    private let canvas: Canvas
-    private let colors: [(UIColor, String)]
-    private let onSave: (UIImage) -> Void
-    private weak var colorRow: WallpaperColorRow?
-
-    init(background: UIImage?, colors: [(UIColor, String)], onSave: @escaping (UIImage) -> Void) {
-        canvas = Canvas(background: background, ink: colors.first?.0 ?? .white)
-        self.colors = colors
-        self.onSave = onSave
-        super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .overFullScreen
-        modalTransitionStyle = .crossDissolve
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Use init(background:colors:onSave:)") }
+final class WallpaperScribbleEditor: UIViewController, UIColorPickerViewControllerDelegate, PHPickerViewControllerDelegate {
+    private let canvas = Canvas(background: nil, ink: .white)
+    private var colorRow: WallpaperColorRow?
+    private let undo = UIButton(configuration: .gray())
+    private var pendingImage: UUID?
+    private var backgroundSettings: ReminderWallpaperSettings?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.accessibilityViewIsModal = true
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.32)
-        let backdrop = UIControl()
-        backdrop.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
-        backdrop.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(backdrop)
-
-        var closeConfiguration = UIButton.Configuration.gray()
-        closeConfiguration.cornerStyle = .capsule
-        closeConfiguration.image = UIImage(systemName: "xmark",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold))
-        closeConfiguration.baseForegroundColor = .secondaryLabel
-        closeConfiguration.contentInsets = .zero
-        let close = UIButton(configuration: closeConfiguration, primaryAction: UIAction { [weak self] _ in self?.close() })
-        close.accessibilityLabel = String(localized: "Save Scribble")
-        close.accessibilityIdentifier = "wallpaper-scribble-save"
-        close.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        close.heightAnchor.constraint(equalTo: close.widthAnchor).isActive = true
-        let heading = ReminderForm.label(String(localized: "Scribble"))
-        heading.accessibilityTraits.insert(.header)
-        let header = UIStackView(arrangedSubviews: [heading, close])
-        header.alignment = .center
-        header.spacing = 12
-
+        canvas.accessibilityIdentifier = "wallpaper-scribble-canvas"
+        canvas.accessibilityLabel = String(localized: "Drawing Canvas")
+        canvas.isAccessibilityElement = true
+        canvas.layer.cornerRadius = 24
+        canvas.layer.cornerCurve = .continuous
+        canvas.clipsToBounds = true
+        canvas.artwork = WallpaperScribble.load()?.image
+        canvas.onChange = { [weak self] in self?.save() }
+        let colors = WallpaperPalette.suggestions(over: updateBackground())
+        canvas.ink = colors.first?.0 ?? .white
         let palette = WallpaperColorRow(title: String(localized: "Ink Color"), colors: colors, selected: canvas.ink) {
             [weak self] color in self?.canvas.ink = color
         }
         palette.setCustomAction { [weak self] in self?.pickColor() }
         colorRow = palette
 
-        canvas.accessibilityIdentifier = "wallpaper-scribble-canvas"
-        canvas.accessibilityLabel = String(localized: "Drawing Canvas")
-        canvas.isAccessibilityElement = true
-        canvas.layer.cornerRadius = 16
-        canvas.layer.cornerCurve = .continuous
-        canvas.clipsToBounds = true
-
-        let card = ReminderForm.panel([header, canvas, palette], spacing: 10)
-        card.backgroundColor = .secondarySystemGroupedBackground
-        card.layer.cornerRadius = 28
-        card.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(card)
-
-        let guide = view.safeAreaLayoutGuide
-        let preferredWidth = canvas.widthAnchor.constraint(equalToConstant: 440)
-        preferredWidth.priority = .defaultHigh
+        undo.isEnabled = false
+        undo.configuration?.image = UIImage(systemName: "arrow.uturn.backward")
+        undo.accessibilityLabel = String(localized: "Undo Stroke")
+        undo.addAction(UIAction { [weak self] _ in self?.canvas.undo() }, for: .primaryActionTriggered)
+        let photo = UIButton(configuration: .gray(), primaryAction: UIAction(image: UIImage(systemName: "photo")) {
+            [weak self] _ in self?.pickImage()
+        })
+        photo.accessibilityLabel = String(localized: "Pick Image")
+        photo.accessibilityIdentifier = "wallpaper-scribble-photo"
+        let clear = UIButton(configuration: .gray(), primaryAction: UIAction(image: UIImage(systemName: "trash")) {
+            [weak self] _ in self?.confirmClear()
+        })
+        clear.accessibilityLabel = String(localized: "Clear Drawing")
+        let tools = UIStackView(arrangedSubviews: [undo, photo, clear])
+        tools.spacing = 16
+        for button in [undo, photo, clear] {
+            button.configuration?.cornerStyle = .capsule
+            button.widthAnchor.constraint(equalToConstant: 48).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        }
+        let stack = UIStackView(arrangedSubviews: [canvas, palette, tools])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        let width = canvas.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -32)
+        width.priority = .defaultHigh
+        let paletteWidth = palette.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -40)
+        paletteWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            backdrop.topAnchor.constraint(equalTo: view.topAnchor),
-            backdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            backdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            backdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            card.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
-            card.leadingAnchor.constraint(greaterThanOrEqualTo: guide.leadingAnchor, constant: 16),
-            card.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor, constant: -16),
-            card.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor, constant: 12),
-            card.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor, constant: -12),
-            preferredWidth,
-            canvas.heightAnchor.constraint(equalTo: canvas.widthAnchor)
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: view.topAnchor, constant: 8),
+            canvas.heightAnchor.constraint(equalTo: canvas.widthAnchor),
+            canvas.widthAnchor.constraint(lessThanOrEqualToConstant: 640), width,
+            paletteWidth,
+            palette.widthAnchor.constraint(lessThanOrEqualToConstant: 440)
         ])
     }
 
-    override func accessibilityPerformEscape() -> Bool {
-        close()
-        return true
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard let image = updateBackground() else { return }
+        colorRow?.updateColors(WallpaperPalette.suggestions(over: image).map(\.0), selected: canvas.ink)
     }
 
-    private func close() {
-        guard !isBeingDismissed else { return }
-        let drawing = canvas.drawing()
-        dismiss(animated: true) { [onSave] in
-            if let drawing { onSave(drawing) }
+    private func updateBackground() -> UIImage? {
+        let settings = ReminderWallpaperSettings.load() ?? .init()
+        guard backgroundSettings != settings else { return nil }
+        backgroundSettings = settings
+        let pixels = ReminderWallpaper.portraitPixels(for: ReminderWallpaper.deviceScreen)
+        let size = CGSize(width: 640, height: 640 * pixels.height / pixels.width)
+        let background = ReminderWallpaper.render(nil, pixels: size, settings: settings,
+                                                  photo: settings.background == .photo ? ReminderWallpaperPhoto.load() : nil)
+        canvas.background = background?.cgImage.flatMap { image -> UIImage? in
+            let frame = ReminderWallpaper.contentFrame(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let side = min(frame.width, frame.height)
+            let rect = CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
+            return image.cropping(to: rect).map { UIImage(cgImage: $0) }
+        }
+        return background
+    }
+
+    private func save() {
+        pendingImage = nil
+        undo.isEnabled = canvas.canUndo
+        do {
+            if let drawing = canvas.drawing() {
+                guard let data = drawing.pngData() else { throw ReminderProblem.invalidNoteImage }
+                try WallpaperScribble.save(data)
+            } else {
+                try WallpaperScribble.clear()
+            }
+            ReminderChangeNotifications.wallpaperDidChange()
+        } catch { presentReminderError(error) }
+    }
+
+    private func confirmClear() {
+        let alert = UIAlertController(title: String(localized: "Clear Drawing?"), message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Clear"), style: .destructive) { [weak self] _ in
+            self?.canvas.artwork = nil
+            self?.save()
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        present(alert, animated: true)
+    }
+
+    private func pickImage() {
+        var configuration = PHPickerConfiguration()
+        configuration.filter = .images
+        configuration.preferredAssetRepresentationMode = .current
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider else { return }
+        let request = UUID()
+        pendingImage = request
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, _ in
+            let source = url.flatMap(ReminderWallpaperPhoto.downsample)
+            let artwork = source.map(WallpaperScribble.init)
+            let data = source.flatMap { UIImage(cgImage: $0).pngData() }
+            Task { @MainActor [weak self] in
+                guard let self, pendingImage == request else { return }
+                pendingImage = nil
+                do {
+                    guard let artwork, let data else { throw ReminderProblem.invalidNoteImage }
+                    try WallpaperScribble.save(data)
+                    canvas.artwork = artwork.image
+                    undo.isEnabled = false
+                    ReminderChangeNotifications.wallpaperDidChange()
+                } catch { presentReminderError(error) }
+            }
         }
     }
 
@@ -116,7 +168,17 @@ final class WallpaperScribbleEditor: UIViewController, UIColorPickerViewControll
         }
 
         private static let side: CGFloat = 512
-        private let background: UIImage?
+        var background: UIImage? { didSet { setNeedsDisplay() } }
+        var artwork: UIImage? { didSet { strokes.removeAll(); setNeedsDisplay() } }
+        var onChange: (() -> Void)?
+        var canUndo: Bool { !strokes.isEmpty }
+
+        func undo() {
+            guard canUndo else { return }
+            strokes.removeLast()
+            setNeedsDisplay()
+            onChange?()
+        }
         private var strokes: [Stroke] = []
         var ink: UIColor
 
@@ -153,6 +215,11 @@ final class WallpaperScribbleEditor: UIViewController, UIColorPickerViewControll
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             touchesMoved(touches, with: event)
+            onChange?()
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            undo()
         }
 
         private func location(of touch: UITouch) -> CGPoint {
@@ -168,6 +235,12 @@ final class WallpaperScribbleEditor: UIViewController, UIColorPickerViewControll
         }
 
         private func drawStrokes() {
+            if let artwork {
+                let scale = Self.side / max(artwork.size.width, artwork.size.height)
+                let size = CGSize(width: artwork.size.width * scale, height: artwork.size.height * scale)
+                artwork.draw(in: CGRect(x: (Self.side - size.width) / 2, y: (Self.side - size.height) / 2,
+                                        width: size.width, height: size.height))
+            }
             for stroke in strokes {
                 stroke.color.setStroke()
                 stroke.path.stroke()
@@ -175,7 +248,7 @@ final class WallpaperScribbleEditor: UIViewController, UIColorPickerViewControll
         }
 
         func drawing() -> UIImage? {
-            guard !strokes.isEmpty else { return nil }
+            guard !strokes.isEmpty else { return artwork }
             let format = UIGraphicsImageRendererFormat()
             format.scale = 2
             return UIGraphicsImageRenderer(size: CGSize(width: Self.side, height: Self.side), format: format).image { _ in

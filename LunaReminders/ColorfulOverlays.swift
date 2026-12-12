@@ -234,7 +234,6 @@ final class ColorfulDrawer: UIView {
         }
         divider()
         row(String(localized: "Settings"), "gearshape") { [weak self] in self?.openSettings() }
-        row(String(localized: "Close Calendar"), "chevron.down") { [weak workspace] in workspace?.closeCalendar() }
         panel.contentSize = CGSize(width: width, height: y + safeAreaInsets.bottom + 20)
     }
 

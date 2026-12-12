@@ -1,31 +1,52 @@
 import UIKit
 
 final class RemindersTabBarController: UITabBarController, UITabBarControllerDelegate {
-    let home = RemindersHomeViewController()
-    private let reminders: UINavigationController
-    private let calendar = UIViewController()
-    private let wallpaper: UINavigationController
-    private let wallpaperGlow = WallpaperShortcutsGlow()
-    private var wallpaperTapCount = 0
+    private let screen: UIScreen
+    private let general = WallpaperSettingsController()
+    private lazy var settings = UINavigationController(rootViewController: general)
+    private let settingsGlow = WallpaperShortcutsGlow()
+    private var settingsTapCount = 0
 
     init(screen: UIScreen) {
-        reminders = UINavigationController(rootViewController: home)
-        wallpaper = UINavigationController(rootViewController: ReminderWallpaperPreview(store: .shared, screen: screen))
+        self.screen = screen
         super.init(nibName: nil, bundle: nil)
+        settings.navigationBar.prefersLargeTitles = true
+        settings.tabBarItem = UITabBarItem(title: String(localized: "Settings"),
+                                           image: UIImage(systemName: "gearshape"), tag: 2)
+        settings.tabBarItem.accessibilityIdentifier = "home-settings"
+        general.onSelect = { [weak self] mode in
+            guard let self else { return }
+            do {
+                try ReminderWallpaperSettings.select(mode)
+                configureTabs(mode)
+                selectedViewController = settings
+                updateDiscovery()
+            } catch { settings.presentReminderError(error) }
+        }
+        configureTabs(ReminderWallpaperSettings.load()?.mode ?? .reminders)
+        tabBarMinimizeBehavior = .never
+        delegate = self
+    }
 
-        reminders.tabBarItem = UITabBarItem(title: String(localized: "Reminders"),
-                                            image: UIImage(systemName: "checklist"), tag: 0)
-        reminders.tabBarItem.accessibilityIdentifier = "home-reminders"
+    private func configureTabs(_ mode: ReminderWallpaperSettings.ContentMode) {
+        general.mode = mode
+        let content: UINavigationController
+        switch mode {
+        case .reminders: content = UINavigationController(rootViewController: RemindersHomeViewController())
+        case .calendar: content = CalendarWorkspace()
+        case .note, .scribble: content = UINavigationController(rootViewController: WallpaperNoteController())
+        case .wordOfDay:
+            content = UINavigationController(rootViewController: DailyWallpaperController())
+            content.navigationBar.prefersLargeTitles = true
+        }
+        content.tabBarItem = UITabBarItem(title: mode.displayName, image: UIImage(systemName: mode.symbol),
+                                         tag: 10 + (ReminderWallpaperSettings.ContentMode.editorModes.firstIndex(of: mode) ?? 0))
+        content.tabBarItem.accessibilityIdentifier = "home-\(mode.rawValue)"
+        let wallpaper = UINavigationController(rootViewController: ReminderWallpaperPreview(store: .shared, screen: screen))
         wallpaper.tabBarItem = UITabBarItem(title: String(localized: "Wallpaper"),
                                             image: UIImage(systemName: "photo"), tag: 1)
         wallpaper.tabBarItem.accessibilityIdentifier = "home-wallpaper"
-        wallpaper.tabBarItem.badgeColor = .systemRed
-        calendar.tabBarItem = UITabBarItem(title: String(localized: "Calendar"),
-                                          image: UIImage(systemName: "calendar"), tag: 2)
-        calendar.tabBarItem.accessibilityIdentifier = "home-calendar"
-        viewControllers = [reminders, calendar, wallpaper]
-        tabBarMinimizeBehavior = .never
-        delegate = self
+        viewControllers = [content, wallpaper, settings]
     }
 
     @available(*, unavailable)
@@ -33,7 +54,7 @@ final class RemindersTabBarController: UITabBarController, UITabBarControllerDel
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.addSubview(wallpaperGlow)
+        view.addSubview(settingsGlow)
         NotificationCenter.default.addObserver(self, selector: #selector(updateDiscovery),
                                                name: WallpaperShortcutsDiscovery.didUpdate, object: nil)
         updateDiscovery()
@@ -41,51 +62,46 @@ final class RemindersTabBarController: UITabBarController, UITabBarControllerDel
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !WallpaperShortcutsDiscovery.hasSeen, !isTabBarHidden,
+        guard !WallpaperShortcutsDiscovery.hasSeen(general.mode), !isTabBarHidden,
               (selectedViewController as? UINavigationController)?.topViewController?.hidesBottomBarWhenPushed != true,
-              let itemFrame = wallpaper.tabBarItem.frame(in: view), !itemFrame.isEmpty,
+              let itemFrame = settings.tabBarItem.frame(in: view), !itemFrame.isEmpty,
               view.bounds.intersects(itemFrame) else {
-            wallpaperGlow.isHighlighted = false
+            settingsGlow.isHighlighted = false
             return
         }
-        wallpaperGlow.frame = itemFrame.insetBy(dx: 6, dy: 4)
-        view.bringSubviewToFront(wallpaperGlow)
-        wallpaperGlow.isHighlighted = true
+        settingsGlow.frame = itemFrame.insetBy(dx: 6, dy: 4)
+        view.bringSubviewToFront(settingsGlow)
+        settingsGlow.isHighlighted = true
     }
 
-    func showReminders() {
-        wallpaperTapCount = 0
-        if presentedViewController is CalendarWorkspace { dismiss(animated: false) }
-        selectedViewController = reminders
-        reminders.popToRootViewController(animated: false)
-    }
-
-    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
-        guard viewController === calendar else { return true }
-        wallpaperTapCount = 0
-        let workspace = CalendarWorkspace()
-        workspace.modalPresentationStyle = .fullScreen
-        present(workspace, animated: true)
-        return false
+    func remindersHome(resetNavigation: Bool) -> RemindersHomeViewController? {
+        guard let reminders = viewControllers?.first as? UINavigationController,
+              let home = reminders.viewControllers.first as? RemindersHomeViewController else { return nil }
+        if resetNavigation {
+            settingsTapCount = 0
+            selectedViewController = reminders
+            reminders.popToRootViewController(animated: false)
+        }
+        return home
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        guard viewController === wallpaper, WallpaperShortcutsDiscovery.hasSeen else {
-            wallpaperTapCount = 0
+        guard viewController === settings, WallpaperShortcutsDiscovery.hasSeen(general.mode) else {
+            settingsTapCount = 0
             return
         }
-        wallpaperTapCount += 1
-        if wallpaperTapCount == 5 {
-            wallpaperTapCount = 0
-            WallpaperShortcutsDiscovery.reset()
+        settingsTapCount += 1
+        if settingsTapCount == 5 {
+            settingsTapCount = 0
+            WallpaperShortcutsDiscovery.reset(for: general.mode)
         }
     }
 
     @objc private func updateDiscovery() {
-        wallpaperTapCount = 0
-        let hasNewShortcuts = !WallpaperShortcutsDiscovery.hasSeen
-        wallpaper.tabBarItem.badgeValue = hasNewShortcuts ? "" : nil
-        wallpaper.tabBarItem.accessibilityValue = hasNewShortcuts ? String(localized: "New Wallpaper Shortcuts") : nil
+        settingsTapCount = 0
+        let hasNewShortcuts = !WallpaperShortcutsDiscovery.hasSeen(general.mode)
+        settings.tabBarItem.badgeValue = hasNewShortcuts ? "" : nil
+        settings.tabBarItem.accessibilityValue = hasNewShortcuts ? String(localized: "New Wallpaper Shortcuts") : nil
         view.setNeedsLayout()
     }
 }

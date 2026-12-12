@@ -36,7 +36,6 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
         view.backgroundColor = .systemBackground
         view.tintColor = .systemRed
         navigationBar.tintColor = .label
-        toolbar.tintColor = .label
         agenda.onError = { [weak self] error in
             if self?.presentedViewController == nil { self?.presentReminderError(error) }
         }
@@ -73,20 +72,16 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
         setNavigationBarHidden(colorful, animated: false)
         if allowed {
             if colorful {
-                setToolbarHidden(true, animated: false)
                 root = ColorfulCalendarController(workspace: self)
             } else { root = SystemCalendarController(workspace: self) }
         } else {
             root = CalendarPermissionController()
-            setToolbarHidden(true, animated: false)
         }
         setViewControllers([root], animated: false)
         reload()
     }
 
     func reload() { agenda.load(around: date, extended: extended, force: true) }
-
-    func closeCalendar() { dismiss(animated: true) }
 
     func newEvent(on day: Date, at time: Date? = nil, allDay: Bool = false) {
         let calendar = Calendar.current
@@ -166,9 +161,6 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
 private final class CalendarPermissionController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
-        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
         update()
     }
 

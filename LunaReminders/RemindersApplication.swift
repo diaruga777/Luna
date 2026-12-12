@@ -91,9 +91,24 @@ final class RemindersSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func remindersHome(resetNavigation: Bool = true) -> RemindersHomeViewController? {
-        guard let tabs = window?.rootViewController as? RemindersTabBarController else { return nil }
-        if resetNavigation { tabs.showReminders() }
-        return tabs.home
+        guard let root = window?.rootViewController else { return nil }
+        if let tabs = root as? RemindersTabBarController,
+           let home = tabs.remindersHome(resetNavigation: resetNavigation) { return home }
+        // Widget links and intents can open lists during onboarding or in another wallpaper mode.
+        if let navigation = root.presentedViewController as? UINavigationController,
+           let home = navigation.viewControllers.first as? RemindersHomeViewController {
+            if resetNavigation { navigation.popToRootViewController(animated: false) }
+            return home
+        }
+        let home = RemindersHomeViewController()
+        let navigation = UINavigationController(rootViewController: home)
+        home.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction {
+            [weak navigation] _ in navigation?.dismiss(animated: true)
+        })
+        var presenter = root
+        while let presented = presenter.presentedViewController { presenter = presented }
+        presenter.present(navigation, animated: false)
+        return home
     }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
@@ -101,10 +116,30 @@ final class RemindersSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = RemindersStyle.accent
-        window.rootViewController = RemindersTabBarController(screen: scene.screen)
+        if ReminderWallpaperSettings.load() == nil || UserDefaults.standard.bool(forKey: "wallpaper.showOnboarding") {
+            window.rootViewController = onboarding(screen: scene.screen)
+        } else {
+            window.rootViewController = RemindersTabBarController(screen: scene.screen)
+        }
         window.makeKeyAndVisible()
         self.window = window
         if let url = connectionOptions.urlContexts.first?.url { openWidgetURL(url) }
+    }
+
+    private func onboarding(screen: UIScreen) -> UIViewController {
+        let navigation = UINavigationController()
+        let picker = WallpaperTypePicker { [weak self, weak navigation] mode in
+            let setup = WallpaperShortcutsViewController(mode: mode) { [weak self, weak navigation] in
+                guard let window = self?.window else { return }
+                do {
+                    try ReminderWallpaperSettings.select(mode)
+                    window.rootViewController = RemindersTabBarController(screen: screen)
+                } catch { navigation?.presentReminderError(error) }
+            }
+            navigation?.pushViewController(setup, animated: true)
+        }
+        navigation.setViewControllers([picker], animated: false)
+        return navigation
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -114,9 +149,9 @@ final class RemindersSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func openWidgetURL(_ url: URL) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.scheme == ReminderWidgetInfo.url()?.scheme, components.host == "list",
-              let home = remindersHome(), ReminderStore.authorization == .fullAccess,
+              ReminderStore.authorization == .fullAccess,
               let id = components.queryItems?.first(where: { $0.name == "id" })?.value,
               (try? ReminderStore.shared.list(id: id)) != nil else { return }
-        home.open(.list(id))
+        remindersHome()?.open(.list(id))
     }
 }

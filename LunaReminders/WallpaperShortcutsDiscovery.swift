@@ -2,19 +2,22 @@ import UIKit
 
 @MainActor
 enum WallpaperShortcutsDiscovery {
-    private static let key = "wallpaper-shortcuts-seen"
+    private typealias Mode = ReminderWallpaperSettings.ContentMode
+    private static func key(for mode: Mode) -> String { "wallpaper-shortcuts-seen.\(mode.rawValue)" }
+
     static let didUpdate = Notification.Name("WallpaperShortcutsDiscoveryDidUpdate")
 
-    static var hasSeen: Bool { UserDefaults.standard.bool(forKey: key) }
+    static func hasSeen(_ mode: ReminderWallpaperSettings.ContentMode) -> Bool {
+        UserDefaults.standard.bool(forKey: key(for: mode))
+    }
 
-    static func markSeen() {
-        if !hasSeen { UserDefaults.standard.set(true, forKey: key) }
+    static func markSeen(for mode: ReminderWallpaperSettings.ContentMode) {
+        UserDefaults.standard.set(true, forKey: key(for: mode))
         NotificationCenter.default.post(name: didUpdate, object: nil)
     }
 
-    static func reset() {
-        guard hasSeen else { return }
-        UserDefaults.standard.removeObject(forKey: key)
+    static func reset(for mode: ReminderWallpaperSettings.ContentMode) {
+        UserDefaults.standard.removeObject(forKey: key(for: mode))
         NotificationCenter.default.post(name: didUpdate, object: nil)
     }
 }

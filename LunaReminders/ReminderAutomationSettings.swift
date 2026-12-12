@@ -13,7 +13,9 @@ final class ReminderAutomationSettings: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        String(localized: "In Shortcuts on iOS 27, choose Luna Wallpaper for the Notification trigger and filter for Luna.reminders.changed.")
+        let title = ReminderWallpaperSettings.load()?.mode == .wordOfDay
+            ? ReminderChangeNotifications.wordOfDayTitle : ReminderChangeNotifications.title
+        return String(localized: "In Shortcuts on iOS 27, choose Luna Wallpaper for the Notification trigger and filter for “\(title)”.")
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

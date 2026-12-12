@@ -18,6 +18,7 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
     private var timeline: SystemCalendarTimeline?
     private var list: SystemCalendarList?
     private var canvas = UIView()
+    private let actions = UIToolbar()
     private var zoomPoint: CGPoint?
     private var monthPoint: CGPoint?
     private let calendar = Calendar.current
@@ -44,10 +45,18 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
             } else { display(direction: 0, resetTime: true) }
         })
         today.accessibilityIdentifier = "calendar-today"
-        let close = item("chevron.down", "Close Calendar") { [weak self] in self?.workspace?.closeCalendar() }
         let calendars = item("calendar", "Calendars") { [weak self] in self?.sheet(inbox: false) }
         let inbox = item("tray", "Inbox") { [weak self] in self?.sheet(inbox: true) }
-        toolbarItems = [today, .flexibleSpace(), close, .flexibleSpace(), calendars, inbox]
+        actions.tintColor = .label
+        actions.items = [today, .flexibleSpace(), calendars, inbox]
+        actions.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(actions)
+        let guide = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            actions.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            actions.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            actions.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6)
+        ])
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwipe))
         edge.edges = .left
         view.addGestureRecognizer(edge)
@@ -57,13 +66,12 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(false, animated: false)
-        navigationController?.setToolbarHidden(search != nil, animated: false)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let top = view.safeAreaInsets.top
-        let bottom = search == nil ? view.bounds.height : view.keyboardLayoutGuide.layoutFrame.minY
+        let bottom = search == nil ? actions.frame.minY : view.keyboardLayoutGuide.layoutFrame.minY
         canvas.frame = CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, bottom - top))
         let height = grid != nil && list != nil ? min(417, canvas.bounds.height * 0.55) : 0
         grid?.frame = height == 0 ? canvas.bounds : CGRect(x: 0, y: 0, width: canvas.bounds.width, height: height)
@@ -167,7 +175,7 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
 
     private func back() {
         if search != nil { search = nil; display(); return }
-        if level == .year { workspace?.closeCalendar(); return }
+        guard level != .year else { return }
         let origin = level == .day ? zoomPoint : monthPoint
         level = level == .day ? .month : .year
         display(origin: origin, reverse: true)
@@ -189,7 +197,7 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
         let date = workspace.date
         let agenda = workspace.agenda
         workspace.extended = search != nil || (level == .day && dayStyle == .list)
-        workspace.setToolbarHidden(search != nil, animated: animated)
+        actions.isHidden = search != nil
         updateBar()
         if search == nil && level != .day {
             let grid = SystemCalendarGrid(date: date, year: level == .year, density: density, agenda: agenda)

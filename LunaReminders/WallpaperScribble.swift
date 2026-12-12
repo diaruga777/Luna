@@ -120,5 +120,9 @@ struct WallpaperScribble {
         try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    static func clear() throws {
+        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+    }
+
     private static var file: URL { ReminderWallpaperPhoto.folder.appending(path: "Scribble.png") }
 }

@@ -56,7 +56,7 @@ struct ReminderWallpaperSettings: Codable, Equatable {
         case reminders, note, scribble, calendar, wordOfDay
 
         // The standalone Scribble value is still used by existing shortcuts and saved settings.
-        static let editorModes: [Self] = [.reminders, .note, .calendar, .wordOfDay]
+        static let editorModes: [Self] = [.reminders, .calendar, .note, .wordOfDay]
 
         var label: String {
             switch self {
@@ -328,6 +328,15 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     }
 
     func sortOrder(fallback: ReminderOrder) -> Order { order ?? Order(fallback) }
+
+    @MainActor
+    static func select(_ mode: ContentMode) throws {
+        var settings = load() ?? Self()
+        settings.noteKind = settings.resolvedNoteKind
+        settings.contentMode = mode
+        try save(settings)
+        ReminderChangeNotifications.wallpaperDidChange()
+    }
 
     static func load(from defaults: UserDefaults = .standard) -> Self? {
         guard let data = defaults.data(forKey: key) else { return nil }

@@ -68,7 +68,7 @@ final class ColorfulCalendarController: UIViewController, UITextFieldDelegate {
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwipe))
         edge.edges = .left
         view.addGestureRecognizer(edge)
-        let close = UISwipeGestureRecognizer(target: self, action: #selector(closeCalendar))
+        let close = UISwipeGestureRecognizer(target: self, action: #selector(dismissOverlay))
         close.direction = .down
         bar.addGestureRecognizer(close)
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
@@ -248,11 +248,15 @@ final class ColorfulCalendarController: UIViewController, UITextFieldDelegate {
         go(next, slide: step)
     }
 
-    @objc private func closeCalendar() {
-        if searching { search(false) } else if picker != nil { togglePicker() } else { workspace?.closeCalendar() }
+    @objc private func dismissOverlay() {
+        if searching { search(false) } else if picker != nil { togglePicker() }
     }
 
-    override func accessibilityPerformEscape() -> Bool { closeCalendar(); return true }
+    override func accessibilityPerformEscape() -> Bool {
+        guard searching || picker != nil else { return false }
+        dismissOverlay()
+        return true
+    }
 
     @objc private func edgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
         if searching {

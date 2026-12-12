@@ -25,7 +25,7 @@ enum DailyWallpaperBlurb {
         var errorDescription: String? {
             switch self {
             case .unavailable: return String(localized: "Couldn’t load today’s wallpaper text. Try again later.")
-            case .missingCSV: return String(localized: "Choose a CSV file in the wallpaper editor.")
+            case .missingCSV: return String(localized: "Choose a CSV file in Daily Word.")
             case .invalidCSV: return String(localized: "Choose a UTF-8 CSV with one text entry per row. Put quotes around entries with commas or line breaks.")
             case .csvTooLarge: return String(localized: "Choose a CSV file smaller than 1 MB.")
             }

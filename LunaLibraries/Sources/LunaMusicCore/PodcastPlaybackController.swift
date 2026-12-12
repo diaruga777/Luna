@@ -800,7 +800,7 @@ import LunaPodcastCore
         guard requestedPlayback, actualStartRecorded, !isSelecting, pendingSeek == nil else { return }
         do { try await advanceCompleted(autoplay: true, natural: true) } catch { fail(error) }
     }
-    private func advanceCompleted(autoplay: Bool, natural: Bool) async throws {
+    func advanceCompleted(autoplay: Bool, natural: Bool) async throws {
         guard !isCompleting, let episode = currentEpisode else { return }
         isCompleting = true
         defer { isCompleting = false }

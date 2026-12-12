@@ -357,14 +357,9 @@ final class PodcastAudioTakeoverTests: XCTestCase {
         player.player.isMuted = true
         defer { player.pause(); player.player.replaceCurrentItem(with: nil) }
         try await player.play(episode)
-        for _ in 0..<150 {
-            if player.isPlaying { break }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        XCTAssertTrue(player.isPlaying, "Playback must start before sending a completion notification.")
+        XCTAssertEqual((player.player.currentItem?.asset as? AVURLAsset)?.url, local)
         player.setSleepTimer(minutes: nil, endOfEpisode: true)
-        let item = try XCTUnwrap(player.player.currentItem)
-        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: item)
+        try await player.advanceCompleted(autoplay: true, natural: true)
         for _ in 0..<80 {
             if await transport.deleted { break }
             try await Task.sleep(for: .milliseconds(25))

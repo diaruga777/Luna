@@ -9,9 +9,8 @@
 //
 // Implemented: `html` (linkedom), `crypto`, `storage`, `settings`, `files`
 // (an in-memory map — `fetch`'s multipart `file` parts and `as: "file"`
-// resolve through it same as the app), `fetch` and `downloads` (fed from
-// `config.downloads`, since there is no real download engine or saves
-// database here). `browser` is declared when requested but always rejects
+// resolve through it same as the app), and `fetch`. `browser` is declared
+// when requested but always rejects
 // `unavailable-here` — there is no page to run a challenge detector against
 // outside a real WebKit process. Other declared capabilities without a
 // Node implementation reject unavailable-here, just like the native host.
@@ -879,12 +878,11 @@ function makeSettings(values, schema) {
 // ----------------------------------------------------------------- bridge
 
 /// `config`: `{ pluginId, version, locale, languages?: string[], capabilities:
-/// string[], fetchImpl?, storage?, settings?, settingsSchema?, downloads? }`.
+/// string[], fetchImpl?, storage?, settings?, settingsSchema? }`.
 /// `languages` defaults to `[locale || "en"]` when omitted. `fetchImpl` lets
 /// `run.mjs --fixture` answer `luna.fetch` from recorded files instead of the
 /// network; `settings` is the stored-value `Map` and `settingsSchema` the
-/// manifest's `settings` array those values are read against; `downloads` is
-/// the fixed `DownloadJob[]` `luna.downloads` reads.
+/// manifest's `settings` array those values are read against.
 export function createBridge(config = {}) {
   const capabilities = new Set(config.capabilities || []);
   let registeredHooks = null;
@@ -1040,28 +1038,6 @@ export function createBridge(config = {}) {
       return luna.html.parse(response.text ?? "", response.url || String(url));
     };
     luna.fetch = lunaFetch;
-  }
-
-  // In-memory, fed from `config.downloads` (a `DownloadJob[]`) — the harness
-  // has no real download engine or saves database to read, so a fixture
-  // supplies whatever jobs `classify`/`ingest` should see.
-  if (capabilities.has("downloads")) {
-    const jobs = config.downloads || [];
-    const uuidPattern =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    luna.downloads = {
-      jobs: async () => jobs,
-      job: async (saveId) => {
-        if (typeof saveId !== "string" || !uuidPattern.test(saveId)) {
-          throw new LunaError(
-            "bad-argument",
-            "luna.downloads.job needs a save id",
-          );
-        }
-        const matches = jobs.filter((job) => job.saveId === saveId);
-        return matches.length ? matches[matches.length - 1] : null;
-      },
-    };
   }
 
   // Never available: there is no page to run a challenge detector against

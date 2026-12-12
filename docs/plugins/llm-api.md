@@ -19,7 +19,7 @@ cannot create binary attachments, say so. Compression is not encryption.
 
 No JavaScript imports, packages or `require`. Luna decodes the source, runs the
 JavaScript and renders its data with native UI.
-A plugin extracts articles, products or media from URLs, or exports saved items.
+A plugin extracts articles or products from URLs, or exports saved items.
 
 ## File and manifest
 
@@ -57,12 +57,12 @@ luna.register({
 ```
 
 Adapt the host, path rule and extraction to the request. Never invent text,
-prices or media URLs. Keep the plugin ID stable across updates.
+prices or URLs. Keep the plugin ID stable across updates.
 
 - `id`: lowercase `[a-z0-9.-]`, up to 100 characters, no empty dot segments.
 - `name`: non-empty, up to 40 characters; `description`: optional, up to 200.
 - `version`: `major.minor.patch`; `api`: `1`.
-- Ingest requires non-empty `produces` (`article`, `media`, `product`) and
+- Ingest requires non-empty `produces` (`article`, `product`) and
   `match`: exact hosts, `*.example.com` (apex and subdomains), or `{any:true}`.
   Write hosts without a scheme, port or path.
 - Host-specific plugins precede `match.any`. Within each group, higher
@@ -89,8 +89,8 @@ by bridge activity. Return `null` to decline; Luna tries the next plugin and
 then preserves the URL as a plain link. Ordinary errors also fall through and are logged.
 
 Let `browser-deferred` propagate. A blanket catch returning null loses the
-browser handoff. Media extractors should return false when
-`intent === "transcribe"`; transcript plugins may then return an article.
+browser handoff. For `intent === "transcribe"`, return an article with
+captions or an audio transcription source. Decline if neither is available.
 No polling loops, busy waits or timers.
 
 ## Models
@@ -101,13 +101,7 @@ Article = {
   author?:string, publishedAt?:string, language?:string,
   leadImageURL?:string, excerpt?:string, baseURL?:string,
   document?:{url:string,type:"pdf"|"epub"|"docx"|"rtf"|"html"|"md"|"txt",headers?:Record<string,string>},
-  transcription?:{url:string,type:"audio"|"video",audioURL?:string,headers?:Record<string,string>,expiresAt?:number}
-}
-Media = {
-  kind:"media", title?:string, author?:string, platform?:string, itemId?:string,
-  thumbnailURL?:string, expiresAt?:number,
-  assets:{url:string,type:"video"|"image"|"gif"|"audio",audioURL?:string,
-          thumbnailURL?:string,quality?:string,headers?:Record<string,string>}[]
+  transcription?:{url:string,type:"audio",headers?:Record<string,string>,expiresAt?:number}
 }
 Product = {
   kind:"product", name:string, price:{amount:string,currency:string},
@@ -121,9 +115,9 @@ Articles need HTML, a document or a transcription. Documents and
 transcriptions are mutually exclusive; optional HTML precedes a transcript.
 Use a decimal string for price (`"19.99"`) and the actual currency (`"USD"`).
 Caps: title/name 300 characters, short strings 200, excerpt 1000, URLs 4096,
-HTML 4 MB, assets 1–50, sellers up to 20. Media/document/transcription headers
+HTML 4 MB, sellers up to 20. Document and transcription headers
 allow user-agent, referer, cookie, accept, accept-language, origin and range.
-Expiry is epoch seconds. Relative Model URLs resolve against the saved URL;
+Use an audio content type for transcription files. Expiry is epoch seconds. Relative Model URLs resolve against the saved URL;
 use absolute URLs or an article's baseURL after redirects.
 
 ## Helpers
@@ -184,7 +178,7 @@ luna.text.clean(text);
 Selectors support tags, classes, IDs, attributes, descendant/child
 combinators, `:not`, `:first-child`, `:nth-child`; no `:has` or `:contains`.
 Omit unknown optional fields. Use `element.absoluteURL("src")` or
-`luna.parseURL(value, finalURL)?.href` for relative media URLs.
+`luna.parseURL(value, finalURL)?.href` for relative URLs.
 
 ## Exports and settings
 
@@ -199,7 +193,7 @@ luna.register({ export(input) { return {text:input.text}; } });
 ```
 
 Available input formats: article → url/epub/pdf/docx/markdown/text/html/json;
-media → url/json/file; product → url/json. Every declared kind must support
+product → url/json. Every declared kind must support
 `input`. Text formats use `input.text`; files use `input.file`; JSON uses
 `input.json`. Input also includes kind, format, saveId, url and title.
 Return exactly one of `text`, `url`, `file` or `status`; null means no share
@@ -223,7 +217,7 @@ Declare capabilities before using them:
 - `storage`: await get/set/delete/keys; JSON values up to 256 KB per key.
 - `browser`: await open({url,saveId?,detect}); returns HTML and cookieHeader.
   detect is JS text returning wait/challenge/done/error. Extensions defer.
-- `files`, `crypto`, `downloads`, `ui`, `mail`, `notifications`, `bluetooth`,
+- `files`, `crypto`, `ui`, `mail`, `notifications`, `bluetooth`,
   `wifi`, `exports`: specialized APIs; consult the full API and bundled
   Kindle/Xteink implementations before writing device/delivery code.
 

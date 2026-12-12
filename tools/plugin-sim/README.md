@@ -5,8 +5,8 @@ A Node harness for iterating on a Luna plugin outside Xcode
 bridge (`bridge.mjs`) with `undici` for `luna.fetch`, `linkedom` for
 the syntax primitives in `luna.html` and `luna.text`, in-memory maps for
 `luna.storage`/`luna.settings`/`luna.files`
-(so a multipart `file` part and `as: "file"` behave the same as the app),
-`luna.downloads` fed from a fixture's own job list. A declared `luna.browser`
+(so a multipart `file` part and `as: "file"` behave the same as the app).
+A declared `luna.browser`
 namespace is present but always rejects `unavailable-here` (there is no page to
 run a challenge detector against outside a real WebKit process).
 
@@ -37,10 +37,8 @@ node run.mjs test <plugin.js> <url> --fixture ./fixtures/some-platform
 
 `--intent transcribe` sets `intent: "transcribe"` on the `classify` and
 `ingest` inputs, exactly as the app does for its Transcribe actions and never
-otherwise (the key is absent, not null, on a plain save). A media plugin must
-decline it; an `article` Model may then carry a `transcription` spec instead
-of `html`, and the validator checks that spec's shape. The bundled transcript
-plugins' fixture directories are under `fixtures/<platform>-transcript*/`.
+otherwise. An `article` Model may then carry an audio-only `transcription`
+spec instead of `html`. The validator checks the spec's shape.
 
 The default and `test` forms use the same evaluator and report. Every command prints one structured JSON report
 and exits non-zero when the manifest, registration, hook result, or timeout is
@@ -69,7 +67,7 @@ failure). `ok` is always derived from the HTTP status (200–299), matching
 Executing plugins must bundle semantic extraction code. The native article/meta
 and price/date helpers are retired; `docs/plugins/lib/web.js` is the source used
 by bundled web and NYTimes plugins. Run `node core-migration-test.mjs` for the
-recorded X video/text, article, product, wrapper and intent regressions.
+article, product, wrapper and intent regressions.
 
 ## `luna.html` / `luna.text` parity
 

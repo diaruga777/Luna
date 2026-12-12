@@ -135,7 +135,7 @@ async function load(pluginPath, opts) {
 function claimError(value, manifest) {
   if (value === false || value === null) return null;
   if (!value || typeof value !== "object" || !KINDS.has(value.kind)) {
-    return "classify must return false or { kind: article|media|product }";
+    return `classify must return false or { kind: ${[...KINDS].join("|")} }`;
   }
   if (value.itemId !== undefined && typeof value.itemId !== "string")
     return "classify.itemId must be a string when provided";
@@ -170,10 +170,8 @@ function modelError(value, manifest) {
         return "article.transcription must be an object";
       if (typeof spec.url !== "string" || !spec.url.trim())
         return "article.transcription.url must be a non-empty string";
-      if (!["audio", "video"].includes(spec.type))
-        return "article.transcription.type must be audio or video";
-      if (spec.audioURL !== undefined && typeof spec.audioURL !== "string")
-        return "article.transcription.audioURL must be a string when provided";
+      if (spec.type !== "audio")
+        return "article.transcription.type must be audio";
       if (spec.headers !== undefined && (!spec.headers || typeof spec.headers !== "object"))
         return "article.transcription.headers must be an object when provided";
       if (spec.expiresAt !== undefined && typeof spec.expiresAt !== "number")
@@ -193,21 +191,6 @@ function modelError(value, manifest) {
     if (value.html != null && typeof value.html !== "string") return "article.html must be a string";
     if (value.html == null && !value.document && !value.transcription)
       return "article needs html, document or transcription";
-  } else if (value.kind === "media") {
-    if (
-      !Array.isArray(value.assets) ||
-      value.assets.length < 1 ||
-      value.assets.length > 50
-    )
-      return "media.assets must contain 1 to 50 assets";
-    for (const asset of value.assets) {
-      if (!asset || typeof asset.url !== "string" || !asset.url.trim())
-        return "each media asset needs a non-empty url";
-      if (!["video", "image", "gif", "audio"].includes(asset.type))
-        return "each media asset needs type video, image, gif or audio";
-    }
-    if (value.title !== undefined && typeof value.title !== "string")
-      return "media.title must be a string when provided";
   } else if (value.kind === "product") {
     if (typeof value.name !== "string" || !value.name.trim())
       return "product.name must be a non-empty string";

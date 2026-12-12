@@ -197,7 +197,7 @@ try {
       "test.bad-spec",
       `"produces":["article"],"match":{"hosts":["example.com"]}`,
     ) +
-      `luna.register({ classify: () => ({kind:"article"}), ingest: async ({url}) => ({kind:"article", title:"t", transcription:{url: url, type:"image"}}) });`,
+      `luna.register({ classify: () => ({kind:"article"}), ingest: async ({url}) => ({kind:"article", title:"t", transcription:{url: url, type:"video"}}) });`,
   );
   const badSpecResult = invoke(["test", badSpec, "https://example.com/a.mp3"]);
   assert.equal(badSpecResult.report.ok, false);
@@ -210,7 +210,7 @@ try {
       "test.both-specs",
       `"produces":["article"],"match":{"hosts":["example.com"]}`,
     ) +
-      `luna.register({ classify: () => ({kind:"article"}), ingest: async ({url}) => ({kind:"article", title:"t", document:{url: url, type:"pdf"}, transcription:{url: url, type:"video"}}) });`,
+      `luna.register({ classify: () => ({kind:"article"}), ingest: async ({url}) => ({kind:"article", title:"t", document:{url: url, type:"pdf"}, transcription:{url: url, type:"audio"}}) });`,
   );
   const bothSpecsResult = invoke(["test", bothSpecs, "https://example.com/a"]);
   assert.equal(bothSpecsResult.report.ok, false);
@@ -268,11 +268,11 @@ try {
   const jsonFixture = path.join(temp, "json-fixture");
   mkdirSync(jsonFixture);
   writeFileSync(
-    path.join(jsonFixture, "clip.response.json"),
+    path.join(jsonFixture, "report.response.json"),
     JSON.stringify({
       status: 200,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mp4: "https://cdn.test/a.mp4", title: "Clip" }),
+      body: JSON.stringify({ html: "<p>Report body.</p>", title: "Report" }),
     }),
   );
   const sugar = path.join(temp, "sugar.js");
@@ -280,19 +280,19 @@ try {
     sugar,
     header(
       "test.sugar",
-      `"produces":["media"],"match":{"hosts":["example.com"]},"capabilities":["fetch"]`,
+      `"produces":["article"],"match":{"hosts":["example.com"]},"capabilities":["fetch"]`,
     ) +
-      `luna.register({ classify: () => ({kind:"media"}), ingest: async ({url}) => { const info = await luna.fetch.json(url); return {kind:"media", title: info.title, assets:[{url: info.mp4, type:"video"}]}; } });`,
+      `luna.register({ classify: () => ({kind:"article"}), ingest: async ({url}) => { const info = await luna.fetch.json(url); return {kind:"article", title: info.title, html: info.html}; } });`,
   );
   const sugarResult = invoke([
     "test",
     sugar,
-    "https://example.com/clip",
+    "https://example.com/report",
     "--fixture",
     jsonFixture,
   ]);
   assert.equal(sugarResult.report.ok, true);
-  assert.equal(sugarResult.report.result.ingest.title, "Clip");
+  assert.equal(sugarResult.report.result.ingest.title, "Report");
 
   const sugarFail = path.join(temp, "sugar-fail.js");
   writeFileSync(

@@ -9,7 +9,7 @@
 
 // ---------------------------------------------------------------- Manifest
 
-export type PluginModelKind = "article" | "media" | "product";
+export type PluginModelKind = "article" | "product";
 
 /// A user-visible manifest field's value (§2.2 of `claudedocs/plugins.md`):
 /// a plain string, or a table keyed by BCP-47 language tag that MUST
@@ -20,7 +20,7 @@ export type LocalizedText = string | Record<string, string>;
 
 export type PluginCapabilityName =
   | "fetch" | "html" | "page" | "storage" | "secrets" | "files" | "crypto"
-  | "browser" | "downloads" | "settings" | "ui" | "mail" | "notifications"
+  | "browser" | "settings" | "ui" | "mail" | "notifications"
   | "bluetooth" | "wifi" | "exports";
 
 export interface ExportInputOptions {
@@ -28,7 +28,7 @@ export interface ExportInputOptions {
 }
 
 export type ExportInputFormat =
-  | "url" | "epub" | "pdf" | "docx" | "markdown" | "text" | "html" | "json" | "file";
+  | "url" | "epub" | "pdf" | "docx" | "markdown" | "text" | "html" | "json";
 
 export interface ExportDeclaration {
   kinds: PluginModelKind[];
@@ -94,10 +94,10 @@ export interface PageSnapshot {
 
 /**
  * What the user asked for, when they asked for something other than a plain
- * save. `"transcribe"` is set by the app's Transcribe actions only: a plugin
- * that would store the media declines it, so the walk reaches the plugin that
- * reads it as an article. Absent (not null) on a plain save, in the share and
- * action extensions, and in Safari.
+ * save. The app's Transcribe actions set `"transcribe"` so a plugin can
+ * return an article with captions or an audio transcription source. The
+ * intent is absent on plain saves, in the share and action extensions,
+ * and in Safari.
  */
 export type IngestIntent = "transcribe";
 
@@ -190,29 +190,6 @@ export interface PluginHooks {
 
 // ------------------------------------------------------------------- Models
 
-export interface MediaAssetSpec {
-  url: string;
-  type: "video" | "image" | "gif" | "audio";
-  audioURL?: string;
-  dashManifestURL?: string;
-  thumbnailURL?: string;
-  estimatedBytes?: number;
-  headers?: Record<string, string>;
-  timeRange?: { start: number; end: number };
-  quality?: string;
-}
-
-export interface MediaModel {
-  kind: "media";
-  title?: string;
-  author?: string;
-  thumbnailURL?: string;
-  platform?: string;
-  itemId?: string;
-  assets: MediaAssetSpec[];
-  expiresAt?: number;
-}
-
 export interface ArticleDocumentSpec {
   url: string;
   type: "pdf" | "epub" | "docx" | "rtf" | "html" | "md" | "txt";
@@ -220,15 +197,13 @@ export interface ArticleDocumentSpec {
 }
 
 /**
- * An audio or video file Luna downloads, transcribes on device into the
- * article's body, and deletes. `audioURL` names a separate audio leg for a
- * video; when present ONLY that leg is fetched. `expiresAt` is epoch seconds;
+ * An audio file Luna transcribes on device into the article's body.
+ * The server must provide an audio content type. `expiresAt` is epoch seconds;
  * a stale URL makes Luna re-run `ingest` with `reason: "reresolve"` first.
  */
 export interface ArticleTranscriptionSpec {
   url: string;
-  type: "audio" | "video";
-  audioURL?: string;
+  type: "audio";
   headers?: Record<string, string>;
   expiresAt?: number;
 }
@@ -267,7 +242,7 @@ export interface ProductModel {
   sellers?: ProductSeller[];
 }
 
-export type PluginModel = MediaModel | ArticleModel | ProductModel;
+export type PluginModel = ArticleModel | ProductModel;
 
 // -------------------------------------------------------------------- luna.*
 
@@ -480,24 +455,6 @@ export interface Crypto {
   randomBytes(count: number): Promise<string>;
 }
 
-// ---- luna.downloads (§6.9 — app/share/action only, read only) ----
-// Read-only view of the download engine's own live media download jobs.
-// `phase` is `LiveMediaDownloadJob.Phase`'s own raw values, not the design's
-// original `queued`/`deferredUntilWiFi` names — those never named a real
-// engine state. Absent in Safari; a non-UUID `saveId` rejects `bad-argument`.
-
-export interface DownloadJob {
-  saveId: string | null; sourceUrl: string; title: string;
-  phase: "resolving" | "downloading" | "waiting" | "suspended" | "saving" | "finished" | "failed";
-  progress: number; receivedBytes: number | null; expectedBytes: number | null;
-  failure: string | null; pluginId: string | null; quality: string | null;
-}
-
-export interface Downloads {
-  jobs(): Promise<DownloadJob[]>;
-  job(saveId: string): Promise<DownloadJob | null>;
-}
-
 // ---- luna.ui (§6.12 — app only) ----
 
 export interface UI {
@@ -631,7 +588,6 @@ export interface Luna {
   };
   crypto?: Crypto;
   browser?: { open(request: BrowserRequest): Promise<BrowserResult> };
-  downloads?: Downloads;
   settings?: Settings;
   ui?: UI;
   mail?: Mail;

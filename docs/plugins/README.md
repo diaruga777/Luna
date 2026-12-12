@@ -1,9 +1,8 @@
 # Write a Luna plugin
 
 A plugin is one JavaScript file with a JSON header and one `luna.register`
-call. It either extracts an article, media item or product from a URL, or
-exports a saved item. Luna owns the UI. Only central Luna runs plugins;
-the Reader, Downloader and Price Tracker sibling apps use their native paths.
+call. It extracts an article or product from a URL, or exports a saved item.
+Luna Reader owns the UI.
 
 Binary `.luna` attachments wrap the complete source with the version 1 Luna
 container described in [the authoring contract](llm-api.md). The app and plugin
@@ -15,7 +14,6 @@ simulator decode them before validation. Local `.js` sources and legacy text
 | Task | Starter | What to change |
 | --- | --- | --- |
 | Read an article | [minimal-article.js](examples/minimal-article.js) | Host, article path rule, extraction if needed |
-| Save a video | [minimal-media.js](examples/minimal-media.js) | Host, clip path rule, video selector |
 | Track a product | [minimal-product.js](examples/minimal-product.js) | Host, product path rule, price source |
 | Send Markdown to a webhook | [export-webhook.js](examples/export-webhook.js) | Delivery requirements; the user sets the endpoint |
 
@@ -23,10 +21,10 @@ From the repository root:
 
 ```sh
 npm ci --prefix tools/plugin-sim
-cp docs/plugins/examples/minimal-media.js my-plugin.js
+cp docs/plugins/examples/minimal-article.js my-plugin.js
 node tools/plugin-sim/run.mjs validate my-plugin.js
-node tools/plugin-sim/run.mjs test my-plugin.js https://clipvault.example/clip/abc123 \
-  --fixture docs/plugins/examples/fixtures/clipvault
+node tools/plugin-sim/run.mjs test my-plugin.js https://journal.example/articles/reading \
+  --fixture docs/plugins/examples/fixtures/journal
 ```
 
 Change the manifest's `id`, `name`, `match.hosts`, and the path/selector rules
@@ -96,8 +94,8 @@ The header must be the first non-whitespace token. Its first comment line is
 - `page` may contain already-fetched HTML, including a Safari snapshot.
   Reuse it. When fetching, resolve relative links against the final response
   URL; `luna.fetch.doc` and `element.absoluteURL(attr)` do this for you.
-- Media extractors should decline `intent === "transcribe"` so a transcript
-  plugin can handle the request.
+- Decline `intent === "transcribe"` when the plugin cannot supply captions
+  or an audio source.
 
 ## Matching and precedence
 
@@ -135,15 +133,13 @@ Fetch `timeout` is in **seconds**; the CLI's `--timeout` is in **milliseconds**.
 ## Models and exports
 
 - Article: `{ kind: "article", title, html }`, or use `document` (PDF/EPUB/etc.)
-  or `transcription` (audio/video) as the body. A document and a transcription
+  or `transcription` (audio) as the body. A document and a transcription
   cannot appear together. HTML is optional when either supplies the body.
-- Media: `{ kind: "media", assets: [{ url, type: "video" }] }`. A separate
-  audio track belongs in that asset's `audioURL`, not a second video asset.
 - Product: `{ kind: "product", name, price: { amount: "19.99", currency: "USD" } }`.
   Preserve the amount as a decimal string; never invent a missing currency.
 - Export-only: omit `produces` and `match`. Declare `export: { kinds, input,
   title }` and register `export(input)`. For Markdown/text/HTML input, read
-  `input.text`; for EPUB/PDF/DOCX/media files, read `input.file`. The export
+  `input.text`; for EPUB/PDF/DOCX files, read `input.file`. The export
   format must support every declared kind. Use the webhook starter or the
   full API's device/destination contract.
 

@@ -34,7 +34,6 @@ platform's internal design, see `claudedocs/plugins.md`.
 | `files` | yes | yes | no |
 | `crypto` | yes | yes | yes (SubtleCrypto) |
 | `browser` | shows a modal | defers → save locks | defers → deep-links to the app |
-| `downloads` | yes | yes | no |
 | `settings` | get/set/all | get/all | `get` only (relayed, defaults included) |
 | `ui` | yes | no | no |
 | `mail` | yes | no | no |
@@ -132,8 +131,8 @@ interface IngestInput {
 
 `intent` is present ONLY when the user chose one of the app's Transcribe
 actions; on a plain save, in the share and action extensions, and in Safari
-the key is absent. A plugin that would store the media (`produces:
-["media"]`) returns `false` from `classify` when `intent === "transcribe"`,
+the key is absent. A plugin without transcription support returns `false`
+from `classify` when `intent === "transcribe"`,
 so the walk reaches a lower-priority plugin that reads the same URL as an
 `article` — either text it already has (captions) or a `transcription` file
 for Luna to transcribe (see [Models](#models)). A transcribe intent that no
@@ -406,33 +405,6 @@ Browser scripts and blocking rules are chosen by the plugin. Luna only validates
 installs and executes them; it does not choose rules by hostname. Invalid blocking
 rules do not silently load an unfiltered page. Safari defers browser work to the app.
 
-## `luna.downloads` (capability `downloads`)
-
-```ts
-luna.downloads.jobs(): Promise<DownloadJob[]>;
-luna.downloads.job(saveId: string): Promise<DownloadJob | null>;
-interface DownloadJob {
-  saveId: string | null;      // null once the save that started this download is gone
-  sourceUrl: string;
-  title: string;
-  phase: "resolving" | "downloading" | "waiting" | "suspended" | "saving" | "finished" | "failed";
-  progress: number;
-  receivedBytes: number | null;
-  expectedBytes: number | null;
-  failure: string | null;
-  pluginId: string | null;
-  quality: string | null;
-}
-```
-
-Read-only: a job's own destination plugin resolves it through the `ingest`
-hook's `reason: "reresolve"` (§6.9 of `claudedocs/plugins.md`), never through
-this bridge. `job(saveId)` rejects `bad-argument` for a `saveId` that isn't a
-UUID and answers `null` for a save with no active or recent job. `phase` is
-the download engine's own state names, not a translated status. App, share
-and action alike — the bridge reads the shared saves database directly, not
-the download manager. Absent in Safari.
-
 ## `luna.settings` (capability `settings`)
 
 ```ts
@@ -560,42 +532,30 @@ decode time (`PluginModelCaps` in
 `LunaLibraries/Sources/LunaModels/Plugin/PluginModel.swift`): titles/names
 300 characters, most other strings 200, an excerpt 1000, a URL string 4096
 (long enough for a signed CDN URL carrying its whole signature in the
-query), an article's `html` 4 MB, `assets` 1–50 entries, `sellers` up to 20.
+query), an article's `html` 4 MB, `sellers` up to 20.
 A relative URL is resolved against the page's own URL for you; only an
-ABSOLUTE URL with a non-http(s) scheme is refused. Asset/document/
+ABSOLUTE URL with a non-http(s) scheme is refused. Document/
 transcription `headers` are filtered to `user-agent`, `referer`, `cookie`,
 `accept`, `accept-language`, `origin`, `range` — any other header name is a
 decode error.
 
 An `article` Model has three body sources, tried in this order by Luna:
-`document` (a file Luna parses), `transcription` (an audio or video file Luna
+`document` (a file Luna parses), `transcription` (an audio file Luna
 downloads, transcribes on device and deletes; the save waits as pending until
 the transcript is written), then `html`. `html` is required only when neither
 file spec is set; beside `transcription` it is optional text that precedes
 the transcript. `document` and `transcription` together are a decode error.
 A transcript plugin should offer the cheapest source it can: text the site
-already publishes (captions) as plain `html`, else an audio-only file, else
-the video.
+already publishes (captions) as plain `html`. If captions are unavailable,
+provide an audio file served with an audio content type.
 
 ```ts
-type PluginModelKind = "article" | "media" | "product";
-
-interface MediaAssetSpec {
-  url: string; type: "video" | "image" | "gif" | "audio";
-  audioURL?: string; dashManifestURL?: string; thumbnailURL?: string;
-  estimatedBytes?: number; headers?: Record<string, string>;
-  timeRange?: { start: number; end: number }; quality?: string;
-}
-interface MediaModel {
-  kind: "media"; title?: string; author?: string; thumbnailURL?: string;
-  platform?: string; itemId?: string; assets: MediaAssetSpec[]; expiresAt?: number;
-}
+type PluginModelKind = "article" | "product";
 
 interface ArticleDocumentSpec { url: string; type: "pdf"|"epub"|"docx"|"rtf"|"html"|"md"|"txt"; headers?: Record<string,string> }
 interface ArticleTranscriptionSpec {
-  url: string; type: "audio" | "video";
-  audioURL?: string;                 // a separate audio leg for a video: only this is fetched
-  headers?: Record<string,string>;   // same allowed names as an asset's headers
+  url: string; type: "audio";
+  headers?: Record<string,string>;
   expiresAt?: number;                // epoch seconds; stale → ingest re-runs with reason "reresolve"
 }
 interface ArticleModel {

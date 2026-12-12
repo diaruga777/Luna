@@ -386,7 +386,7 @@
       "version": "1.0.0",
       "api": 1,
       "produces": [
-        "media"
+        "article"
       ],
       "match": {
         "hosts": [

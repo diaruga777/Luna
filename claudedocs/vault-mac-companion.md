@@ -63,12 +63,30 @@ Both the iPhone app and companion need this version for Mac Files browsing.
 
 ## Music library
 
-Luna Music uses the same pairing through the read-only `luna-music-v1` service.
+Luna Music uses the same pairing through the `luna-music-v1` service.
 The companion creates `Music` inside the selected Vault root; use artist/album
 subfolders. `CompanionMusicLibrary` indexes native AVFoundation audio metadata,
 keeps a version-keyed metadata cache, and serves paginated catalogs plus bounded,
-version-checked byte ranges. It never writes audio or applies Music cache deletions
-to the Mac. See [music.md](music.md) for formats, playback, and iPhone cache policy.
+version-checked byte ranges. Evicting a song from the phone does not change the
+Mac music library.
+
+The companion also creates a `Podcasts` folder inside the selected Vault root.
+Drop audio files directly in it. Paired Music phones discover them, copy them
+locally, and request deletion of that version on the Mac after natural playback
+completion. For a large manual copy, move the completed file into the folder.
+See [music.md](music.md) for the phone's transfer behavior.
+
+## Mac commands
+
+From Vault, open **Send Mac Command** in Commands or use the same action in
+Shortcuts. Luna Mac validates the command and returns a job result and any output
+files. The separate **Run Bash Script** action continues to handle shell scripts.
+
+With Homebrew's `yt-dlp` and `ffmpeg` on the Mac, use
+`podcast https://youtu.be/VIDEO_ID` for a single video. Luna Mac writes an MP3 in
+`Podcasts`, publishes download progress, and exposes the finished audio through
+the command result and the folder. The command's output points to the same file
+that Music consumes.
 
 ## Recovery after network changes
 

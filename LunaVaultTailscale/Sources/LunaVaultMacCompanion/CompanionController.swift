@@ -170,7 +170,7 @@ final class CompanionController: @unchecked Sendable {
             let delegate = CompanionBEPDelegate(rootURL: folder, index: index, localDevice: localID,
                 folderID: "vault", stateURL: stateURL, commandRequest: { [commands] request, connection, serving in
                     await commands.respond(to: request, on: connection, generation: commandEpoch,
-                        authorized: { serving() && paired() }, paired: paired)
+                        authorized: { serving() && paired() }, paired: paired, vaultRoot: folder)
                 }, clientStarted: { [weak self] client in
                     self?.clientStarted(client, device: device, generation: generation)
                 })

@@ -9,6 +9,7 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
     }
 
     private let client: VaultMacCommandClient
+    private let named: Bool
     private let didCreate: (UUID) -> Void
     private let script = UITextView()
     private var arguments: [String] = []
@@ -16,11 +17,12 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
     private var outputs: [String] = []
     private var staging: Task<Void, Never>?
 
-    init(client: VaultMacCommandClient, didCreate: @escaping (UUID) -> Void) {
+    init(client: VaultMacCommandClient, named: Bool, didCreate: @escaping (UUID) -> Void) {
         self.client = client
+        self.named = named
         self.didCreate = didCreate
         super.init(style: .insetGrouped)
-        title = "Run Command"
+        title = named ? "Send Mac Command" : "Run Bash Script"
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -36,11 +38,11 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
         script.autocorrectionType = .no
         script.smartQuotesType = .no
         script.smartDashesType = .no
-        script.accessibilityLabel = "Bash Script"
+        script.accessibilityLabel = named ? "Command" : "Bash Script"
         script.delegate = self
         script.backgroundColor = .clear
         script.translatesAutoresizingMaskIntoConstraints = false
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Run", primaryAction: UIAction { [weak self] _ in self?.run() })
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: named ? "Send" : "Run", primaryAction: UIAction { [weak self] _ in self?.run() })
         navigationItem.rightBarButtonItem?.isEnabled = false
     }
 
@@ -53,10 +55,10 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
         navigationItem.rightBarButtonItem?.isEnabled = staging == nil && !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    override func numberOfSections(in tableView: UITableView) -> Int { 4 }
+    override func numberOfSections(in tableView: UITableView) -> Int { named ? 1 : 4 }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        ["Bash Script", "Arguments", "Input Files", "Output Paths"][section]
+        named ? "Command" : ["Bash Script", "Arguments", "Input Files", "Output Paths"][section]
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -69,7 +71,7 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        [2, arguments.count + 1, attachments.count + 1, outputs.count + 1][section]
+        named ? 1 : [2, arguments.count + 1, attachments.count + 1, outputs.count + 1][section]
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -208,8 +210,13 @@ final class VaultCommandComposerViewController: UITableViewController, UIDocumen
         staging = Task {
             var job: UUID?
             do {
-                let id = try await client.create(script: script.text, arguments: arguments,
-                    names: attachments.map { $0.url.lastPathComponent }, paths: attachments.map(\.path), outputs: outputs)
+                let id: UUID
+                if named {
+                    id = try await client.create(command: script.text)
+                } else {
+                    id = try await client.create(script: script.text, arguments: arguments,
+                        names: attachments.map { $0.url.lastPathComponent }, paths: attachments.map(\.path), outputs: outputs)
+                }
                 job = id
                 for (slot, attachment) in attachments.enumerated() {
                     try await client.stage(.init(url: attachment.url), slot: slot, in: id)

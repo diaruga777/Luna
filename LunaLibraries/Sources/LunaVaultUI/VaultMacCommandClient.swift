@@ -36,6 +36,7 @@ public actor VaultMacCommandClient {
         var outputs: [String]
         var snapshot: Command.Snapshot
         var offered = false
+        var namedCommand: Bool?
 
         var manifest: Command.Manifest? {
             let inputs = slots.compactMap(\.input)
@@ -117,6 +118,19 @@ public actor VaultMacCommandClient {
         let job = Job(mac: mac, script: script, arguments: arguments, slots: slots,
                       outputs: outputs, snapshot: .init(id: id))
         try save(job)
+        return id
+    }
+
+    public func create(command: String) async throws -> UUID {
+        let mac = try await commandDestination()
+        guard mac != Self.localMac else { throw Command.Failure("Pair with Luna Mac to run a Mac command.") }
+        let id = UUID()
+        let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.utf8.count <= 4096, !text.utf8.contains(0) else {
+            throw Command.Failure("Enter a command of up to 4 KB.")
+        }
+        try save(.init(mac: mac, script: text, arguments: [], slots: [], outputs: [],
+            snapshot: .init(id: id), namedCommand: true))
         return id
     }
 
@@ -272,7 +286,9 @@ public actor VaultMacCommandClient {
                         // acknowledgement can never submit on a newly paired Mac.
                         job.generation = connection.generation
                         try save(job)
-                        _ = try await control(.reserve(id, manifest), on: connection)
+                        let reservation: Command.Operation = job.namedCommand == true
+                            ? .reserveNamed(id, job.script) : .reserve(id, manifest)
+                        _ = try await control(reservation, on: connection)
                         try Task.checkCancellation()
                         job = try load(id)
                         try check(job, on: connection)

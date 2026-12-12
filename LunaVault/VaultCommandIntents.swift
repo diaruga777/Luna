@@ -209,6 +209,26 @@ struct RunMacCommandIntent: AppIntent {
     }
 }
 
+struct SendMacCommandIntent: AppIntent {
+    static let title: LocalizedStringResource = "Send Mac Command"
+    static let description = IntentDescription("Send a command to your paired Mac and return its result.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @Parameter(title: "Command", inputOptions: .init(keyboardType: .asciiCapable,
+        capitalizationType: .none, multiline: false, autocorrect: false, smartQuotes: false, smartDashes: false)) var commandText: String
+    @Parameter(title: "Timeout (Seconds)", default: 30, inclusiveRange: (1, 120)) var timeout: Int
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<MacCommandResultEntity> {
+        let start = ContinuousClock.now
+        let client = try VaultConnectedWiring.commandClient()
+        let id = try await client.create(command: commandText)
+        let result = try await MacCommandIntentWait.perform(client: client, job: id, start: start, timeout: timeout) {
+            try await client.follow(id, waitForCompletion: true, collect: true)
+        }
+        return .result(value: result)
+    }
+}
+
 struct GetMacCommandResultIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Command Result"
     static let description = IntentDescription("Find an earlier command and collect its available output files. Turn off waiting to get the current state while the command runs.")

@@ -8,6 +8,7 @@ import AppKit
 /// One catalog per paired connection. Reuses metadata across scans and launches;
 /// only Music is walked and no file is ever modified by this service.
 public actor CompanionMusicLibrary {
+    private let vaultRoot: URL
     private var root: URL
     private let cacheURL: URL?
     private let scanInterval: TimeInterval
@@ -16,6 +17,7 @@ public actor CompanionMusicLibrary {
     private var generation = UUID().uuidString
     private var scannedAt = Date.distantPast
     public init(vaultRoot: URL, cacheURL: URL? = nil, scanInterval: TimeInterval = 15) {
+        self.vaultRoot = vaultRoot
         root = vaultRoot.appendingPathComponent("Music", isDirectory: true).standardizedFileURL
         self.cacheURL = cacheURL; self.scanInterval = scanInterval
     }
@@ -24,12 +26,6 @@ public actor CompanionMusicLibrary {
         let response: MusicFileResponse
         do {
             let request = try JSONDecoder().decode(MusicFileRequest.self, from: payload)
-            if request.operation == .youtube {
-                guard let youtube = request.youtube else { throw MusicFileError("Invalid audio request.") }
-                var result = MusicFileResponse()
-                result.youtube = await CompanionYouTubeAudio.shared.handle(youtube)
-                return (try? JSONEncoder().encode(result)) ?? Data()
-            }
             try await CompanionFileAccess.shared.checkDirectory(root.deletingLastPathComponent())
             if !loadedCache {
                 root = root.resolvingSymlinksInPath()
@@ -45,7 +41,12 @@ public actor CompanionMusicLibrary {
     }
     public func perform(_ request: MusicFileRequest) async throws -> MusicFileResponse {
         switch request.operation {
-        case .youtube: throw MusicFileError("Use the audio service for this request.")
+        case .podcastCatalog, .podcastRead, .podcastDelete:
+            #if os(macOS)
+            return try await CompanionPodcasts.shared.perform(request, root: vaultRoot)
+            #else
+            throw MusicFileError("Podcast storage needs Luna Mac.")
+            #endif
         case .catalog:
             guard request.offset >= 0, request.offset <= Int64(Int.max) else { throw MusicFileError("Invalid music page.") }
             if request.offset == 0, Date().timeIntervalSince(scannedAt) > scanInterval { try await scan() }

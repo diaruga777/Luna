@@ -183,13 +183,13 @@ is wired into fallback after native reachability failure. The synthetic Apple
 protocol has been checked through a real private relay and the production broker;
 physical acceptance remains pending. See the Code status report.
 
-## Optional YouTube audio
+## Podcasts and Mac commands
 
-The Music RPC includes an optional YouTube-audio capability and opaque, polled
-jobs for resolution, fallback download, bounded reads and release. The service
-requires a locally installed Homebrew `yt-dlp` formula and is independent of Vault
-folder permissions. It shares the existing authenticated channel and survives
-connection replacement while the companion remains running. Responses are
-rechecked against session revocation before delivery. See
-[YouTube audio through Luna Mac](music.md#youtube-audio-through-luna-mac-2026-11-01)
-for tool discovery, retry policy and iOS behavior.
+The Music RPC serves the selected Mac folder's podcast catalog, current transfer
+sizes, bounded byte ranges, and version-checked deletion. It uses the existing
+paired connection and can resume a transfer after reconnecting.
+
+Vault sends named commands over the authenticated command service and follows
+their status through the existing job interface. See
+[Mac commands](vault-mac-companion.md#mac-commands) for the grammar and
+[Music](music.md) for podcast discovery and cleanup.

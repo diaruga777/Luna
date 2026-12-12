@@ -7,6 +7,23 @@ import XCTest
 final class CommandTests: XCTestCase {
     private typealias Command = VaultMacCommand
 
+    func testNamedCommandRejectsShellInputAndCannotBecomeShellJob() async throws {
+        let fixture = try await Fixture()
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let job = UUID()
+        let unknown = try await fixture.control(.reserveNamed(job, "printf test"), on: peer)
+        XCTAssertEqual(unknown.error, "Unknown Mac command.")
+        let text = "podcast https://youtu.be/dQw4w9WgXcQ?si=example"
+        let reserved = try await fixture.control(.reserveNamed(job, text), on: peer)
+        XCTAssertEqual(reserved.job?.state, .uploading)
+        let bash = Command.Manifest(script: text, arguments: [], inputs: [], outputs: [])
+        let conflict = try await fixture.control(.reserve(job, bash), on: peer)
+        XCTAssertNotNil(conflict.error)
+        let cancelled = try await fixture.control(.cancel(job), on: peer)
+        XCTAssertEqual(cancelled.job?.state, .cancelled)
+    }
+
     func testApprovedJobResumesBlocksAndLaunchesOnceAcrossReconnect() async throws {
         let fixture = try await Fixture()
         defer { fixture.listener.close() }
@@ -288,9 +305,9 @@ final class CommandTests: XCTestCase {
             XCTAssertEqual(accepted.device, try phone.identity())
             let index = try CompanionIndex(databaseURL: root.appendingPathComponent("test.sqlite"))
             let delegate = CompanionBEPDelegate(rootURL: root, index: index, localDevice: macID,
-                folderID: "vault", commandRequest: { [service, generation] request, connection, serving in
+                folderID: "vault", commandRequest: { [service, generation, root] request, connection, serving in
                     await service.respond(to: request, on: connection, generation: generation,
-                        authorized: serving, paired: { true })
+                        authorized: serving, paired: { true }, vaultRoot: root)
                 })
             let hello = BEPHello(deviceName: "Test", clientName: "Test", clientVersion: "1")
             let local = BEPConnection(stream: accepted.stream, peerDevice: accepted.device, localHello: hello, delegate: delegate)

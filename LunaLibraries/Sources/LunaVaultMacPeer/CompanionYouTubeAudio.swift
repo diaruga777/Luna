@@ -1,138 +1,130 @@
+#if os(macOS)
 import Foundation
 import LunaMusicFiles
 import Darwin
 
-/// Shared across reconnects. Only an already paired Music RPC can reach this
-/// service; callers receive opaque job IDs, never arbitrary filesystem paths.
 public actor CompanionYouTubeAudio {
     public static let shared = CompanionYouTubeAudio()
+
     struct Toolchain: Sendable {
-        var brew: URL
-        var ytDLP: URL
-        var bin: URL
+        let brew: URL
+        let ytDLP: URL
+        let ffmpeg: URL
+        let bin: URL
     }
+
     struct Command: Sendable {
-        var executable: URL
-        var arguments: [String]
-        var bin: URL
+        let executable: URL
+        let arguments: [String]
+        let bin: URL
         var timeout: TimeInterval = 120
-        var watchedFile: URL?
-        var maximumBytes: Int64 = 0
     }
-    private struct Job {
-        var videoID: String
-        var response = YouTubeAudioResponse(state: .resolving)
-        var task: Task<Void, Never>?
-        var touched = Date()
+
+    struct Metadata: Sendable {
+        let title: String
+        let author: String?
+        let duration: Double?
     }
-    private let cacheDirectory: URL
+
     private let detector: @Sendable () async -> Toolchain?
     private let runner: @Sendable (Command) async throws -> Data
-    private var checked = false
     private var toolchain: Toolchain?
-    private var jobs: [String: Job] = [:]
     private var upgradeTask: Task<Void, Error>?
     private var lastUpgrade = Date.distantPast
 
-    init(cacheDirectory: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("LunaMac/YouTubeAudio"),
-         detector: @escaping @Sendable () async -> Toolchain? = { await CompanionYouTubeAudio.detect() },
+    init(detector: @escaping @Sendable () async -> Toolchain? = { await CompanionYouTubeAudio.detect() },
          runner: @escaping @Sendable (Command) async throws -> Data = { try await CompanionYouTubeAudio.run($0) }) {
-        self.cacheDirectory = cacheDirectory; self.detector = detector; self.runner = runner
+        self.detector = detector
+        self.runner = runner
     }
 
     @discardableResult public func refreshCapability() async -> Bool {
-        toolchain = await detector(); checked = true
+        toolchain = await detector()
         return toolchain != nil
     }
-    public func handle(_ request: YouTubeAudioRequest) async -> YouTubeAudioResponse {
-        do {
-            cleanExpiredJobs()
-            if request.action == .availability {
-                if !checked { await refreshCapability() }
-                return .init(available: toolchain != nil)
-            }
-            guard UUID(uuidString: request.id) != nil else { throw MusicFileError("Invalid audio request.") }
-            switch request.action {
-            case .availability: return .init(available: toolchain != nil)
-            case .resolve:
-                guard let video = YouTubeAudioURL.videoID(request.url) else { throw MusicFileError("Enter a YouTube video link.") }
-                if let job = jobs[request.id] {
-                    guard job.videoID == video else { throw MusicFileError("This audio request has changed.") }
-                    return job.response
-                }
-                if !checked { await refreshCapability() }
-                guard let tools = toolchain else { throw MusicFileError("YouTube audio is unavailable on this Mac.") }
-                guard jobs.count < 8 else { throw MusicFileError("Wait for another audio download to finish.") }
-                jobs[request.id] = Job(videoID: video)
-                jobs[request.id]?.task = Task { await self.resolve(request.id, video: video, tools: tools) }
-            case .status:
-                guard jobs[request.id] != nil else { throw MusicFileError("This audio request expired. Try again.") }
-            case .download:
-                guard let job = jobs[request.id], let tools = toolchain else { throw MusicFileError("This audio request expired. Try again.") }
-                guard request.maximumBytes > 0, request.maximumBytes <= 10_000_000_000 else { throw MusicFileError("Invalid audio download limit.") }
-                if job.response.state == .resolved {
-                    jobs[request.id]?.response.state = .downloading
-                    jobs[request.id]?.task = Task { await self.download(request.id, video: job.videoID, tools: tools, maximumBytes: request.maximumBytes) }
-                }
-            case .read:
-                guard let job = jobs[request.id], job.response.state == .ready, let size = job.response.size,
-                      request.offset >= 0, request.offset < size, request.length > 0,
-                      request.length <= MusicFileProtocol.chunkSize,
-                      Int64(request.length) <= size - request.offset else { throw MusicFileError("Invalid audio range.") }
-                let file = audioURL(request.id)
-                guard try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]).isRegularFile == true,
-                      try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
-                      try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == Int(size) else { throw MusicFileError("The audio file changed. Try again.") }
-                let input = try FileHandle(forReadingFrom: file); defer { try? input.close() }
-                try input.seek(toOffset: UInt64(request.offset))
-                let bytes = try input.read(upToCount: request.length) ?? Data()
-                guard bytes.count == request.length else { throw MusicFileError("The audio transfer was incomplete.") }
-                jobs[request.id]?.touched = Date()
-                return .init(state: .ready, size: size, data: bytes)
-            case .release:
-                jobs.removeValue(forKey: request.id)?.task?.cancel()
-                try? FileManager.default.removeItem(at: directory(request.id))
-                return .init()
-            }
-            jobs[request.id]?.touched = Date()
-            return jobs[request.id]?.response ?? .init(error: "This audio request expired. Try again.")
-        } catch { return .init(state: .failed, error: error.localizedDescription) }
+
+    func download(video: String, output: FileHandle, metadata: @Sendable (Metadata) async throws -> Void,
+                  progress: @Sendable (Double) async -> Void) async throws {
+        if toolchain == nil { await refreshCapability() }
+        guard let tools = toolchain else { throw MusicFileError("Install yt-dlp and ffmpeg with Homebrew on Luna Mac.") }
+        let url = YouTubeAudioURL.canonical(video).absoluteString
+        let info = try await withUpgradeRetry(.init(executable: tools.ytDLP,
+            arguments: Self.arguments + ["--skip-download", "--dump-single-json", "--", url], bin: tools.bin), tools: tools)
+        let details = try Self.metadata(info, video: video)
+        try await metadata(details)
+        try await Self.transcode(tools: tools, url: url, output: output, progress: progress)
     }
-    private func resolve(_ id: String, video: String, tools: Toolchain) async {
-        do {
-            let command = Command(executable: tools.ytDLP,
-                arguments: Self.arguments + ["--skip-download", "--dump-single-json", "--", YouTubeAudioURL.canonical(video).absoluteString], bin: tools.bin)
-            let data = try await withUpgradeRetry(command, tools: tools)
-            try Task.checkCancellation()
-            let metadata = try Self.metadata(data, video: video)
-            guard jobs[id] != nil else { return }
-            jobs[id]?.response = .init(state: .resolved, metadata: metadata)
-            jobs[id]?.task = nil
-        } catch { fail(id, error) }
+
+    private static let arguments = ["--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-warnings",
+        "--no-progress", "--no-colors", "--socket-timeout", "20", "--retries", "1", "--fragment-retries", "1",
+        "--format", "bestaudio[ext=m4a][protocol=https]/bestaudio[protocol=https]"]
+
+    static func metadata(_ data: Data, video: String) throws -> Metadata {
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["id"] as? String == video, json["vcodec"] as? String == "none",
+              json["is_live"] as? Bool != true else {
+            throw MusicFileError("YouTube didn’t provide audio for this video.")
+        }
+        let duration = (json["duration"] as? NSNumber)?.doubleValue
+        return .init(title: String((json["title"] as? String ?? "Podcast").prefix(300)),
+            author: (json["channel"] as? String ?? json["uploader"] as? String).map { String($0.prefix(300)) },
+            duration: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
     }
-    private func download(_ id: String, video: String, tools: Toolchain, maximumBytes: Int64) async {
+
+    private static func transcode(tools: Toolchain, url: String, output: FileHandle,
+                                  progress: @Sendable (Double) async -> Void) async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let progressURL = scratch.appendingPathComponent("progress")
+        let pipe = Pipe()
+        let source = Process()
+        source.executableURL = tools.ytDLP
+        source.arguments = arguments + ["--no-simulate", "--fixup", "never", "--output", "-", "--", url]
+        source.standardInput = FileHandle.nullDevice
+        source.standardOutput = pipe
+        source.standardError = FileHandle.nullDevice
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = tools.bin.path + ":/usr/bin:/bin:/usr/sbin:/sbin"
+        source.environment = environment
+        let encoder = Process()
+        encoder.executableURL = tools.ffmpeg
+        encoder.arguments = ["-nostdin", "-hide_banner", "-loglevel", "error", "-progress", progressURL.path,
+            "-i", "pipe:0", "-vn", "-c:a", "libmp3lame", "-b:a", "128k", "-write_xing", "0", "-f", "mp3", "pipe:1"]
+        encoder.standardInput = pipe
+        encoder.standardOutput = output
+        encoder.standardError = FileHandle.nullDevice
+        try Task.checkCancellation()
+        try encoder.run()
         do {
-            try FileManager.default.createDirectory(at: directory(id), withIntermediateDirectories: true)
-            let command = Command(executable: tools.ytDLP,
-                arguments: Self.arguments + ["--no-simulate", "--no-continue", "--no-part", "--fixup", "never",
-                    "--max-filesize", String(maximumBytes), "--output", audioURL(id).path,
-                    "--", YouTubeAudioURL.canonical(video).absoluteString],
-                bin: tools.bin, timeout: 1800, watchedFile: audioURL(id), maximumBytes: maximumBytes)
-            _ = try await withUpgradeRetry(command, tools: tools)
+            try source.run()
+            try? pipe.fileHandleForReading.close()
+            try? pipe.fileHandleForWriting.close()
+            let deadline = ContinuousClock.now.advanced(by: .seconds(1800))
+            while source.isRunning || encoder.isRunning {
+                try Task.checkCancellation()
+                guard ContinuousClock.now < deadline else { throw MusicFileError("The download timed out.") }
+                let size = try CompanionCommandFiles.info(output.fileDescriptor).st_size
+                guard size < 512 * 1024 * 1024 else { throw MusicFileError("The audio is larger than 512 MB.") }
+                if let log = try? String(contentsOf: progressURL, encoding: .utf8),
+                   let line = log.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix("out_time_us=") }),
+                   let micros = Double(line.dropFirst("out_time_us=".count)) {
+                    await progress(micros / 1_000_000)
+                }
+                try await Task.sleep(for: .milliseconds(500))
+            }
             try Task.checkCancellation()
-            let size = (try FileManager.default.attributesOfItem(atPath: audioURL(id).path)[.size] as? NSNumber)?.int64Value ?? 0
-            guard size > 0, size <= maximumBytes else { throw MusicFileError("The audio exceeds your download limit.") }
-            guard jobs[id] != nil else { return }
-            jobs[id]?.response.state = .ready; jobs[id]?.response.size = size; jobs[id]?.task = nil
+            guard source.terminationStatus == 0, encoder.terminationStatus == 0 else {
+                throw MusicFileError("Luna Mac couldn’t download or convert the audio.")
+            }
         } catch {
-            try? FileManager.default.removeItem(at: directory(id))
-            fail(id, error)
+            for process in [source, encoder] where process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            for process in [source, encoder] where process.processIdentifier > 0 { process.waitUntilExit() }
+            throw error
         }
     }
-    private func fail(_ id: String, _ error: Error) {
-        guard jobs[id] != nil else { return }
-        jobs[id]?.response.state = .failed; jobs[id]?.response.error = error.localizedDescription; jobs[id]?.task = nil
-    }
+
     private func withUpgradeRetry(_ command: Command, tools: Toolchain) async throws -> Data {
         do { return try await runner(command) }
         catch {
@@ -152,48 +144,7 @@ public actor CompanionYouTubeAudio {
                 try await task.value
             }
             try Task.checkCancellation()
-            if let file = command.watchedFile { try? FileManager.default.removeItem(at: file) }
             return try await runner(command)
-        }
-    }
-    private static let arguments = ["--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-warnings",
-        "--no-progress", "--no-colors", "--socket-timeout", "20", "--retries", "1", "--fragment-retries", "1",
-        "--format", "bestaudio[ext=m4a][protocol=https]"]
-
-    static func metadata(_ data: Data, video: String) throws -> YouTubeAudioMetadata {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              json["id"] as? String == video, json["vcodec"] as? String == "none",
-              json["ext"] as? String == "m4a", json["is_live"] as? Bool != true,
-              let address = json["url"] as? String, let url = URL(string: address),
-              url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
-              ["https", "http"].contains(json["protocol"] as? String ?? "") else {
-            throw MusicFileError("YouTube didn’t provide a direct audio stream for this video.")
-        }
-        let headers = (json["http_headers"] as? [String: String] ?? [:]).filter {
-            !$0.key.contains("\r") && !$0.key.contains("\n") && !$0.value.contains("\r") && !$0.value.contains("\n") &&
-            !["host", "content-length", "connection"].contains($0.key.lowercased())
-        }
-        let duration = (json["duration"] as? NSNumber)?.doubleValue ?? 0
-        let author = ["channel", "uploader"].compactMap {
-            (json[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        }.first { !$0.isEmpty } ?? ""
-        let thumbnail = (json["thumbnail"] as? String).flatMap { URL(string: $0) }
-        return .init(videoID: video, title: String((json["title"] as? String ?? "YouTube Audio").prefix(500)),
-            author: String(author.prefix(300)), duration: duration.isFinite ? max(0, duration) : 0,
-            downloadURL: url, headers: headers, thumbnailURL: YouTubeAudioURL.validatedThumbnail(thumbnail, videoID: video))
-    }
-    private func directory(_ id: String) -> URL { cacheDirectory.appendingPathComponent(id, isDirectory: true) }
-    private func audioURL(_ id: String) -> URL { directory(id).appendingPathComponent("audio.m4a") }
-    private func cleanExpiredJobs() {
-        for (id, job) in jobs where Date().timeIntervalSince(job.touched) > 86400 {
-            job.task?.cancel(); jobs[id] = nil; try? FileManager.default.removeItem(at: directory(id))
-        }
-        // Remove files abandoned by a previous app launch, but never an active job.
-        for url in (try? FileManager.default.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
-            guard jobs[url.lastPathComponent] == nil,
-                  let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                  Date().timeIntervalSince(date) > 86400 else { continue }
-            try? FileManager.default.removeItem(at: url)
         }
     }
     private static func detect() async -> Toolchain? {
@@ -212,20 +163,21 @@ public actor CompanionYouTubeAudio {
                 let executable = URL(fileURLWithPath: prefix).appendingPathComponent("bin/yt-dlp")
                 guard FileManager.default.isExecutableFile(atPath: executable.path) else { continue }
                 _ = try await run(Command(executable: executable, arguments: ["--ignore-config", "--version"], bin: bin, timeout: 10))
-                return Toolchain(brew: brew, ytDLP: executable, bin: bin)
+                let ffmpeg = bin.appendingPathComponent("ffmpeg")
+                guard FileManager.default.isExecutableFile(atPath: ffmpeg.path) else { continue }
+                return Toolchain(brew: brew, ytDLP: executable, ffmpeg: ffmpeg, bin: bin)
             } catch { continue }
         }
         return nil
     }
     static func run(_ command: Command) async throws -> Data {
-        #if os(macOS)
         let worker = Task.detached(priority: .utility) { () async throws -> Data in
             let staging = FileManager.default.temporaryDirectory.appendingPathComponent("luna-ytdlp-" + UUID().uuidString)
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: staging) }
             let output = staging.appendingPathComponent("stdout"), errors = staging.appendingPathComponent("stderr")
-            FileManager.default.createFile(atPath: output.path, contents: nil)
-            FileManager.default.createFile(atPath: errors.path, contents: nil)
+            _ = FileManager.default.createFile(atPath: output.path, contents: nil)
+            _ = FileManager.default.createFile(atPath: errors.path, contents: nil)
             let out = try FileHandle(forWritingTo: output), err = try FileHandle(forWritingTo: errors)
             defer { try? out.close(); try? err.close() }
             let process = Process(); process.executableURL = command.executable; process.arguments = command.arguments
@@ -241,9 +193,7 @@ public actor CompanionYouTubeAudio {
             while process.isRunning {
                 let size = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 let errorSize = (try? errors.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                let audioSize = command.watchedFile.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
-                if Task.isCancelled || Date() > deadline || size > 4 * 1024 * 1024 || errorSize > 1024 * 1024 ||
-                    (command.maximumBytes > 0 && Int64(audioSize) > command.maximumBytes) {
+                if Task.isCancelled || Date() > deadline || size > 4 * 1024 * 1024 || errorSize > 1024 * 1024 {
                     interrupted = true; process.terminate()
                     try? await Task.sleep(for: .milliseconds(200))
                     if process.isRunning { kill(process.processIdentifier, SIGKILL) }
@@ -260,8 +210,31 @@ public actor CompanionYouTubeAudio {
             return try Data(contentsOf: output)
         }
         return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
-        #else
-        throw MusicFileError("YouTube audio is unavailable on this device.")
-        #endif
     }
 }
+
+enum YouTubeAudioURL {
+    /// Strip sharing/tracking/playlist parameters and pass only a canonical
+    /// single-video URL to the executable. No shell or arbitrary-site input.
+    static func videoID(_ input: String) -> String? {
+        guard let url = URL(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.user == nil, url.password == nil, url.port == nil,
+              let host = url.host?.lowercased() else { return nil }
+        let parts = url.path.split(separator: "/").map(String.init)
+        let id: String?
+        if ["youtu.be", "www.youtu.be"].contains(host), parts.count == 1 { id = parts.first }
+        else if ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"].contains(host) {
+            if parts == ["watch"] {
+                id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "v" })?.value
+            } else if parts.count == 2, ["shorts", "live", "embed", "v"].contains(parts[0]) { id = parts[1] }
+            else { id = nil }
+        } else { id = nil }
+        guard let id, id.utf8.count == 11,
+              id.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
+        return id
+    }
+    static func canonical(_ id: String) -> URL { URL(string: "https://www.youtube.com/watch?v=\(id)")! }
+
+}
+#endif

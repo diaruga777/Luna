@@ -75,15 +75,15 @@ public final class VaultCommandHomeViewController: UITableViewController {
     }
 
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        section == 0 ? 2 : jobs.count
+        section == 0 ? 3 : jobs.count
     }
 
     public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         var content = cell.defaultContentConfiguration()
         if indexPath.section == 0 {
-            content.text = indexPath.row == 0 ? "Open Terminal" : "Run Command"
-            content.image = UIImage(systemName: indexPath.row == 0 ? "terminal" : "play.square")
+            content.text = ["Open Terminal", "Run Bash Script", "Send Mac Command"][indexPath.row]
+            content.image = UIImage(systemName: ["terminal", "play.square", "paperplane"][indexPath.row])
         } else {
             let job = jobs[indexPath.row]
             content.text = job.created.formatted(date: .abbreviated, time: .shortened)
@@ -102,7 +102,7 @@ public final class VaultCommandHomeViewController: UITableViewController {
         if indexPath.row == 0 {
             navigationController?.pushViewController(VaultInteractiveTerminalViewController(client: client), animated: true)
         } else {
-            let composer = VaultCommandComposerViewController(client: client) { [weak self] id in self?.showJob(id) }
+            let composer = VaultCommandComposerViewController(client: client, named: indexPath.row == 2) { [weak self] id in self?.showJob(id) }
             navigationController?.pushViewController(composer, animated: true)
         }
     }

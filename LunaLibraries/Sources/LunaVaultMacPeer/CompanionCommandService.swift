@@ -14,6 +14,8 @@ public actor CompanionCommandService {
         var manifest: Command.Manifest
         var snapshot: Command.Snapshot
         var deleted = false
+        var namedCommand: Bool?
+        var episode: CompanionPodcasts.Episode?
     }
 
     private struct Run {
@@ -34,6 +36,7 @@ public actor CompanionCommandService {
 
     private let root: URL
     private var uploads: [Key: Task<Void, Never>] = [:]
+    private var namedRuns: [Key: Task<Void, Never>] = [:]
     private var runs: [Key: Run] = [:]
     private var terminals: [Key: Terminal] = [:]
     private var lastSweep = Date.distantPast
@@ -47,7 +50,7 @@ public actor CompanionCommandService {
 
     public func respond(to wire: BEPRequest, on connection: BEPConnection, generation: UUID,
                         authorized: @escaping @Sendable () -> Bool,
-                        paired: @escaping @Sendable () -> Bool) async -> Result<Data, BEPErrorCode> {
+                        paired: @escaping @Sendable () -> Bool, vaultRoot: URL? = nil) async -> Result<Data, BEPErrorCode> {
         guard authorized(), !shuttingDown else { return .failure(.noSuchFile) }
         do {
             let request = try Command.Request(wire: wire)
@@ -58,7 +61,7 @@ public actor CompanionCommandService {
             }
             guard request.generation == generation else { throw Command.Failure("The Mac connection has changed.") }
             let data = try await handle(request.operation, generation: generation, connection: connection,
-                                        authorized: authorized, paired: paired)
+                                        authorized: authorized, paired: paired, vaultRoot: vaultRoot)
             guard authorized() else { return .failure(.noSuchFile) }
             return .success(data)
         } catch {
@@ -70,26 +73,47 @@ public actor CompanionCommandService {
 
     private func handle(_ operation: Command.Operation, generation: UUID, connection: BEPConnection,
                         authorized: @escaping @Sendable () -> Bool,
-                        paired: @escaping @Sendable () -> Bool) async throws -> Data {
+                        paired: @escaping @Sendable () -> Bool, vaultRoot: URL?) async throws -> Data {
         func key(_ id: UUID) -> Key { Key(generation: generation, id: id) }
         var reply = Command.Reply()
         switch operation {
         case .probe: break
         case .reserve(let id, let manifest):
             reply.job = try reserve(key(id), manifest: manifest)
+        case .reserveNamed(let id, let command):
+            guard vaultRoot != nil else { throw Command.Failure("Select a folder in Luna Mac first.") }
+            _ = try Self.podcastVideo(command)
+            let manifest = Command.Manifest(script: command, arguments: [], inputs: [], outputs: [])
+            reply.job = try reserve(key(id), manifest: manifest, named: true)
         case .submit(let id):
             let key = key(id)
             let record = try load(key)
-            if record.snapshot.state == .uploading, uploads[key] == nil {
-                guard uploads.count + runs.count < Self.maxJobs else {
+            if record.snapshot.state == .uploading, uploads[key] == nil, namedRuns[key] == nil {
+                guard uploads.count + runs.count + namedRuns.count < Self.maxJobs else {
                     throw Command.Failure("Luna Mac is already handling four commands. Try again in a moment.")
+                }
+                if record.namedCommand == true {
+                    guard let vaultRoot, authorized(), paired() else { throw Command.Failure("The Mac connection has changed.") }
+                    try startNamed(key, record: record, vaultRoot: vaultRoot, paired: paired)
+                    reply.job = try load(key).snapshot
+                    break
                 }
                 uploads[key] = Task { await self.stage(key, record: record, connection: connection, authorized: authorized, paired: paired) }
             }
             reply.job = snapshot(key, from: record)
         case .status(let id):
             let key = key(id)
-            reply.job = try snapshot(key, from: load(key))
+            let record = try load(key)
+            var value = snapshot(key, from: record)
+            if let episode = record.episode, let vaultRoot {
+                do { try await CompanionPodcasts.shared.open(episode, vaultRoot: vaultRoot).close() }
+                catch { value.artifacts = value.artifacts.map { item in
+                    var unavailable = item
+                    unavailable.available = false
+                    return unavailable
+                } }
+            }
+            reply.job = value
         case .recent:
             sweep()
             reply.jobs = recent(generation: generation)
@@ -100,6 +124,8 @@ public actor CompanionCommandService {
                 record.snapshot.state = .cancelled; record.snapshot.message = nil
                 try save(record, key: key)
                 uploads[key]?.cancel()
+            } else if let task = namedRuns[key] {
+                task.cancel()
             } else if let run = runs[key], !run.collecting {
                 stop(key, reason: .cancelled)
             }
@@ -107,11 +133,12 @@ public actor CompanionCommandService {
         case .delete(let id):
             let key = key(id)
             var record = try load(key)
-            guard record.snapshot.state.isFinished, uploads[key] == nil, runs[key] == nil else {
+            guard record.snapshot.state.isFinished, uploads[key] == nil, runs[key] == nil, namedRuns[key] == nil else {
                 throw Command.Failure("Cancel this command before deleting it.")
             }
             // Retain a tombstone so a delayed submission cannot rerun this ID.
             record.deleted = true
+            record.episode = nil
             record.manifest = .init(script: "", arguments: [], inputs: [], outputs: [])
             record.snapshot = .init(id: id, created: record.snapshot.created)
             try save(record, key: key)
@@ -123,6 +150,10 @@ public actor CompanionCommandService {
             let record = try load(key)
             guard let file = (record.snapshot.artifacts + record.snapshot.logs).first(where: { $0.id == artifact && $0.available })
             else { throw Command.Failure("This output file is no longer available on the Mac.") }
+            if let episode = record.episode, let vaultRoot {
+                let input = try await CompanionPodcasts.shared.open(episode, vaultRoot: vaultRoot)
+                return Command.block(try range(input, offset: offset, size: file.size))
+            }
             let files = try CompanionCommandFiles(url(key))
             return Command.block(try range(files.openFile("artifacts/\(artifact)"), offset: offset, size: file.size))
         case .console(let id, let offset):
@@ -170,11 +201,11 @@ public actor CompanionCommandService {
         return data
     }
 
-    private func reserve(_ key: Key, manifest: Command.Manifest) throws -> Command.Snapshot {
+    private func reserve(_ key: Key, manifest: Command.Manifest, named: Bool = false) throws -> Command.Snapshot {
         try manifest.validate()
         if FileManager.default.fileExists(atPath: url(key).appendingPathComponent("job.json").path) {
             let existing = try load(key)
-            guard existing.manifest == manifest else { throw Command.Failure("This command ID already has different inputs.") }
+            guard existing.manifest == manifest, (existing.namedCommand == true) == named else { throw Command.Failure("This command ID already has different inputs.") }
             return snapshot(key, from: existing)
         }
         sweep()
@@ -188,9 +219,72 @@ public actor CompanionCommandService {
         }
         try makeDirectory(url(key).deletingLastPathComponent())
         try makeDirectory(url(key))
-        let record = Record(manifest: manifest, snapshot: .init(id: key.id))
+        let record = Record(manifest: manifest, snapshot: .init(id: key.id), namedCommand: named ? true : nil)
         try save(record, key: key)
         return record.snapshot
+    }
+
+    static func podcastVideo(_ command: String) throws -> String {
+        guard command.utf8.count <= 4096, !command.utf8.contains(0) else {
+            throw Command.Failure("The Mac command is too long or invalid.")
+        }
+        let parts = command.split(whereSeparator: \.isWhitespace)
+        guard parts.first == "podcast" else { throw Command.Failure("Unknown Mac command.") }
+        guard parts.count == 2, let video = YouTubeAudioURL.videoID(String(parts[1])) else {
+            throw Command.Failure("Use podcast followed by one YouTube video link.")
+        }
+        return video
+    }
+
+    private func startNamed(_ key: Key, record initial: Record, vaultRoot: URL,
+                            paired: @escaping @Sendable () -> Bool) throws {
+        let video = try Self.podcastVideo(initial.manifest.script)
+        var record = initial
+        record.snapshot.state = .running
+        try save(record, key: key)
+        namedRuns[key] = Task {
+            let watchdog = Task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    if !paired() { self.namedRuns[key]?.cancel(); return }
+                }
+            }
+            defer {
+                watchdog.cancel()
+                namedRuns[key] = nil
+            }
+            do {
+                let (episode, digest) = try await CompanionPodcasts.shared.download(video: video, job: key.id, vaultRoot: vaultRoot) {
+                    await self.namedStatus($0, key: key)
+                }
+                record.episode = episode
+                record.snapshot.artifacts = [.init(id: key.id, name: Self.artifactName(episode.file.title),
+                    size: episode.file.size ?? 0, digest: digest)]
+                record.snapshot.state = .succeeded
+                record.snapshot.exitCode = 0
+                record.snapshot.resultText = "Saved to Podcasts."
+                record.snapshot.message = nil
+            } catch {
+                record.snapshot.state = error is CancellationError ? .cancelled : .failed
+                record.snapshot.message = error is CancellationError ? nil : (error as? LocalizedError)?.errorDescription
+                    ?? "Luna Mac couldn’t finish the command."
+            }
+            try? save(record, key: key)
+        }
+    }
+
+    private func namedStatus(_ message: String, key: Key) {
+        guard var record = try? load(key), record.snapshot.state == .running,
+              record.snapshot.message != message else { return }
+        record.snapshot.message = message
+        try? save(record, key: key)
+    }
+
+    private static func artifactName(_ title: String) -> String {
+        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/:"))
+        let safe = title.components(separatedBy: invalid).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String((safe.isEmpty ? "Podcast" : safe).prefix(60)) + ".mp3"
     }
 
     private func stage(_ key: Key, record initial: Record, connection: BEPConnection,
@@ -414,6 +508,7 @@ public actor CompanionCommandService {
 
     public func revoke(generation: UUID) {
         for (key, task) in uploads where key.generation == generation { task.cancel() }
+        for (key, task) in namedRuns where key.generation == generation { task.cancel() }
         for (key, run) in runs where key.generation == generation {
             run.process.stop(immediately: true)
             run.task?.cancel()
@@ -426,6 +521,7 @@ public actor CompanionCommandService {
     public func shutdown() {
         shuttingDown = true
         uploads.values.forEach { $0.cancel() }
+        namedRuns.values.forEach { $0.cancel() }
         for run in runs.values { run.process.stop(immediately: true); run.task?.cancel() }
         for terminal in terminals.values { terminal.session.process.stop(immediately: true) }
     }
@@ -447,7 +543,7 @@ public actor CompanionCommandService {
         let file = url(key).appendingPathComponent("job.json")
         guard let data = try? Data(contentsOf: file), var record = try? JSONDecoder().decode(Record.self, from: data),
               !record.deleted else { throw Command.Failure("This command is no longer available on the Mac.") }
-        if runs[key] == nil, uploads[key] == nil, [.accepted, .running].contains(record.snapshot.state) {
+        if runs[key] == nil, uploads[key] == nil, namedRuns[key] == nil, [.accepted, .running].contains(record.snapshot.state) {
             record.snapshot.state = .interrupted
             record.snapshot.message = "Luna Mac restarted before saving the result."
             if let files = try? CompanionCommandFiles(url(key)), let console = try? files.openFile("logs/console.txt"),
@@ -511,6 +607,7 @@ public actor CompanionCommandService {
                 guard let id = UUID(uuidString: job.lastPathComponent),
                       runs[Key(generation: generation, id: id)] == nil,
                       uploads[Key(generation: generation, id: id)] == nil,
+                      namedRuns[Key(generation: generation, id: id)] == nil,
                       let modified = try? job.appendingPathComponent("job.json")
                         .resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                       Date().timeIntervalSince(modified) > Self.retention else { continue }

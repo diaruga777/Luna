@@ -157,6 +157,7 @@ public enum VaultMacCommand {
     public enum Operation: Codable, Sendable {
         case probe
         case reserve(UUID, Manifest)
+        case reserveNamed(UUID, String)
         case submit(UUID)
         case status(UUID)
         case recent

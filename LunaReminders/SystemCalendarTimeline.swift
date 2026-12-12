@@ -39,6 +39,7 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
         addSubview(scroll)
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = false
+        scroll.accessibilityIdentifier = "calendar-hours"
         allDay.contentInsetAdjustmentBehavior = .never
         scroll.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(pressed))
@@ -175,6 +176,7 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
     private func renderHours() {
         scroll.subviews.forEach { $0.removeFromSuperview() }
         eventFrames.removeAll()
+        scroll.accessibilityValue = Double(hour / 66).formatted(.percent.precision(.fractionLength(0)))
         scroll.contentSize = CGSize(width: bounds.width, height: top + hour * 24 + 105)
         for index in 0...24 {
             let y = top + hour * CGFloat(index)

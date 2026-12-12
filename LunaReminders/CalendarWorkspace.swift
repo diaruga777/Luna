@@ -90,8 +90,9 @@ final class CalendarWorkspace: UINavigationController, EKEventEditViewDelegate, 
 
     func newEvent(on day: Date, at time: Date? = nil, allDay: Bool = false) {
         let calendar = Calendar.current
-        let hour = calendar.component(.hour, from: Date.now) + 1
-        let start = time ?? calendar.advancing(calendar.startOfDay(for: day), by: allDay ? 0 : hour, .hour)
+        let hour = min(23, calendar.component(.hour, from: .now) + 1)
+        let midnight = calendar.startOfDay(for: day)
+        let start = allDay ? midnight : time ?? calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? midnight
         let event = EKEvent(eventStore: agenda.store)
         event.calendar = agenda.store.defaultCalendarForNewEvents ?? agenda.calendars.first(where: \.allowsContentModifications)
         event.startDate = start

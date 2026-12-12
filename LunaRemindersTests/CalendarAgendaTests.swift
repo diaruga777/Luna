@@ -57,7 +57,8 @@ final class CalendarAgendaTests: XCTestCase {
         temporary.source = local
         temporary.title = UUID().uuidString
         try store.saveCalendar(temporary, commit: true)
-        defer { try? store.removeCalendar(temporary, commit: true) }
+        var removed = false
+        defer { if !removed { try? store.removeCalendar(temporary, commit: true) } }
         let event = EKEvent(eventStore: store)
         event.calendar = temporary
         event.title = UUID().uuidString
@@ -80,6 +81,7 @@ final class CalendarAgendaTests: XCTestCase {
         XCTAssertFalse(second.matches("Unknown"))
         XCTAssertEqual(agenda.event(for: second)?.startDate, Calendar.current.advancing(start, by: 7))
         try store.removeCalendar(temporary, commit: true)
+        removed = true
         let updated = expectation(description: "Deleted calendar removed from results")
         agenda.onChange = { updated.fulfill() }
         agenda.load(around: start, force: true)

@@ -90,7 +90,7 @@ struct AgendaEntry {
 private actor AgendaReader {
     private lazy var store = EKEventStore()
 
-    func read(_ range: DateInterval, hidden: Set<String>) -> [AgendaEntry] {
+    func read(_ range: DateInterval, hidden: Set<String>, invitationsOnly: Bool = false) -> [AgendaEntry] {
         guard !Task.isCancelled else { return [] }
         let calendars = store.calendars(for: .event).filter { !hidden.contains($0.calendarIdentifier) }
         guard !calendars.isEmpty else { return [] }
@@ -100,6 +100,7 @@ private actor AgendaReader {
                   let id = event.eventIdentifier else { return nil }
             let attendee = event.attendees?.first(where: \.isCurrentUser)
             let isInvite = event.organizer?.isCurrentUser != true && attendee != nil
+            if invitationsOnly && !isInvite { return nil }
             return AgendaEntry(id: id, title: event.title ?? String(localized: "Untitled Event"),
                                start: start, end: end, allDay: event.isAllDay,
                                color: event.calendar.cgColor.map(UIColor.init(cgColor:)) ?? .systemBlue,
@@ -121,7 +122,6 @@ final class CalendarAgenda {
     private var range: DateInterval?
     private(set) var entries: [AgendaEntry] = []
     private(set) var days: [Date: [AgendaEntry]] = [:]
-    private(set) var invitations: [AgendaEntry] = []
     var onChange: (() -> Void)?
     var onError: ((Error) -> Void)?
     var hidden: Set<String> {
@@ -157,6 +157,15 @@ final class CalendarAgenda {
         return store.events(matching: predicate).first { $0.eventIdentifier == entry.id && $0.startDate == entry.start }
     }
 
+    // Inbox follows the clock, even when browsing a different year or hiding a calendar.
+    func upcomingInvitations() async -> [AgendaEntry] {
+        guard CalendarWallpaperStore.authorization == .fullAccess else { return [] }
+        let now = Date.now
+        let range = DateInterval(start: now, end: Calendar.current.advancing(now, by: 2, .year))
+        let invitations = await reader.read(range, hidden: [], invitationsOnly: true)
+        return invitations.sorted { $0.start < $1.start }
+    }
+
     func load(around date: Date, extended: Bool = false, force: Bool = false) {
         let calendar = Calendar.current
         let month = calendar.first(.month, of: date)
@@ -170,11 +179,10 @@ final class CalendarAgenda {
         loading?.cancel()
         guard CalendarWallpaperStore.authorization == .fullAccess else {
             entries = []
-            invitations = []
             days = [:]
             range = nil
             onChange?()
-            NotificationCenter.default.post(name: Self.didLoad, object: self)
+            NotificationCenter.default.post(name: Self.didLoad, object: store)
             return
         }
         loading = Task { [weak self, reader, hidden, showReminders, showCompleted] in
@@ -200,11 +208,10 @@ final class CalendarAgenda {
             }
             guard let self, !Task.isCancelled else { return }
             events.sort { $0.start == $1.start ? $0.title < $1.title : $0.start < $1.start }
-            invitations = events.filter { $0.reply != nil }
             entries = events.filter { self.showDeclined || $0.reply != .declined }
             days = AgendaEntry.grouped(entries.sorted { $0.allDay && !$1.allDay }, within: interval, calendar: calendar)
             onChange?()
-            NotificationCenter.default.post(name: Self.didLoad, object: self)
+            NotificationCenter.default.post(name: Self.didLoad, object: store)
         }
     }
 }

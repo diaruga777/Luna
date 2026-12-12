@@ -3,6 +3,7 @@ import UIKit
 final class RemindersTabBarController: UITabBarController, UITabBarControllerDelegate {
     let home = RemindersHomeViewController()
     private let reminders: UINavigationController
+    private let calendar = UIViewController()
     private let wallpaper: UINavigationController
     private let wallpaperGlow = WallpaperShortcutsGlow()
     private var wallpaperTapCount = 0
@@ -19,7 +20,10 @@ final class RemindersTabBarController: UITabBarController, UITabBarControllerDel
                                             image: UIImage(systemName: "photo"), tag: 1)
         wallpaper.tabBarItem.accessibilityIdentifier = "home-wallpaper"
         wallpaper.tabBarItem.badgeColor = .systemRed
-        viewControllers = [reminders, wallpaper]
+        calendar.tabBarItem = UITabBarItem(title: String(localized: "Calendar"),
+                                          image: UIImage(systemName: "calendar"), tag: 2)
+        calendar.tabBarItem.accessibilityIdentifier = "home-calendar"
+        viewControllers = [reminders, calendar, wallpaper]
         tabBarMinimizeBehavior = .never
         delegate = self
     }
@@ -51,8 +55,18 @@ final class RemindersTabBarController: UITabBarController, UITabBarControllerDel
 
     func showReminders() {
         wallpaperTapCount = 0
+        if presentedViewController is CalendarWorkspace { dismiss(animated: false) }
         selectedViewController = reminders
         reminders.popToRootViewController(animated: false)
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        guard viewController === calendar else { return true }
+        wallpaperTapCount = 0
+        let workspace = CalendarWorkspace()
+        workspace.modalPresentationStyle = .fullScreen
+        present(workspace, animated: true)
+        return false
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {

@@ -28,7 +28,7 @@
     <key>NSAlarmKitUsageDescription</key>
     <string>Ring an alarm for reminders you mark urgent.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Show your calendar events on wallpapers you create in Live Widget Wallpapers.</string>
+    <string>View and edit your events and show them on your wallpapers.</string>
     <key>NSCameraUsageDescription</key>
     <string>Scan text from photos and documents to add it to reminders.</string>
     <key>NSLocationWhenInUseUsageDescription</key>

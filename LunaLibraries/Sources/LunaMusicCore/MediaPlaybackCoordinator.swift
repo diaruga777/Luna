@@ -34,6 +34,10 @@ import LunaPodcastCore
         music.remoteSkip = { [weak self] direction, time in
             if self?.active == .music { self?.skip(direction, at: time) }
         }
+        music.observedSystemSkip = { [weak self] direction, time in
+            guard let self, self.active == .music else { return false }
+            return self.skip(direction, at: time, alreadyApplied: true)
+        }
         podcasts.remoteSkip = { [weak self] direction, time in
             if self?.active == .podcasts { self?.skip(direction, at: time) }
         }
@@ -58,20 +62,29 @@ import LunaPodcastCore
         skip(direction, at: uptime())
     }
 
-    private func skip(_ direction: MediaSkipGesture.Direction, at time: TimeInterval) {
+    @discardableResult
+    private func skip(_ direction: MediaSkipGesture.Direction, at time: TimeInterval,
+                      alreadyApplied: Bool = false) -> Bool {
         install()
-        guard !switching else { return }
+        guard !switching else { return false }
         let order = defaults.string(forKey: Self.skipGestureKey)
             .flatMap(MediaSkipGesture.Order.init(rawValue:)) ?? .backwardThenForward
         switch gesture.receive(direction, at: time, canSwitch: canSwitch, order: order) {
         case .switchQueue:
             switching = true
-            Task { await finishSwitch() }
+            let wasPlaying = alreadyApplied ? music.isPlaying : nil
+            Task { await finishSwitch(wasPlayingBeforeObservedSkip: wasPlaying) }
+            return true
         case .backward:
-            if active == .podcasts { podcasts.skip(backward: true) } else { music.previous() }
+            if !alreadyApplied {
+                if active == .podcasts { podcasts.skip(backward: true) } else { music.previous() }
+            }
         case .forward:
-            if active == .podcasts { podcasts.skip(backward: false) } else { music.next() }
+            if !alreadyApplied {
+                if active == .podcasts { podcasts.skip(backward: false) } else { music.next() }
+            }
         }
+        return false
     }
 
     public func switchQueue() async {
@@ -82,13 +95,13 @@ import LunaPodcastCore
         await finishSwitch()
     }
 
-    private func finishSwitch() async {
+    private func finishSwitch(wasPlayingBeforeObservedSkip: Bool? = nil) async {
         errorMessage = nil
         defer { switching = false }
         if active == .podcasts { await music.restoreIfNeeded() }
         guard canSwitch else { return }
         let previous = active
-        let wasPlaying = previous == .music ? music.isPlaying : podcasts.isPlaying
+        let wasPlaying = wasPlayingBeforeObservedSkip ?? (previous == .music ? music.isPlaying : podcasts.isPlaying)
         do {
             if previous == .music { try await podcasts.resume() }
             else { try await music.resume() }

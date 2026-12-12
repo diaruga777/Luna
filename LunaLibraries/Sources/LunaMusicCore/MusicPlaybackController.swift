@@ -3,6 +3,7 @@ import UIKit
 import Combine
 import Foundation
 import MediaPlayer
+import OSLog
 import LunaPodcastCore
 
 @MainActor
@@ -24,6 +25,11 @@ public final class MusicPlaybackController: ObservableObject {
     public var willPlay: (() -> Void)?
     public var remoteSkip: ((MediaSkipGesture.Direction, TimeInterval) -> Void)?
 
+    var observedSystemSkip: ((MediaSkipGesture.Direction, TimeInterval) -> Bool)?
+    private let playbackLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "LunaMusic", category: "QueueSwitch")
+    private var systemSample: SystemMusicPlaybackSample?
+    private var ignoreSystemSkipsUntil: TimeInterval = 0
+    private var expectedSystemSkip: (direction: MediaSkipGesture.Direction, deadline: TimeInterval)?
     private var systemPlayer: MPMusicPlayerApplicationController?
     private let makeSystemPlayer: () -> MPMusicPlayerApplicationController
     private var player: MPMusicPlayerApplicationController {
@@ -71,10 +77,21 @@ public final class MusicPlaybackController: ObservableObject {
         return session
     }()
     private lazy var sessionActivation = MediaSessionActivation(session: fileSession) { [weak self] in
-        self?.filePlaybackRequested == true && self?.nowPlaying?.source == .vault
+        self?.filePlaybackRequested == true && self?.filePlayer.currentItem != nil
     }
     private var loader: VaultMusicResourceLoader?
     private var usesFileQueue = false
+    private var unavailableLibraryAssets: Set<MusicID> = []
+    private func libraryAssetURL(for song: MusicSong) -> URL? {
+        guard let item = song.mediaItem, !item.isCloudItem, !item.hasProtectedAsset,
+              !unavailableLibraryAssets.contains(song.persistentID) else { return nil }
+        return item.assetURL
+    }
+    private func usesManagedQueue(_ songs: [MusicSong]) -> Bool {
+        // Keep mixed Apple library queues contiguous in MediaPlayer so protected
+        // songs retain native Next/Previous, including from headphones.
+        songs.contains { $0.source == .vault } || songs.allSatisfy { libraryAssetURL(for: $0) != nil }
+    }
     private var fileStatus: NSKeyValueObservation?
     private var fileArtworkTask: Task<Void, Never>?
     private var didPlayCurrent = false
@@ -112,9 +129,11 @@ public final class MusicPlaybackController: ObservableObject {
         observers.append(NotificationCenter.default.addObserver(forName: .lunaMusicLibraryChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.restoreIfNeeded() }
         })
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
         refresh()
     }
 
@@ -139,7 +158,7 @@ public final class MusicPlaybackController: ObservableObject {
             return
         }
         queue = restored.songIDs.compactMap { byID[$0] }
-        usesFileQueue = queue.contains { $0.source == .vault }
+        usesFileQueue = usesManagedQueue(queue)
         currentIndex = restored.currentIndex
         nowPlaying = queue[currentIndex]
         duration = nowPlaying?.playbackDuration ?? 0
@@ -163,10 +182,13 @@ public final class MusicPlaybackController: ObservableObject {
             if advancing { return }
             filePlaybackRequested = true
             guard !queue.isEmpty else { throw MusicPlaybackError.emptyQueue }
-            if needsPreparation || (nowPlaying?.source == .vault && (filePlayer.currentItem == nil || filePlayer.currentItem?.status == .failed)) {
+            let waitingForFile = filePlayer.currentItem == nil && nowPlaying.map {
+                $0.source == .vault || libraryAssetURL(for: $0) != nil
+            } == true
+            if needsPreparation || waitingForFile || filePlayer.currentItem?.status == .failed {
                 let time = playbackTime
                 try await selectFileQueueItem(at: currentIndex, time: time)
-            } else if nowPlaying?.source == .vault {
+            } else if filePlayer.currentItem != nil {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
                 try AVAudioSession.sharedInstance().setActive(true)
                 filePlayer.play()
@@ -202,6 +224,7 @@ public final class MusicPlaybackController: ObservableObject {
         if let media = current.mediaItem { descriptor.setStartTime(playbackTime, for: media) }
         player.shuffleMode = .off
         player.repeatMode = systemRepeatMode
+        resetSystemSkipObservation()
         player.setQueue(with: descriptor)
         let error: Error? = await withCheckedContinuation { continuation in
             player.prepareToPlay { continuation.resume(returning: $0) }
@@ -255,7 +278,7 @@ public final class MusicPlaybackController: ObservableObject {
         willPlay?()
         playedSystemQueueTail = nil
         isPreparing = true
-        if items.contains(where: { $0.source == .vault }) {
+        if usesManagedQueue(items) {
             let generation = UUID(); requestID = generation
             if let queueMutation { await queueMutation.value }
             guard requestID == generation else { throw CancellationError() }
@@ -281,6 +304,7 @@ public final class MusicPlaybackController: ObservableObject {
         needsPreparation = false
         errorMessage = nil
         player.shuffleMode = .off
+        resetSystemSkipObservation()
         player.setQueue(with: MPMediaItemCollection(items: items.compactMap(\.mediaItem)))
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -317,6 +341,7 @@ public final class MusicPlaybackController: ObservableObject {
         let preparing = isPreparing || advancing
         requestID = UUID(); isPreparing = false; advancing = false
         playedSystemQueueTail = nil
+        resetSystemSkipObservation()
         sessionActivation.cancel()
         filePlaybackRequested = false; isBuffering = false
         filePlayer.pause()
@@ -348,12 +373,14 @@ public final class MusicPlaybackController: ObservableObject {
 
     public func next() {
         cancelSystemBack()
+        guard hasRestorableQueue else { return }
         if usesFileQueue { if needsPreparation { moveRestoredSelection(by: 1) } else { advanceFileQueue(by: 1) }; return }
         if needsPreparation { moveRestoredSelection(by: 1); return }
         if shouldReshuffleOnRepeat, player.indexOfNowPlayingItem == queue.count - 1 {
             restartShuffledSystemQueue(autoplay: player.playbackState == .playing)
             return
         }
+        expectSystemSkip(.forward)
         player.skipToNextItem(); refresh()
     }
     public func previous(completion: ((Bool) -> Void)? = nil) {
@@ -372,6 +399,7 @@ public final class MusicPlaybackController: ObservableObject {
         guard let id = nowPlaying?.persistentID else { completion?(false); return }
         let restart = player.currentPlaybackTime > 3
         if let completion { systemBack = (id, restart ? 0 : nil, completion) }
+        expectSystemSkip(.backward)
         if restart { player.skipToBeginning() }
         else { player.skipToPreviousItem() }
         refresh()
@@ -381,20 +409,27 @@ public final class MusicPlaybackController: ObservableObject {
         guard time.isFinite else { completion?(false); return }
         if usesFileQueue, !needsPreparation {
             let value = min(max(0, time), duration)
-            if nowPlaying?.source == .vault {
+            if filePlayer.currentItem != nil {
                 filePlayer.seek(to: CMTime(seconds: value, preferredTimescale: 600)) { finished in
                     Task { @MainActor in completion?(finished) }
                 }
-            } else {
+            } else if nowPlaying?.source == .apple, let player = systemPlayer, !advancing {
                 if let completion, let id = nowPlaying?.persistentID { systemBack = (id, value, completion) }
                 else if let completion { completion(false) }
                 player.currentPlaybackTime = value
                 completeSystemBackIfApplied()
+            } else {
+                completion?(false)
+                return
             }
             playbackTime = value; changed(); return
         }
         if needsPreparation { playbackTime = min(max(0, time), duration) }
-        else { player.currentPlaybackTime = min(max(0, time), duration); refresh() }
+        else {
+            resetSystemSkipObservation()
+            player.currentPlaybackTime = min(max(0, time), duration)
+            refresh()
+        }
         changed(); completion?(true)
     }
     public func cycleRepeat() {
@@ -482,6 +517,7 @@ public final class MusicPlaybackController: ObservableObject {
                 self.changed()
                 return
             }
+            self.resetSystemSkipObservation()
             let replacement = upcoming
             let result: (MPMusicPlayerControllerQueue, Error?) = await withCheckedContinuation { continuation in
                 self.player.perform(queueTransaction: { mutable in
@@ -530,13 +566,14 @@ public final class MusicPlaybackController: ObservableObject {
         } else {
             playedSystemQueueTail = nil
         }
+        let time = player.currentPlaybackTime
+        if observeSystemPlayback(state: state, item: item, index: index, position: time) { return }
         let oldID = nowPlaying?.persistentID
         let oldPlaying = isPlaying
         let oldIndex = currentIndex
         nowPlaying = item
         currentIndex = index == NSNotFound ? 0 : index
         isPlaying = state == .playing
-        let time = player.currentPlaybackTime
         playbackTime = time.isFinite ? max(0, time) : 0
         duration = nowPlaying?.playbackDuration ?? 0
         completeSystemBackIfApplied()
@@ -548,6 +585,52 @@ public final class MusicPlaybackController: ObservableObject {
         }
         if oldID != nowPlaying?.persistentID || oldPlaying != isPlaying || oldIndex != currentIndex { changed() }
         else if isPlaying && Date().timeIntervalSince(lastPersistence) >= 5 { persistQueue() }
+    }
+
+    private func resetSystemSkipObservation() {
+        systemSample = nil
+        expectedSystemSkip = nil
+        ignoreSystemSkipsUntil = ProcessInfo.processInfo.systemUptime + 0.4
+    }
+
+    private func expectSystemSkip(_ direction: MediaSkipGesture.Direction) {
+        // The coordinator already received this command. Ignore its observed
+        // effect while keeping the opposite direction available for the gesture.
+        expectedSystemSkip = (direction, ProcessInfo.processInfo.systemUptime + 0.6)
+    }
+
+    private func observeSystemPlayback(state: MPMusicPlaybackState, item: MusicSong?,
+                                       index: Int, position: TimeInterval) -> Bool {
+        guard let observedSystemSkip, state == .playing, position.isFinite, position >= 0,
+              queue.indices.contains(index), let item, queue[index].persistentID == item.persistentID else {
+            systemSample = nil
+            return false
+        }
+        let time = ProcessInfo.processInfo.systemUptime
+        let sample = SystemMusicPlaybackSample(index: index, position: position,
+                                               duration: item.playbackDuration, time: time)
+        let previous = systemSample
+        systemSample = sample
+        guard time >= ignoreSystemSkipsUntil, let previous,
+              let direction = sample.skip(from: previous) else { return false }
+        if let expected = expectedSystemSkip {
+            expectedSystemSkip = nil
+            if time <= expected.deadline && direction == expected.direction { return false }
+        }
+
+        // The system already applied this skip. If it completed a switch,
+        // save the prior selection so Resume keeps the first skip's position.
+        let switched = observedSystemSkip(direction, time)
+        playbackLog.info("Observed system skip: \(String(describing: direction), privacy: .public), switch: \(switched, privacy: .public)")
+        guard switched else { return false }
+        pause()
+        needsPreparation = true
+        currentIndex = previous.index
+        nowPlaying = queue[previous.index]
+        duration = previous.duration
+        playbackTime = previous.position
+        changed()
+        return true
     }
 
     private func restartShuffledSystemQueue(autoplay: Bool) {
@@ -610,11 +693,11 @@ public final class MusicPlaybackController: ObservableObject {
                 let time = ProcessInfo.processInfo.systemUptime
                 return MediaRemoteCommandDelivery.perform {
                     guard isActive(), let self, self.nowPlaying?.source == .apple,
-                          !self.needsPreparation, self.systemPlayer != nil else { return .noActionableNowPlayingItem }
+                          !self.needsPreparation, self.filePlayer.currentItem == nil, self.systemPlayer != nil else { return .noActionableNowPlayingItem }
                     // MediaPlayer may handle application-player commands internally.
                     // Route commands delivered here through the same path as Vault.
                     Task { @MainActor in
-                        guard isActive(), self.nowPlaying?.source == .apple else { return }
+                        guard isActive(), self.nowPlaying?.source == .apple, self.filePlayer.currentItem == nil else { return }
                         self.receiveRemoteSkip(direction, at: time)
                     }
                     return .success
@@ -641,7 +724,7 @@ public final class MusicPlaybackController: ObservableObject {
         })
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             Task { @MainActor in
-                guard let self, self.usesFileQueue, self.nowPlaying?.source == .vault,
+                guard let self, self.usesFileQueue, self.filePlayer.currentItem != nil,
                       let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
                 if raw == AVAudioSession.InterruptionType.began.rawValue {
                     self.interruptedPlaying = self.filePlaybackRequested; self.filePlaybackRequested = false; self.filePlayer.pause()
@@ -670,11 +753,11 @@ public final class MusicPlaybackController: ObservableObject {
             command.isEnabled = true
             let target = command.addTarget { [weak self] event in
                 guard Thread.isMainThread else {
-                    Task { @MainActor in if self?.nowPlaying?.source == .vault { action(event) } }
+                    Task { @MainActor in if self?.filePlayer.currentItem != nil { action(event) } }
                     return .success
                 }
                 return MainActor.assumeIsolated {
-                    guard self?.nowPlaying?.source == .vault else { return .commandFailed }
+                    guard self?.filePlayer.currentItem != nil else { return .commandFailed }
                     action(event); return .success
                 }
             }
@@ -696,17 +779,19 @@ public final class MusicPlaybackController: ObservableObject {
         defer { if requestID == generation { advancing = false } }
         fileArtworkTask?.cancel(); fileArtworkTask = nil
         fileStatus = nil; filePlayer.pause(); filePlayer.replaceCurrentItem(with: nil); loader?.cancel(); loader = nil
+        resetSystemSkipObservation()
         systemPlayer?.stop(); needsPreparation = false; errorMessage = nil; didPlayCurrent = false
         fileStalled = false; filePlaybackRequested = true; isBuffering = true
         currentIndex = index; nowPlaying = queue[index]; playbackTime = time
         duration = queue[index].playbackDuration; isPlaying = false
         let song = queue[index]
         changed()
-        if song.source == .vault {
+        let libraryURL = libraryAssetURL(for: song)
+        if song.source == .vault || libraryURL != nil {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
             let item: AVPlayerItem
-            if let url = vault.localURL(song) { item = AVPlayerItem(url: url) }
+            if let url = libraryURL ?? vault.localURL(song) { item = AVPlayerItem(url: url) }
             else {
                 guard let cache = vault.cache else { throw MusicFileError("Connect Luna Mac in Settings to stream this song.") }
                 // Prime one MiB before playback. Range reads remain available for
@@ -718,14 +803,22 @@ public final class MusicPlaybackController: ObservableObject {
                 let resource = VaultMusicResourceLoader(song: song, cache: cache)
                 loader = resource; item = AVPlayerItem(asset: resource.asset)
             }
-            let artwork = song.file?.artwork.flatMap(UIImage.init(data:))
+            let artwork = song.artworkImage(at: CGSize(width: 512, height: 512))
             item.nowPlayingInfo = fileNowPlayingInfo(for: song, artwork: artwork)
             item.preferredForwardBufferDuration = 20
             item.canUseNetworkResourcesForLiveStreamingWhilePaused = false
             fileStatus = item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 Task { @MainActor in
-                    guard let self, self.requestID == generation else { return }
-                    if item.status == .failed { self.report(item.error ?? MusicFileError("This song couldn’t play. Check your Mac connection and try again.")) }
+                    guard let self, self.requestID == generation, item.status == .failed else { return }
+                    if libraryURL != nil {
+                        // An advertised library URL can become inaccessible after
+                        // a sync or download eviction. Keep the song in the queue.
+                        self.unavailableLibraryAssets.insert(song.persistentID)
+                        do { try await self.selectFileQueueItem(at: index, time: self.playbackTime) }
+                        catch { self.report(error) }
+                    } else {
+                        self.report(item.error ?? MusicFileError("This song couldn’t play. Check your Mac connection and try again."))
+                    }
                 }
             }
             filePlayer.replaceCurrentItem(with: item)
@@ -762,7 +855,7 @@ public final class MusicPlaybackController: ObservableObject {
             }
             do {
                 try await selectFileQueueItem(at: max(0, index))
-                if completion != nil, nowPlaying?.source == .vault {
+                if completion != nil, filePlayer.currentItem != nil {
                     let revision = requestID
                     while filePlayer.currentItem?.status == .unknown, requestID == revision {
                         try await Task.sleep(for: .milliseconds(20))
@@ -776,7 +869,7 @@ public final class MusicPlaybackController: ObservableObject {
         guard !advancing else { return }
         let oldPlaying = isPlaying
         let oldBuffering = isBuffering
-        if nowPlaying?.source == .vault {
+        if filePlayer.currentItem != nil {
             if fileStalled && filePlaybackRequested, let item = filePlayer.currentItem {
                 let time = filePlayer.currentTime().seconds
                 let buffered = item.loadedTimeRanges.contains { range in
@@ -789,7 +882,7 @@ public final class MusicPlaybackController: ObservableObject {
             let time = filePlayer.currentTime().seconds
             playbackTime = time.isFinite ? max(0, time) : 0
             if let length = filePlayer.currentItem?.duration.seconds, length.isFinite { duration = max(0, length) }
-        } else {
+        } else if nowPlaying?.source == .apple, let player = systemPlayer {
             isPlaying = player.playbackState == .playing
             let time = player.currentPlaybackTime
             if time.isFinite && time > 0 { playbackTime = time }
@@ -800,7 +893,7 @@ public final class MusicPlaybackController: ObservableObject {
         }
         isBuffering = filePlaybackRequested && !isPlaying && errorMessage == nil
         if isPlaying {
-            if nowPlaying?.source == .vault { sessionActivation.request() }
+            if filePlayer.currentItem != nil { sessionActivation.request() }
             didPlayCurrent = true
             if let id = pendingPlaylistID {
                 var recency = defaults.dictionary(forKey: recencyKey) as? [String: Double] ?? [:]
@@ -853,4 +946,23 @@ public final class MusicPlaybackController: ObservableObject {
 public enum MusicPlaybackError: LocalizedError {
     case emptyQueue
     public var errorDescription: String? { "There are no songs available to play." }
+}
+
+struct SystemMusicPlaybackSample {
+    let index: Int
+    let position: TimeInterval
+    let duration: TimeInterval
+    let time: TimeInterval
+
+    func skip(from previous: Self) -> MediaSkipGesture.Direction? {
+        let elapsed = time - previous.time
+        guard elapsed >= 0, elapsed <= 0.6, position <= 0.8 else { return nil }
+        if index == previous.index - 1 { return .backward }
+        if index == previous.index, previous.position >= 2.5,
+           previous.duration - previous.position > elapsed + 0.5 { return .backward }
+        if index == previous.index + 1, previous.duration - previous.position > elapsed + 0.5 {
+            return .forward
+        }
+        return nil
+    }
 }

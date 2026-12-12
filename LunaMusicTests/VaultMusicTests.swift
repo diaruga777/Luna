@@ -171,6 +171,35 @@ import UIKit
         XCTAssertTrue(coordinator.switching)
     }
 
+    func testObservedSystemSkipsCompleteTheGestureWithoutReplayingTheCommands() throws {
+        var now: TimeInterval = 100
+        let (root, coordinator, _, music) = try skipFixture(uptime: { now }, active: .music)
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertEqual(music.observedSystemSkip?(.backward, now), false)
+        XCTAssertFalse(coordinator.switching)
+        now += 0.5
+        XCTAssertEqual(music.observedSystemSkip?(.forward, now), true)
+        XCTAssertTrue(coordinator.switching)
+    }
+
+    func testSystemSkipDirectionUsesTrackIndexAndDistinguishesNaturalEnd() {
+        let playing = SystemMusicPlaybackSample(index: 2, position: 30, duration: 180, time: 100)
+        let nearEnd = SystemMusicPlaybackSample(index: 2, position: 179.8, duration: 180, time: 100)
+        let next = SystemMusicPlaybackSample(index: 3, position: 0.1, duration: 180, time: 100.2)
+        let previous = SystemMusicPlaybackSample(index: 1, position: 0.1, duration: 180, time: 100.2)
+        let restart = SystemMusicPlaybackSample(index: 2, position: 0.1, duration: 180, time: 100.2)
+        let seek = SystemMusicPlaybackSample(index: 2, position: 12, duration: 180, time: 100.2)
+        let delayed = SystemMusicPlaybackSample(index: 3, position: 0.1, duration: 180, time: 101)
+
+        XCTAssertEqual(next.skip(from: playing), .forward)
+        XCTAssertEqual(previous.skip(from: playing), .backward)
+        XCTAssertEqual(restart.skip(from: playing), .backward)
+        XCTAssertNil(next.skip(from: nearEnd))
+        XCTAssertNil(restart.skip(from: nearEnd))
+        XCTAssertNil(seek.skip(from: playing))
+        XCTAssertNil(delayed.skip(from: playing))
+    }
+
     func testPodcastRemoteSkipsReachTheirOwnPlayerWithoutCoordinator() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

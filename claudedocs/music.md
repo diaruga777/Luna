@@ -34,8 +34,11 @@ The app embeds `LunaMusicKit`, which the share extension uses to import audio fi
 ## Library and playback
 
 MusicKit authorizes Apple music access and MediaPlayer queries the synced/local
-Apple library. Apple-only queues retain `applicationQueuePlayer` and its system
-playback behavior. Denying Apple access does not prevent Vault browsing/playback.
+Apple library. Queues made entirely of accessible, unprotected local library
+tracks use AVPlayer, as do Vault tracks. Apple-only queues with protected or
+cloud tracks keep their contiguous MediaPlayer queue so ordinary hardware skips
+still work. If a local asset fails in AVPlayer, Luna retries it through
+MediaPlayer. Denying Apple access does not prevent Vault browsing/playback.
 `MusicSong`, `MusicPlaylist` and source-qualified `MusicID` values keep Apple IDs
 separate from Mac paths. Artist strings are matched case/diacritic-insensitively;
 albums match title plus album artist. Songs from different sources remain distinct.
@@ -589,12 +592,15 @@ destination is empty, skips retain their ordinary behavior.
 
 The full player, active mini player, widget commands, and remote commands routed
 to Luna share this recognizer. Podcast sessions accept both interval and track
-skip commands. Vault sessions accept next and previous track commands. Luna
-also registers next and previous handlers with the shared remote command center
-for Apple Music tracks. MediaPlayer can deliver accessory commands to the app
-process and handle them internally for its application player without calling
-Luna’s handlers. When that happens the ordinary skip still takes effect.
-Accessory delivery needs verification on a physical device.
+skip commands. The AVPlayer music session accepts next and previous track
+commands for Vault and local library files. For Apple Music tracks Luna also
+registers next and previous handlers with the shared remote command center.
+When MediaPlayer handles commands internally, Luna observes adjacent queue
+changes and track restarts. It ignores natural track endings and suppresses
+transitions from Luna’s own seeks and skips. An observed second skip can start
+podcasts and leave the music queue at its last sampled position before that
+skip. The system may briefly play the skipped-to track before the switch.
+Accessory delivery and timing require verification on a physical device.
 
 The full music player’s **Podcasts** button, the podcast player’s **Switch to
 Music** menu item, and the **Switch Music and Podcasts** shortcut switch
@@ -607,8 +613,8 @@ Isolated podcast players route skips to themselves when no coordinator is instal
 Now Playing activation waits for session eligibility and retries when eligibility
 changes or audio begins playing. A failed attempt during startup cannot permanently
 leave hardware commands routed to the preceding session. Paused sources do not
-reclaim activation. These changes do not intercept Apple's application music
-player's commands; its ordinary next/previous behavior remains system-owned.
+reclaim activation. Apple’s application music player retains ownership of its
+ordinary next/previous behavior.
 
 Verification (2026-10-14): the LunaMusic simulator suite completed 88 tests with
 13 fixture-dependent skips and zero failures; all 29 Foundation podcast tests

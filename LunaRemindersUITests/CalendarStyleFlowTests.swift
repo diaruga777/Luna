@@ -6,7 +6,7 @@ final class CalendarStyleFlowTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-calendar.colorfulMode", "Month"]
-        app.launch()
+        app.launchWallpaper("calendar")
         let tab = app.tabBars.buttons["home-calendar"]
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()

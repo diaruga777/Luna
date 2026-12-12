@@ -5,7 +5,7 @@ final class SystemCalendarFlowTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-calendar.style", "System", "-calendar.density", "2", "-calendar.dayStyle", "0"]
-        app.launch()
+        app.launchWallpaper("calendar")
         let tab = app.tabBars.buttons["home-calendar"]
         XCTAssertTrue(tab.waitForExistence(timeout: 12))
         tab.tap()
@@ -44,7 +44,7 @@ final class SystemCalendarFlowTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-calendar.style", "System", "-calendar.density", "2", "-calendar.dayStyle", "0"]
-        app.launch()
+        app.launchWallpaper("calendar")
         let tab = app.tabBars.buttons["home-calendar"]
         XCTAssertTrue(tab.waitForExistence(timeout: 12))
         tab.tap()
@@ -86,7 +86,8 @@ final class SystemCalendarFlowTests: XCTestCase {
         XCTAssertTrue(app.segmentedControls.buttons["Replied"].waitForExistence(timeout: 4))
         app.segmentedControls.buttons["Replied"].tap()
         app.buttons["calendar-sheet-close"].tap()
-        app.buttons["Close Calendar"].tap()
+        app.tabBars.buttons["home-wallpaper"].tap()
+        tab.tap()
         XCTAssertTrue(tab.waitForExistence(timeout: 5))
     }
 }

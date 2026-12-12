@@ -84,19 +84,29 @@ public enum PodcastPolicies {
     }
 }
 
-/// Back applies immediately. A forward may switch for one monotonic second
-/// after the caller reports that the backward operation completed successfully.
+/// The first skip applies immediately. A matching second skip within one
+/// monotonic second switches queues when the destination can play.
 public struct MediaSkipGesture {
     public enum Direction { case backward, forward }
     public enum Action: Equatable { case backward, forward, switchQueue }
-    private var backFinishedAt: TimeInterval?
-    public init() {}
-    public mutating func receive(_ direction: Direction, at time: TimeInterval, canSwitch: Bool) -> [Action] {
-        defer { backFinishedAt = nil }
-        if direction == .backward { return [.backward] }
-        if let back = backFinishedAt, time >= back, time - back <= 1, canSwitch { return [.switchQueue] }
-        return [.forward]
+    public enum Order: String {
+        case backwardThenForward, forwardThenBackward, none
     }
-    public mutating func backwardCompleted(at time: TimeInterval) { backFinishedAt = time }
-    public mutating func cancel() { backFinishedAt = nil }
+
+    private var pending: (order: Order, time: TimeInterval)?
+    public init() {}
+
+    public mutating func receive(_ direction: Direction, at time: TimeInterval, canSwitch: Bool,
+                                 order: Order = .backwardThenForward) -> Action {
+        let first: Direction = order == .forwardThenBackward ? .forward : .backward
+        let previous = pending
+        pending = canSwitch && order != .none && direction == first ? (order, time) : nil
+        if canSwitch, order != .none, direction != first, let previous, previous.order == order,
+           time >= previous.time, time - previous.time <= 1 {
+            return .switchQueue
+        }
+        return direction == .backward ? .backward : .forward
+    }
+
+    public mutating func cancel() { pending = nil }
 }

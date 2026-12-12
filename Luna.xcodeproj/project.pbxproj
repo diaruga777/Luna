@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		77FA8E793719ED02A49A68B2 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 77FA8E793719ED02A49A68B1 /* Settings.bundle */; };
 		00937C0F654B935EC99EC7F2 /* LunaWriterLibraryUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000018 /* LunaWriterLibraryUI */; };
 		00F83CC26403EC44DE773845 /* SharedIconAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000000 /* SharedIconAssets.xcassets */; };
 		02F0FD5D52D891634476A588 /* MusicVaultWiring.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A7A6C9554683B8C243EA9E3 /* MusicVaultWiring.swift */; };
@@ -411,6 +412,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		77FA8E793719ED02A49A68B1 /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.plug-in; name = Settings.bundle; path = LunaMusic/Settings.bundle; sourceTree = SOURCE_ROOT; };
 		02A4F88DF8094257B5813999 /* CompanionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionView.swift; sourceTree = "<group>"; };
 		03209A3839713E5B2151D087 /* LunaVaultShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LunaVaultShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		062D53662477EEF9A388EF94 /* Localizable.strings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = LunaLibraries/Sources/LunaModels/Resources/en.lproj/Localizable.strings; sourceTree = SOURCE_ROOT; };
@@ -997,6 +999,7 @@
 				644BF23FB632F152B0695C0E /* LunaMusicTests */,
 				FA8F8B0A96D2F9672D072576 /* LunaMusicUITests */,
 				7C6B19F2E508AE162AD00073 /* Assets.xcassets */,
+				77FA8E793719ED02A49A68B1 /* Settings.bundle */,
 				C513AECE1F804839B26B1604 /* LunaKeyboard */,
 				5ACFEEADA90C34E3EC5EDB44 /* LunaKeyboardExtension */,
 				B292E99EC6F65ABE0EFE72A6 /* LunaKeyboardTests */,
@@ -2009,6 +2012,7 @@
 				13ABCB0AD03D42628A12ADB4 /* PrivacyInfo.xcprivacy in Resources */,
 				D0DD003694A125175278F50F /* (null) in Resources */,
 				DBE17E7B08A7452552AFA03D /* Assets.xcassets in Resources */,
+				77FA8E793719ED02A49A68B2 /* Settings.bundle in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

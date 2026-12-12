@@ -85,21 +85,17 @@ final class PodcastTests: XCTestCase {
     }
     func testGestureBoundariesAndNoDestination() {
         var gesture = MediaSkipGesture()
-        XCTAssertEqual(gesture.receive(.backward, at: 10, canSwitch: true), [.backward])
-        // A long back operation gets a full second starting at completion.
-        gesture.backwardCompleted(at: 20)
-        XCTAssertEqual(gesture.receive(.forward, at: 21, canSwitch: true), [.switchQueue])
-        XCTAssertEqual(gesture.receive(.forward, at: 21, canSwitch: true), [.forward])
-        XCTAssertEqual(gesture.receive(.backward, at: 30, canSwitch: true), [.backward])
-        gesture.backwardCompleted(at: 35)
-        XCTAssertEqual(gesture.receive(.forward, at: 36.001, canSwitch: true), [.forward])
-        XCTAssertEqual(gesture.receive(.backward, at: 40, canSwitch: false), [.backward])
-        gesture.backwardCompleted(at: 40)
-        XCTAssertEqual(gesture.receive(.forward, at: 40.5, canSwitch: false), [.forward])
-        XCTAssertEqual(gesture.receive(.backward, at: 50, canSwitch: true), [.backward])
-        XCTAssertEqual(gesture.receive(.forward, at: 50.1, canSwitch: true), [.forward], "An unfinished back cannot arm a switch")
-        gesture.backwardCompleted(at: 60)
-        XCTAssertEqual(gesture.receive(.forward, at: 59, canSwitch: true), [.forward])
+        XCTAssertEqual(gesture.receive(.backward, at: 10, canSwitch: true), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 11, canSwitch: true), .switchQueue)
+        XCTAssertEqual(gesture.receive(.forward, at: 11, canSwitch: true), .forward)
+        XCTAssertEqual(gesture.receive(.backward, at: 30, canSwitch: true), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 31.001, canSwitch: true), .forward)
+        XCTAssertEqual(gesture.receive(.backward, at: 40, canSwitch: false), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 40.5, canSwitch: true), .forward)
+        XCTAssertEqual(gesture.receive(.backward, at: 50, canSwitch: true), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 50.1, canSwitch: false), .forward)
+        XCTAssertEqual(gesture.receive(.backward, at: 60, canSwitch: true), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 59, canSwitch: true), .forward)
     }
     @MainActor func testDurabilityNaturalEndAndManualMarking() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -177,19 +173,23 @@ extension PodcastTests {
         var (state, episodes) = sample(); state.naturallyExhaustedQueue = true; state.queue = [episodes[3].id]
         XCTAssertEqual(PodcastPolicies.resumeDecision(state, downloadedIDs: Set(episodes.map(\.id))), .start(episodes[3].id))
     }
-    func testGestureRepeatedBackAndReversedOrder() {
+    func testGestureRepeatsReversalAndDisabledPreference() {
         var gesture = MediaSkipGesture()
-        XCTAssertEqual(gesture.receive(.forward, at: 1, canSwitch: true), [.forward])
-        XCTAssertEqual(gesture.receive(.backward, at: 2, canSwitch: true), [.backward])
-        gesture.backwardCompleted(at: 3)
-        XCTAssertEqual(gesture.receive(.backward, at: 3.5, canSwitch: true), [.backward])
-        XCTAssertEqual(gesture.receive(.forward, at: 3.6, canSwitch: true), [.forward])
-        XCTAssertEqual(gesture.receive(.backward, at: 4, canSwitch: true), [.backward])
-        gesture.backwardCompleted(at: 5)
-        XCTAssertEqual(gesture.receive(.forward, at: 5.5, canSwitch: true), [.switchQueue])
-        XCTAssertEqual(gesture.receive(.backward, at: 6, canSwitch: true), [.backward])
-        gesture.backwardCompleted(at: 7)
-        gesture.cancel(); XCTAssertEqual(gesture.receive(.forward, at: 7.1, canSwitch: true), [.forward])
+        XCTAssertEqual(gesture.receive(.backward, at: 1, canSwitch: true), .backward)
+        XCTAssertEqual(gesture.receive(.backward, at: 2, canSwitch: true), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 2.5, canSwitch: true), .switchQueue)
+
+        XCTAssertEqual(gesture.receive(.forward, at: 3, canSwitch: true, order: .forwardThenBackward), .forward)
+        XCTAssertEqual(gesture.receive(.backward, at: 3.5, canSwitch: true, order: .forwardThenBackward), .switchQueue)
+        XCTAssertEqual(gesture.receive(.backward, at: 4, canSwitch: true, order: .forwardThenBackward), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 4.5, canSwitch: true, order: .forwardThenBackward), .forward)
+        XCTAssertEqual(gesture.receive(.backward, at: 4.6, canSwitch: true, order: .none), .backward)
+        XCTAssertEqual(gesture.receive(.forward, at: 5, canSwitch: true, order: .none), .forward)
+        XCTAssertEqual(gesture.receive(.backward, at: 5.5, canSwitch: true, order: .none), .backward)
+
+        XCTAssertEqual(gesture.receive(.backward, at: 6, canSwitch: true), .backward)
+        gesture.cancel()
+        XCTAssertEqual(gesture.receive(.forward, at: 6.5, canSwitch: true), .forward)
     }
     @MainActor func testFeedRefreshPreservesFollowSettingsArchiveAndCursor() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

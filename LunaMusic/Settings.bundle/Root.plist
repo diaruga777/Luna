@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Title</key>
+			<string>Queue Switch Gesture</string>
+			<key>Key</key>
+			<string>LunaMusic.queueSwitchGesture</string>
+			<key>DefaultValue</key>
+			<string>backwardThenForward</string>
+			<key>Titles</key>
+			<array>
+				<string>Back then Forward</string>
+				<string>Forward then Back</string>
+				<string>None</string>
+			</array>
+			<key>Values</key>
+			<array>
+				<string>backwardThenForward</string>
+				<string>forwardThenBackward</string>
+				<string>none</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

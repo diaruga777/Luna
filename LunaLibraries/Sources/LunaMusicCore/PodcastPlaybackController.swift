@@ -242,10 +242,11 @@ import LunaPodcastCore
         player.playImmediately(atRate: rate)
     }
     private func activateSession() { sessionActivation.request() }
-    func receiveRemoteSkip(_ direction: MediaSkipGesture.Direction) {
+    func receiveRemoteSkip(_ direction: MediaSkipGesture.Direction,
+                           at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         // The recognizer and its expiration must use the same monotonic clock.
         // MPRemoteCommandEvent does not document its timestamp's clock origin.
-        if let remoteSkip { remoteSkip(direction, ProcessInfo.processInfo.systemUptime) }
+        if let remoteSkip { remoteSkip(direction, time) }
         else { skip(backward: direction == .backward) }
     }
     public func play(_ episode: PodcastEpisode) async throws {

@@ -97,7 +97,9 @@ import UIKit
     }
 
     private func skipFixture(uptime: @escaping () -> TimeInterval,
-                             backward: ((PodcastPlaybackController, @escaping (Bool) -> Void) -> Void)? = nil) throws -> (URL, MediaPlaybackCoordinator, PodcastPlaybackController) {
+                             order: MediaSkipGesture.Order? = nil,
+                             active: MediaPlaybackCoordinator.Surface = .podcasts) throws
+        -> (URL, MediaPlaybackCoordinator, PodcastPlaybackController, MusicPlaybackController) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let library = PodcastLibraryController(url: root.appendingPathComponent("library.json"))
         var episode = PodcastEpisode(showID: "show", guid: "remote", title: "Test", publishedAt: Date(), mediaURL: URL(string: "https://example.com/audio.mp3")!)
@@ -108,32 +110,31 @@ import UIKit
             state.settings.skipForward = 45; state.settings.skipBack = 10
         }
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
-        defaults.set("podcasts", forKey: "LunaMusic.activeMedia")
+        defaults.set(active.rawValue, forKey: "LunaMusic.activeMedia")
+        defaults.set(order?.rawValue, forKey: MediaPlaybackCoordinator.skipGestureKey)
         let snapshot = MusicQueueSnapshot(songIDs: [1], currentIndex: 0, playbackTime: 0,
                                           originalSongIDs: [1], shuffleEnabled: false, repeatMode: 0)
         defaults.set(try JSONEncoder().encode(snapshot), forKey: "LunaMusic.playbackQueue.v1")
         let podcasts = PodcastPlaybackController(library: library)
         let music = MusicPlaybackController(defaults: defaults, vault: VaultMusicController(directory: root.appendingPathComponent("music")))
         let coordinator = MediaPlaybackCoordinator(music: music, podcasts: podcasts, defaults: defaults,
-                                                   uptime: uptime, backward: backward.map { operation in
-            { _, completion in operation(podcasts, completion) }
-        })
+                                                   uptime: uptime)
         coordinator.install()
         XCTAssertTrue(coordinator.canSwitch)
-        return (root, coordinator, podcasts)
+        return (root, coordinator, podcasts, music)
     }
 
-    func testSoftwareAndRemoteControlsShareImmediateBackAndCompletionWindow() throws {
+    func testSoftwareAndRemoteControlsShareImmediateBackAndGestureWindow() throws {
         for remoteBack in [false, true] {
             for remoteForward in [false, true] {
                 for elapsed in [0.9, 1.0, 1.001] {
                     var now: TimeInterval = 100
-                    let (root, coordinator, podcasts) = try skipFixture(uptime: { now })
+                    let (root, coordinator, podcasts, _) = try skipFixture(uptime: { now })
                     defer { try? FileManager.default.removeItem(at: root) }
-                    if remoteBack { podcasts.receiveRemoteSkip(.backward) } else { coordinator.skip(.backward) }
+                    if remoteBack { podcasts.receiveRemoteSkip(.backward, at: now) } else { coordinator.skip(.backward) }
                     XCTAssertEqual(podcasts.position, 90, "Every back applies immediately")
                     now += elapsed
-                    if remoteForward { podcasts.receiveRemoteSkip(.forward) } else { coordinator.skip(.forward) }
+                    if remoteForward { podcasts.receiveRemoteSkip(.forward, at: now) } else { coordinator.skip(.forward) }
                     XCTAssertEqual(podcasts.position, elapsed <= 1 ? 90 : 135,
                                    "A switch consumes only forward and retains the applied back")
                 }
@@ -141,33 +142,33 @@ import UIKit
         }
     }
 
-    func testWindowStartsAfterSlowBackFinishesAndIgnoresFailedOrStaleCompletions() throws {
-        for scenario in ["slow", "unfinished", "failed", "superseded"] {
+    func testConfiguredOrderControlsWhichSkipIsConsumed() throws {
+        for order in [MediaSkipGesture.Order.forwardThenBackward, .none] {
             var now: TimeInterval = 100
-            var completions: [(Bool) -> Void] = []
-            let (root, coordinator, podcasts) = try skipFixture(uptime: { now }, backward: { player, completion in
-                player.skip(backward: true); completions.append(completion)
-            })
+            let (root, coordinator, podcasts, _) = try skipFixture(uptime: { now }, order: order)
             defer { try? FileManager.default.removeItem(at: root) }
+
+            podcasts.receiveRemoteSkip(.forward, at: now)
+            XCTAssertEqual(podcasts.position, 145)
+            now += 0.5
             coordinator.skip(.backward)
-            XCTAssertEqual(podcasts.position, 90)
-            now = 110 // The command can take longer than the entire switch window.
-            if scenario == "slow" { completions[0](true) }
-            if scenario == "failed" { completions[0](false) }
-            if scenario == "superseded" {
-                podcasts.receiveRemoteSkip(.backward)
-                XCTAssertEqual(podcasts.position, 80)
-                completions[0](true) // Completion of the older back must be ignored.
-            }
-            now = 110.9
-            podcasts.receiveRemoteSkip(.forward)
-            XCTAssertEqual(podcasts.position, scenario == "slow" ? 90 : scenario == "superseded" ? 125 : 135)
-            // Neither an unfinished seek nor an old completion may arm a later forward.
-            now = 111
-            completions.last?(true)
-            coordinator.skip(.forward)
-            XCTAssertEqual(podcasts.position, scenario == "slow" ? 135 : scenario == "superseded" ? 170 : 180)
+
+            XCTAssertEqual(coordinator.switching, order == .forwardThenBackward)
+            XCTAssertEqual(podcasts.position, order == .forwardThenBackward ? 145 : 135)
         }
+    }
+
+    func testMusicRemoteAndInAppSkipsSwitchToPodcasts() throws {
+        var now: TimeInterval = 100
+        let (root, coordinator, podcasts, music) = try skipFixture(uptime: { now }, active: .music)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        music.receiveRemoteSkip(.backward, at: now)
+        now += 0.25
+        podcasts.receiveRemoteSkip(.forward, at: now)
+        XCTAssertFalse(coordinator.switching, "A command from the inactive session cannot finish the gesture")
+        coordinator.skip(.forward)
+        XCTAssertTrue(coordinator.switching)
     }
 
     func testPodcastRemoteSkipsReachTheirOwnPlayerWithoutCoordinator() throws {
@@ -536,13 +537,7 @@ final class VaultMusicTests: XCTestCase {
         try library.edit { $0.episodes[episode.id] = episode; $0.settings.downloadByteLimit = 0 }
         let downloads = PodcastDownloads(directory: root.appendingPathComponent("Downloads"), library: library, sessionConfiguration: .ephemeral)
         let podcasts = PodcastPlaybackController(library: library, downloads: downloads)
-        var backFinished = false
-        let coordinator = MediaPlaybackCoordinator(music: music, podcasts: podcasts, defaults: defaults, backward: { surface, completion in
-            backFinished = false
-            let finished: (Bool) -> Void = { result in backFinished = result; completion(result) }
-            if surface == .podcasts { podcasts.skip(backward: true, completion: finished) }
-            else { music.previous(completion: finished) }
-        })
+        let coordinator = MediaPlaybackCoordinator(music: music, podcasts: podcasts, defaults: defaults)
         coordinator.install()
         defer { music.pause(); podcasts.pause(); downloads.stop() }
 
@@ -569,7 +564,6 @@ final class VaultMusicTests: XCTestCase {
         podcasts.receiveRemoteSkip(.backward)
         XCTAssertEqual(podcasts.position, 60, accuracy: 0.2)
         try await until { abs(podcasts.player.currentTime().seconds - 60) < 0.2 }
-        try await until { backFinished }
         podcasts.receiveRemoteSkip(.forward)
         try await until { coordinator.active == .music && music.isPlaying && music.fileSession.isActive }
         XCTAssertEqual(podcasts.position, 60, accuracy: 0.2)
@@ -578,7 +572,6 @@ final class VaultMusicTests: XCTestCase {
         music.pause()
         music.receiveRemoteSkip(.backward)
         try await until { music.playbackTime < 0.2 }
-        try await until { backFinished }
         coordinator.skip(.forward)
         try await until { coordinator.active == .podcasts && podcasts.isPlaying && podcasts.session.isActive }
         XCTAssertLessThan(music.playbackTime, 0.2)

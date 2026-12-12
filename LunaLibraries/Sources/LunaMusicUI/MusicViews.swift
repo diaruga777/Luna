@@ -344,7 +344,10 @@ internal final class MusicMiniPlayer: UIVisualEffectView {
             }
         }
         nextButton = MusicStyle.plainButton("forward.fill", label: "Next Song", size: 16) { [weak self] in
-            if self?.surface == .podcasts { PodcastPlaybackController.shared.skip(backward: false) }
+            guard let self else { return }
+            let coordinator = MediaPlaybackCoordinator.shared
+            if self.surface == coordinator.active { coordinator.skip(.forward) }
+            else if self.surface == .podcasts { PodcastPlaybackController.shared.skip(backward: false) }
             else { MusicPlaybackController.shared.next() }
         }
         play.tintColor = .label; nextButton.tintColor = .label

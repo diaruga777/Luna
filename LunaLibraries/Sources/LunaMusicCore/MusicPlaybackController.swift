@@ -601,8 +601,32 @@ public final class MusicPlaybackController: ObservableObject {
             }, completionHandler: { _, _ in })
         }
     }
-    func receiveRemoteSkip(_ direction: MediaSkipGesture.Direction) {
-        if let remoteSkip { remoteSkip(direction, ProcessInfo.processInfo.systemUptime) }
+    func installApplicationPlayerRemoteSkips(isActive: @escaping @MainActor () -> Bool) {
+        let remote = MPRemoteCommandCenter.shared()
+        for (command, direction) in [(remote.previousTrackCommand, MediaSkipGesture.Direction.backward),
+                                     (remote.nextTrackCommand, .forward)] {
+            command.isEnabled = true
+            let target = command.addTarget { [weak self] _ in
+                let time = ProcessInfo.processInfo.systemUptime
+                return MediaRemoteCommandDelivery.perform {
+                    guard isActive(), let self, self.nowPlaying?.source == .apple,
+                          !self.needsPreparation, self.systemPlayer != nil else { return .noActionableNowPlayingItem }
+                    // MediaPlayer may handle application-player commands internally.
+                    // Route commands delivered here through the same path as Vault.
+                    Task { @MainActor in
+                        guard isActive(), self.nowPlaying?.source == .apple else { return }
+                        self.receiveRemoteSkip(direction, at: time)
+                    }
+                    return .success
+                }
+            }
+            remoteTargets.append((command, target))
+        }
+    }
+
+    func receiveRemoteSkip(_ direction: MediaSkipGesture.Direction,
+                           at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if let remoteSkip { remoteSkip(direction, time) }
         else if direction == .forward { next() } else { previous() }
     }
     private func installFilePlayback() {

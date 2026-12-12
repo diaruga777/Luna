@@ -578,43 +578,30 @@ ownership, exact clock/persisted-position restoration and natural advancement.
 Their runtime verification remains pending: audio output stalled on both iOS 27.1
 and a fresh iOS 26.2 simulator, including the existing ordinary local-resume test.
 
-`MediaPlaybackCoordinator` owns active media and transport routing. Back always
-applies immediately. Once that operation finishes successfully, a forward command
-within **one monotonic second of completion** switches queues instead of applying
-forward; the already-applied back remains in the source queue. A forward received
-before completion, more than one second later, or without a destination performs
-an ordinary forward. Every newer transport command invalidates older completion
-callbacks, so cancelled, failed or superseded backs cannot arm a later switch.
-The same path serves in-app controls, widget commands and app-owned system remote
-commands, including mixed hardware/software sequences from vehicle controls.
-Podcast seeks report AVPlayer completion; Vault seeks and previous-track loading
-report completion when ready, and Apple Music state updates confirm native backs.
-A failed switch attempts to restore the prior source at its updated back position.
-`SwitchMediaQueueIntent` also switches explicitly.
-The music player shows a labeled Podcasts
-switch; the podcast player offers Switch to Music in its episode menu in both
-artwork and queue modes. A successful switch replaces the displayed player,
-preserving whether the queue was open; an empty destination is disabled.
-A queued podcast can be started even before there is listening history. System
-Now Playing controls remain available in CarPlay while playback is active.
+`MediaPlaybackCoordinator` owns active media and transport routing. In iOS
+**Settings → Apps → Luna Music → Queue Switch Gesture**, choose **Back then
+Forward** (default), **Forward then Back**, or **None**. The first skip is issued
+immediately. If a destination queue is ready, the matching second command within
+**one monotonic second of the first command** switches queues and consumes the
+second skip. The same rule applies in both directions. Luna can start a queued
+podcast even if it has no listening history. When the interval expires or the
+destination is empty, skips retain their ordinary behavior.
 
-### Verification and platform boundaries
+The full player, active mini player, widget commands, and remote commands routed
+to Luna share this recognizer. Podcast sessions accept both interval and track
+skip commands. Vault sessions accept next and previous track commands. Luna
+also registers next and previous handlers with the shared remote command center
+for Apple Music tracks. MediaPlayer can deliver accessory commands to the app
+process and handle them internally for its application player without calling
+Luna’s handlers. When that happens the ordinary skip still takes effect.
+Accessory delivery needs verification on a physical device.
 
-The implementation is **not a claim of full Apple Podcasts parity**. Apple's
-application music player owns protected Apple Music hardware-command handling;
-public MediaPlayer APIs do not expose those commands for interception. Consequently
-the completion-based gesture works through Luna's controls and its app-owned
-podcast/Vault remote handlers. Apple's protected playback commands remain owned
-by Apple Music and cannot be intercepted by Luna.
-Use the Switch Music and Podcasts shortcut or in-app control to change queues.
-Hardware accessory delivery requires real-device validation; simulator policy
-tests cannot establish that evidence.
+The full music player’s **Podcasts** button, the podcast player’s **Switch to
+Music** menu item, and the **Switch Music and Podcasts** shortcut switch
+explicitly. A successful switch replaces the displayed player and preserves
+whether its queue was open. If switching fails, Luna attempts to restore the
+prior source. System Now Playing controls remain available in CarPlay.
 
-App-owned podcast and Vault sessions explicitly enable next/previous commands for
-headphone double/triple presses. Podcasts also accept interval skip commands from
-system controls. Both routes use the same completion-based gesture as in-app
-controls. There is no intentional transport delay. Completion and arrival times
-use monotonic uptime; remote-event timestamps are not mixed with uptime.
 Isolated podcast players route skips to themselves when no coordinator is installed.
 
 Now Playing activation waits for session eligibility and retries when eligibility

@@ -2894,8 +2894,8 @@
 				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaReminders/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";
-				INFOPLIST_KEY_CFBundleName = "Live Widget Wallpapers";
+				INFOPLIST_KEY_CFBundleDisplayName = "Luna Wallpaper";
+				INFOPLIST_KEY_CFBundleName = "Luna Wallpaper";
 				INFOPLIST_KEY_UIBackgroundModes = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2925,8 +2925,8 @@
 				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaReminders/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";
-				INFOPLIST_KEY_CFBundleName = "Live Widget Wallpapers";
+				INFOPLIST_KEY_CFBundleDisplayName = "Luna Wallpaper";
+				INFOPLIST_KEY_CFBundleName = "Luna Wallpaper";
 				INFOPLIST_KEY_UIBackgroundModes = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -3022,8 +3022,8 @@
 				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaRemindersWidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";
-				INFOPLIST_KEY_CFBundleName = "Live Widget Wallpapers";
+				INFOPLIST_KEY_CFBundleDisplayName = "Luna Wallpaper";
+				INFOPLIST_KEY_CFBundleName = "Luna Wallpaper";
 				INFOPLIST_KEY_UIBackgroundModes = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -3054,8 +3054,8 @@
 				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LunaRemindersWidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Live Widget Wallpapers";
-				INFOPLIST_KEY_CFBundleName = "Live Widget Wallpapers";
+				INFOPLIST_KEY_CFBundleDisplayName = "Luna Wallpaper";
+				INFOPLIST_KEY_CFBundleName = "Luna Wallpaper";
 				INFOPLIST_KEY_UIBackgroundModes = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (

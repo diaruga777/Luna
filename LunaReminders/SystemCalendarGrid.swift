@@ -33,8 +33,8 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
     private let heading = UILabel.calendarText("", 31, .bold, alignment: .left)
     private let weekdays = UIView()
     private let calendar = Calendar.current
-    private let middle = 1200
-    private let anchor: Date
+    private let middle = 6
+    private var anchor: Date
     private let year: Bool
     private let density: CalendarDensity
     private let agenda: CalendarAgenda
@@ -53,7 +53,7 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
         self.density = density
         self.agenda = agenda
         self.selection = date
-        self.anchor = calendar.first(.year, of: date)
+        self.anchor = Self.anchor(for: date, year: year, calendar: calendar)
         super.init(frame: .zero)
         addSubview(table)
         if !year {
@@ -116,9 +116,21 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
         case .list: weekHeight = max(34, min(58, table.bounds.height / 6))
         }
         table.isScrollEnabled = year || density != .list
+        if !year && density == .list {
+            let count = calendar.range(of: .day, in: .month, for: selection)?.count ?? 31
+            table.frame.size.height = CGFloat((calendar.weekdayOffset(calendar.first(.month, of: selection)) + count + 6) / 7) * weekHeight
+        }
         table.reloadData()
         jump(to: selection, animated: false)
         positioning = false
+    }
+
+    private static func anchor(for date: Date, year: Bool, calendar: Calendar) -> Date {
+        let start = calendar.first(.month, of: date)
+        if year, calendar.component(.month, from: start).isMultiple(of: 2) {
+            return calendar.advancing(start, by: -1, .month)
+        }
+        return start
     }
 
     private func row(for date: Date) -> IndexPath {
@@ -135,6 +147,13 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
         selection = date
         heading.text = date.formatted(.dateTime.month(.wide))
         guard layoutSize != .zero else { return }
+        if abs(row(for: date).row - middle) >= middle - 1 {
+            positioning = true
+            anchor = Self.anchor(for: date, year: year, calendar: calendar)
+            table.reloadData()
+            table.layoutIfNeeded()
+            positioning = false
+        }
         let path = row(for: date)
         let offset = table.rectForRow(at: path).minY + (year ? 0 : 54)
         table.setContentOffset(CGPoint(x: 0, y: offset), animated: animated && !UIAccessibility.isReduceMotionEnabled)
@@ -159,10 +178,29 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
         }
     }
 
+    // A small moving window keeps accessibility traversal and initial layout
+    // proportional to what is on screen, even after years of scrolling.
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { recenter() }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { recenter() }
+    }
+
+    private func recenter() {
+        let path = row(for: selection)
+        guard abs(path.row - middle) >= 3 else { return }
+        let offset = table.contentOffset.y - table.rectForRow(at: path).minY
+        positioning = true
+        anchor = month(path.row)
+        table.reloadData()
+        table.layoutIfNeeded()
+        table.contentOffset.y = table.rectForRow(at: row(for: selection)).minY + offset
+        positioning = false
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 2 * middle + 1 }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        if year { return (indexPath.row - middle) % 6 == 0 ? 365 : 276 }
+        if year { return calendar.component(.month, from: month(indexPath.row)) == 1 ? 365 : 276 }
         let date = month(indexPath.row)
         let count = calendar.range(of: .day, in: .month, for: date)?.count ?? 31
         return 54 + CGFloat((calendar.weekdayOffset(date) + count + 6) / 7) * weekHeight
@@ -171,6 +209,7 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "grid", for: indexPath)
         cell.selectionStyle = .none
+        cell.isAccessibilityElement = false
         render(cell, indexPath)
         return cell
     }
@@ -230,8 +269,8 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
                 (!year && calendar.isDateInWeekend(day) ? .secondaryLabel : .label)
             let number = UILabel.calendarText(String(i + 1), year ? 13 : (density == .list ? 18 : 23),
                                                year ? .medium : .semibold, color: color)
-            let side: CGFloat = year ? 19 : min(38, height - 9)
-            number.frame = CGRect(x: (column - side) / 2, y: year ? 5 : min(8, (height - side) / 2),
+            let side: CGFloat = year ? 19 : min(38, height - (density == .list ? 14 : 9))
+            number.frame = CGRect(x: (column - side) / 2, y: year ? 5 : (density == .list ? 2 : min(8, (height - side) / 2)),
                                   width: side, height: side)
             if today || selected {
                 number.backgroundColor = today ? .systemRed : .label
@@ -294,7 +333,7 @@ final class SystemCalendarGrid: UIView, UITableViewDataSource, UITableViewDelega
             if index == 2 || y + 20 > tile.bounds.height {
                 if items.count > index + 1 {
                     let more = UILabel.calendarText("+\(items.count - index - 1)", 12, color: .secondaryLabel)
-                    more.frame = CGRect(x: 0, y: y, width: width, height: min(18, tile.bounds.height - y))
+                    more.frame = CGRect(x: 0, y: y, width: width, height: max(0, min(18, tile.bounds.height - y)))
                     tile.addSubview(more)
                 }
                 break

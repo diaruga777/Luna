@@ -117,7 +117,12 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
             var config = UIButton.Configuration.plain()
             config.title = level == .month ? workspace.date.formatted(.dateTime.year()) : workspace.date.formatted(.dateTime.month(.wide))
             config.image = UIImage(systemName: "chevron.backward", withConfiguration: UIImage.SymbolConfiguration(weight: .semibold))
-            config.imagePadding = 5
+            config.imagePadding = 6
+            config.titleTextAttributesTransformer = .init { attributes in
+                var result = attributes
+                result.font = .systemFont(ofSize: 20, weight: .medium)
+                return result
+            }
             config.baseForegroundColor = .label
             config.contentInsets = .init(top: 0, leading: 7, bottom: 0, trailing: 10)
             let back = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.back() })
@@ -172,6 +177,7 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
                          direction: Int = 0, resetTime: Bool = false) {
         guard let workspace else { return }
         let previous = canvas
+        previous.isUserInteractionEnabled = false
         let scrollHour = resetTime ? nil : timeline?.scrollHour
         canvas = UIView(frame: previous.frame)
         canvas.clipsToBounds = true
@@ -246,7 +252,7 @@ final class SystemCalendarController: UIViewController, UISearchBarDelegate {
             timeline.hourChanged = { [weak self] in self?.hour = $0 }
             timeline.select = { [weak self, weak workspace] day, direction in
                 workspace?.date = day
-                self?.display(direction: direction)
+                self?.display(animated: direction != 0, direction: direction)
             }
             timeline.open = { [weak workspace] in workspace?.open($0) }
             timeline.create = { [weak workspace] time, item in

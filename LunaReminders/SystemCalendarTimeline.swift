@@ -17,6 +17,8 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
     private let gutter: CGFloat = 76
     private let top: CGFloat = 26
     private var columnWidth: CGFloat { max(1, (bounds.width - gutter) / CGFloat(columns)) }
+    private var adjacent: SystemCalendarTimeline?
+    private var pageStep = 1
     private var moving: AgendaEntry?
     private var dragOffset: CGFloat = 0
     var select: ((Date, Int) -> Void)?
@@ -46,6 +48,8 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
         paging.delegate = self
         paging.maximumNumberOfTouches = 1
         addGestureRecognizer(paging)
+        scroll.panGestureRecognizer.require(toFail: paging)
+        allDay.panGestureRecognizer.require(toFail: paging)
         preview.backgroundColor = .systemRed
         preview.layer.cornerRadius = 7
         preview.clipsToBounds = true
@@ -58,7 +62,7 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         timer?.invalidate()
-        if window != nil {
+        if window != nil && isUserInteractionEnabled {
             timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updateTime() }
             }
@@ -174,7 +178,9 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
         scroll.contentSize = CGSize(width: bounds.width, height: top + hour * 24 + 105)
         for index in 0...24 {
             let y = top + hour * CGFloat(index)
-            let time = calendar.date(bySettingHour: index % 24, minute: 0, second: 0, of: start) ?? start
+            // Format labels on an ordinary day so spring-forward still has a 2 AM gridline.
+            let time = calendar.date(bySettingHour: index % 24, minute: 0, second: 0,
+                                     of: Date(timeIntervalSinceReferenceDate: 0)) ?? start
             let text = index == 12 ? String(localized: "Noon") : time.formatted(.dateTime.hour())
             let label = UILabel.calendarText(text, 19, .medium, color: .secondaryLabel, alignment: .right)
             label.frame = CGRect(x: 1, y: y - 13, width: gutter - 7, height: 26)
@@ -205,7 +211,7 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
         guard let index = (0..<columns).first(where: { calendar.isDateInToday(calendar.advancing(start, by: $0)) }) else { return }
         let y = top + hour * calendar.hourPosition(now, on: now)
         clock.frame = CGRect(x: 0, y: y - 12, width: bounds.width, height: 24)
-        let label = UILabel.calendarText(now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()), 16, .bold, color: .white)
+        let label = UILabel.calendarText(now.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()), 16, .bold, color: .white)
         label.backgroundColor = .systemRed
         label.layer.cornerRadius = 12
         label.clipsToBounds = true
@@ -260,18 +266,46 @@ final class SystemCalendarTimeline: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func panned(_ sender: UIPanGestureRecognizer) {
-        let x = sender.translation(in: self).x
-        if sender.state == .changed, !UIAccessibility.isReduceMotionEnabled {
-            scroll.transform = CGAffineTransform(translationX: x * 0.5, y: 0)
-        } else if sender.state == .ended || sender.state == .cancelled {
-            let travel = x + sender.velocity(in: self).x * 0.12
-            if sender.state == .ended, abs(travel) > 60 {
-                let step = travel < 0 ? 1 : -1
-                let inStrip = sender.location(in: self).y < 65
-                select?(calendar.advancing(start, by: step * (inStrip ? 7 : columns)), step)
-            } else {
-                UIView.animate(withDuration: 0.25) { self.scroll.transform = .identity }
+        guard let container = superview, bounds.width > 0 else { return }
+        let x = max(-bounds.width, min(bounds.width, sender.translation(in: container).x))
+        let velocity = sender.velocity(in: container).x
+        if sender.state == .began {
+            pageStep = sender.location(in: self).y < 65 ? 7 : columns
+        }
+        let step = x < 0 ? 1 : -1
+        let target = calendar.advancing(start, by: step * pageStep)
+        let finish = sender.state == .ended && (abs(x) > bounds.width * 0.32 || abs(velocity) > 420)
+            && (x * velocity >= 0 || abs(velocity) < 180)
+        if UIAccessibility.isReduceMotionEnabled {
+            if finish { select?(target, 0) }
+            return
+        }
+        if sender.state == .began || sender.state == .changed {
+            if adjacent?.start != target {
+                adjacent?.removeFromSuperview()
+                let next = SystemCalendarTimeline(date: target, multi: columns > 1, agenda: agenda, hour: hour)
+                next.initialHour = scrollHour
+                next.isUserInteractionEnabled = false
+                next.frame = bounds
+                container.addSubview(next)
+                next.layoutIfNeeded()
+                adjacent = next
             }
+            transform = CGAffineTransform(translationX: x, y: 0)
+            adjacent?.transform = CGAffineTransform(translationX: x + CGFloat(step) * bounds.width, y: 0)
+            return
+        }
+        guard let next = adjacent else { return }
+        let commit = finish && next.start == target
+        let width = bounds.width * (next.start > start ? 1 : -1)
+        adjacent = nil
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.95,
+                       initialSpringVelocity: min(5, abs(velocity) / bounds.width), options: .beginFromCurrentState) {
+            self.transform = CGAffineTransform(translationX: commit ? -width : 0, y: 0)
+            next.transform = CGAffineTransform(translationX: commit ? 0 : width, y: 0)
+        } completion: { [weak self] _ in
+            next.removeFromSuperview()
+            if commit, self?.window != nil { self?.select?(target, 0) }
         }
     }
 }

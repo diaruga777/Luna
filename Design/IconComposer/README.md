@@ -2,7 +2,7 @@
 
 These are the editable Xcode Icon Composer source packages for Luna Reader,
 Luna Downloader, Luna Price Tracker, Luna Vault, Luna Writer, Luna Music, and
-Luna Reminders. These packages live outside the Xcode targets. Apps consume
+Luna Wallpaper. These packages live outside the Xcode targets. Apps consume
 flattened PNG assets in `SharedIconAssets.xcassets` (Reader, Downloader, Price
 Tracker), `Luna/Assets.xcassets` (Vault, Writer), `LunaMusic/Assets.xcassets`,
 and `LunaReminders/Assets.xcassets`.
@@ -25,7 +25,7 @@ The export helper makes an opaque 1024-pixel app-icon master and the
 the system mask before compositing the Icon Composer render; the moon and glass
 remain rendered from the shared artwork.
 
-Luna Reminders uses the same moon and glass artwork with a muted teal tint and
+Luna Wallpaper uses the same moon and glass artwork with a muted teal tint and
 its three-row checklist. Export the default iOS 26 design and flatten it into
 the Reminders asset catalog:
 

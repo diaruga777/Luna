@@ -969,7 +969,7 @@ final class ReminderFlowTests: XCTestCase {
 
         let wallpaper = shortcuts.otherElements["Reminder Wallpaper"].firstMatch
         if !wallpaper.exists {
-            let appHeading = shortcuts.staticTexts["Live Widget Wallpapers"].firstMatch
+            let appHeading = shortcuts.staticTexts["Luna Wallpaper"].firstMatch
             for _ in 0..<8 where !appHeading.isHittable { shortcuts.swipeUp() }
             XCTAssertTrue(appHeading.isHittable)
             appHeading.tap()
@@ -999,7 +999,7 @@ final class ReminderFlowTests: XCTestCase {
         let canvas = shortcuts.otherElements["Scribble Canvas"].firstMatch
         let configured = shortcuts.otherElements["Configured Wallpaper"].firstMatch
         if !canvas.exists {
-            let appHeading = shortcuts.staticTexts["Live Widget Wallpapers"].firstMatch
+            let appHeading = shortcuts.staticTexts["Luna Wallpaper"].firstMatch
             if appHeading.isHittable { appHeading.tap() }
         }
         for _ in 0..<4 where !canvas.isHittable { shortcuts.swipeUp() }

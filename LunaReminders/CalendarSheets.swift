@@ -6,6 +6,7 @@ final class CalendarSources: UITableViewController {
     private let agenda: CalendarAgenda
     private var sources: [(EKSource, [EKCalendar])] = []
     private var collapsed = Set<Int>()
+    private var otherCalendars: [EKCalendar] = []
     private var other: Int { sources.count }
 
     init(workspace: CalendarWorkspace) {
@@ -32,6 +33,7 @@ final class CalendarSources: UITableViewController {
         }
         style.sizeToFit()
         navigationItem.rightBarButtonItem = UIBarButtonItem(customView: style)
+        navigationItem.leftBarButtonItem?.accessibilityIdentifier = "calendar-sheet-close"
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 58
         loadSources()
@@ -39,8 +41,9 @@ final class CalendarSources: UITableViewController {
 
     private func loadSources() {
         let calendars = agenda.calendars
+        otherCalendars = calendars.filter { $0.type == .birthday || $0.isSubscribed }
         sources = agenda.store.sources.compactMap { source in
-            let items = calendars.filter { $0.source.sourceIdentifier == source.sourceIdentifier }
+            let items = calendars.filter { $0.source.sourceIdentifier == source.sourceIdentifier && $0.type != .birthday && !$0.isSubscribed }
             return items.isEmpty ? nil : (source, items)
         }
         tableView.reloadData()
@@ -51,6 +54,7 @@ final class CalendarSources: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         if collapsed.contains(section) { return 0 }
         if section < other { return sources[section].1.count }
+        if section == other { return otherCalendars.count + 1 }
         return section == other + 1 ? 2 : 1
     }
 
@@ -80,14 +84,19 @@ final class CalendarSources: UITableViewController {
         return button
     }
 
+    private func calendar(at path: IndexPath) -> EKCalendar? {
+        if path.section < other { return sources[path.section].1[path.row] }
+        return path.row < otherCalendars.count ? otherCalendars[path.row] : nil
+    }
+
     override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         var content = cell.defaultContentConfiguration()
         content.directionalLayoutMargins.top = 15
         content.directionalLayoutMargins.bottom = 15
         if path.section <= other {
-            let item = path.section == other ? nil : sources[path.section].1[path.row]
-            let visible = item.map { !agenda.hidden.contains($0.calendarIdentifier) } ?? agenda.showReminders
+            let item = calendar(at: path)
+            let visible = item.map { !agenda.hidden.contains($0.calendarIdentifier) } ?? (agenda.showReminders && ReminderStore.authorization == .fullAccess)
             content.image = UIImage(systemName: visible ? "checkmark.circle.fill" : "circle")
             content.imageProperties.tintColor = item?.cgColor.map(UIColor.init(cgColor:)) ?? .systemBlue
             content.imageProperties.preferredSymbolConfiguration = .init(pointSize: 25)
@@ -125,7 +134,10 @@ final class CalendarSources: UITableViewController {
         tableView.deselectRow(at: path, animated: true)
         if path.section == other + 2 { chooseSource(); return }
         guard path.section <= other else { return }
-        if path.section == other {
+        if let calendar = calendar(at: path) {
+            let id = calendar.calendarIdentifier
+            if !agenda.hidden.insert(id).inserted { agenda.hidden.remove(id) }
+        } else {
             if ReminderStore.authorization != .fullAccess {
                 Task {
                     do {
@@ -138,18 +150,14 @@ final class CalendarSources: UITableViewController {
                 return
             }
             agenda.showReminders.toggle()
-        } else {
-            let id = sources[path.section].1[path.row].calendarIdentifier
-            if !agenda.hidden.insert(id).inserted { agenda.hidden.remove(id) }
         }
         tableView.reloadRows(at: [path], with: .automatic)
         workspace?.reload()
     }
 
     override func tableView(_ tableView: UITableView, accessoryButtonTappedForRowWith path: IndexPath) {
-        let (source, items) = sources[path.section]
-        let calendar = items[path.row]
-        edit(calendar, source: source)
+        guard let item = calendar(at: path), let source = item.source else { return }
+        edit(item, source: source)
     }
 
     private func chooseSource() {
@@ -203,6 +211,8 @@ final class CalendarInvitations: UITableViewController {
     private weak var workspace: CalendarWorkspace?
     private let segment = UISegmentedControl(items: [String(localized: "New"), String(localized: "Replied")])
     private var items: [AgendaEntry] = []
+    private var invitations: [AgendaEntry] = []
+    private var loading: Task<Void, Never>?
 
     init(workspace: CalendarWorkspace) {
         self.workspace = workspace
@@ -216,17 +226,30 @@ final class CalendarInvitations: UITableViewController {
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
+        navigationItem.leftBarButtonItem?.accessibilityIdentifier = "calendar-sheet-close"
         segment.selectedSegmentIndex = 0
         segment.addAction(UIAction { [weak self] _ in self?.refresh() }, for: .valueChanged)
         navigationItem.titleView = segment
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: CalendarAgenda.didLoad, object: workspace?.agenda)
-        refresh()
+        NotificationCenter.default.addObserver(self, selector: #selector(loadInbox), name: CalendarAgenda.didLoad,
+                                               object: workspace?.agenda.store)
+        loadInbox()
+    }
+
+    @objc private func loadInbox() {
+        loading?.cancel()
+        guard let agenda = workspace?.agenda else { return }
+        loading = Task { [weak self] in
+            let replies = await agenda.upcomingInvitations()
+            guard let self, !Task.isCancelled else { return }
+            invitations = replies
+            refresh()
+        }
     }
 
     @objc private func refresh() {
         let new = segment.selectedSegmentIndex == 0
         var seen = Set<String>()
-        items = (workspace?.agenda.invitations ?? []).filter {
+        items = invitations.filter {
             let pending = $0.reply == .pending || $0.reply == .unknown
             return pending == new && $0.end >= Date.now && seen.insert($0.id).inserted
         }

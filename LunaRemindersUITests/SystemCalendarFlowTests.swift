@@ -19,6 +19,14 @@ final class SystemCalendarFlowTests: XCTestCase {
         month.tap()
         XCTAssertTrue(today.waitForExistence(timeout: 4))
         today.tap()
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.54))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.54))
+        start.press(forDuration: 0.06, thenDragTo: end)
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: .now))
+        let nextTitle = tomorrow.formatted(.dateTime.weekday(.wide)) + " – " +
+            tomorrow.formatted(.dateTime.month(.abbreviated).day().year())
+        XCTAssertTrue(app.staticTexts[nextTitle].waitForExistence(timeout: 5))
+        app.buttons["calendar-today"].tap()
         let mode = app.buttons["calendar-view"]
         mode.tap()
         app.buttons["Multi Day"].tap()

@@ -97,7 +97,7 @@ final class SettingsViewController: NavHeaderTableController, UIGestureRecognize
         // player's off switch (media apps only), and the Action Button
         // shortcut sections (any device that can run one). Omit the whole
         // row rather than risk landing on a screen with nothing in it.
-        + (LunaApp.current.handlesArticles || LunaApp.current.handlesMedia
+        + (LunaApp.current.handlesArticles
             || ShortcutSettingsScreen.deviceHasShortcutSetup
             ? [SettingsCategory(title: ShortcutSettingsScreen.screenTitle(), symbol: "safari") { ShortcutSettingsScreen() }]
             : [])

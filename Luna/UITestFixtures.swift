@@ -209,8 +209,6 @@ enum UITestFixtures {
                              title: "A Bluesky post", daysAgo: 1, platform: .bluesky))
         items.append(platform(seed: "reddit", url: "https://reddit.com/r/swift/comments/x/title",
                              title: "A Reddit thread", daysAgo: 1, platform: .reddit))
-        items.append(platform(seed: "tiktok", url: "https://tiktok.com/@user/video/9",
-                             title: "A TikTok", daysAgo: 1, platform: .tiktok))
         items.append(platform(seed: "ig", url: "https://instagram.com/p/abc",
                              title: "An Instagram post", daysAgo: 1, platform: .instagram))
         items.append(platform(seed: "fb", url: "https://facebook.com/post/1",

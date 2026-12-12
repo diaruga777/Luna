@@ -43,7 +43,7 @@ final class SafariSurfaceTintTests: XCTestCase {
     func testTheSurfaceTintsAreTheAppsOwnIdentityColours() {
         let expected: [(String, LunaSurfacePalette.Surface)] = [
             ("luna", .luna), ("reader", .reader),
-            ("downloader", .downloader), ("pricetracker", .priceTracker),
+            ("pricetracker", .priceTracker),
         ]
         for (key, surface) in expected {
             let hex = evaluate("window.__lunaSurfaceTints[\(jsString(key))]")
@@ -60,7 +60,7 @@ final class SafariSurfaceTintTests: XCTestCase {
     /// an orange pill means the Downloader would take this one.
     func testEachKindIsColouredByTheAppThatOwnsIt() {
         let expected: [(String, LunaSurfacePalette.Surface)] = [
-            ("article", .reader), ("media", .downloader), ("product", .priceTracker),
+            ("article", .reader), ("product", .priceTracker),
         ]
         for (kind, surface) in expected {
             XCTAssertEqual(
@@ -77,7 +77,7 @@ final class SafariSurfaceTintTests: XCTestCase {
     func testTheTextColourIsPickedTheSameWayInBothLanguages() {
         let cases: [(String, LunaSurfacePalette.Surface)] = [
             ("luna", .luna), ("reader", .reader),
-            ("downloader", .downloader), ("pricetracker", .priceTracker),
+            ("pricetracker", .priceTracker),
         ]
         for (key, surface) in cases {
             let fromJS = evaluate(
@@ -93,7 +93,7 @@ final class SafariSurfaceTintTests: XCTestCase {
     /// Whichever side wins, it wins by enough to read: 4.5:1 is WCAG AA for body
     /// text, and a pill's label is body text on someone else's web page.
     func testEveryTintCarriesLegibleText() {
-        for surface in [LunaSurfacePalette.Surface.luna, .reader, .downloader, .priceTracker] {
+        for surface in [LunaSurfacePalette.Surface.luna, .reader, .priceTracker] {
             let fill = LunaSurfacePalette.baseColor(for: surface)
             let ink = LunaSurfacePalette.ink(on: fill)
             let lighter = max(

@@ -7,19 +7,8 @@ import LunaDesignSystem
 import LunaIngest
 import UIKit
 
-/// What a hosted saved-media screen tells the surface that presented it: the
-/// user left it, either by Done or by deleting the save.
-///
-/// The sender is a bare `UIViewController`, the same as `ReaderCompletionDelegate`'s.
-/// This lets the protocol sit here, below the media kind that owns the screen.
-@MainActor
-public protocol SavedMediaScreenDelegate: AnyObject {
-    func savedMediaScreenDidFinish(_ screen: UIViewController)
-}
-
 /// What a hosted price editor tells the surface that presented it: the user
-/// pressed its exit button. This mirrors `SavedMediaScreenDelegate` for the
-/// same reason. It stays nil in the app, where the editor's own back chevron
+/// pressed its exit button. It stays nil in the app, where the back chevron
 /// pops instead.
 @MainActor
 public protocol PriceEditorScreenDelegate: AnyObject {
@@ -44,14 +33,10 @@ public protocol PriceEditorScreenDelegate: AnyObject {
 /// This protocol lives in ShareKit, compiled into both extension targets, and
 /// depends only on UIKit and ReaderKit value types, so it stays extension-safe.
 ///
-/// Every host is also the delegate of the three screens it puts up in its own
-/// chrome: the drop card, the saved-media screen, and the price editor.
-/// Leaving any of them means the same thing to all hosts (see the defaults
-/// below). Declaring the three refinements here lets a presenter hand a
-/// screen `host` directly, instead of building an adapter per call site.
+/// The host handles completion for the unsupported-save card and price editor.
 @MainActor
 public protocol ExtensionHost: AnyObject, UnsupportedSaveCardDelegate,
-    SavedMediaScreenDelegate, PriceEditorScreenDelegate {
+    PriceEditorScreenDelegate {
     /// The reader mode the in-sheet reader should open in. This is set only
     /// for the action extension; it stays nil for the zero-UI share
     /// extension, which has no in-sheet UI at all. It drives the
@@ -119,19 +104,7 @@ public extension ExtensionHost {
         completeSilently()
     }
 
-    /// Leaving the saved-media screen completes silently, not through the
-    /// saved-checkmark chrome. That screen's own header already says "Saved
-    /// to Luna", so the checkmark would be a second confirmation animating
-    /// in over a screen the user just dismissed. Every extension host gives
-    /// this same answer.
-    func savedMediaScreenDidFinish(_ screen: UIViewController) {
-        completeSilently()
-    }
-
-    /// The price editor's exit does show the saved checkmark, unlike the
-    /// media screen's. This editor has no header of its own claiming the
-    /// save, so the checkmark is the only confirmation the user gets. Every
-    /// extension host gives this same answer.
+    /// Confirm the save when the price editor exits.
     func priceEditorDidFinish(_ editor: UIViewController) {
         confirmSavedThenComplete()
     }

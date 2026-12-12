@@ -12,7 +12,6 @@ import LunaModels
 /// shows only its own.
 public enum WeeklySaveKind: String, Codable, CaseIterable, Sendable {
     case article
-    case media
     case product
 
     /// The kinds an app is allowed to fetch and display. The runtime mirror of
@@ -32,7 +31,6 @@ public enum WeeklySaveKind: String, Codable, CaseIterable, Sendable {
     public var owningApp: LunaApp {
         switch self {
         case .article: return .reader
-        case .media: return .downloader
         case .product: return .priceTracker
         }
     }

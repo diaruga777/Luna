@@ -100,7 +100,6 @@ private extension LunaApp {
         switch self {
         case .luna: return "luna"
         case .reader: return "reader"
-        case .downloader: return "downloader"
         case .priceTracker: return "price-tracker"
         case .vault: return "vault"
         case .writer: return "writer"
@@ -1610,7 +1609,7 @@ final class AppOnboardingViewController: UIViewController {
                     self.intro.setPasteError(
                         OnboardingStrings.Intro.unableToLoadPage.value())
                 }
-            case .product, .social, .video, .document, .unsupported:
+            case .product, .social, .document, .unsupported:
                 await MainActor.run {
                     self.isHandlingPaste = false
                     self.intro.setPasteError(

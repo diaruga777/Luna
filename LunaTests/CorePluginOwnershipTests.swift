@@ -6,6 +6,7 @@ import LunaPluginKit
 import LunaPluginRuntime
 import LunaPluginUI
 import LunaPriceUI
+import LunaReaderUI
 import LunaStorage
 
 final class CorePluginOwnershipTests: XCTestCase {
@@ -36,14 +37,15 @@ final class CorePluginOwnershipTests: XCTestCase {
     private var pluginSource: String { """
     /* luna-plugin
     {"id":"test.ownership","name":"Ownership","version":"1.0.0","api":1,
-     "produces":["media"],"match":{"any":true}}
+     "produces":["article"],"match":{"any":true}}
     */
-    luna.register({classify(){return {kind:'media'};},ingest({url}){
-        return {kind:'media',assets:[{url:'https://cdn.unknown.test/asset',type:'video'}]};
+    luna.register({classify(){return {kind:'article'};},ingest({url}){
+        return {kind:'article',title:'Owned article',html:'<p>' + 'Complete article prose. '.repeat(80) + '</p>'};
     }});
     """ }
 
     func testEmptyDisabledAndRemovedCatalogsAcrossAppShareAndAction() async throws {
+        PluginModelAdopters.article = ArticleModelAdopter()
         for kind in [PluginProcessKind.app, .share, .action] {
             let runner = PluginJSFixtureRunner(processKind: kind)
             defer { runner.cleanUp() }
@@ -61,18 +63,27 @@ final class CorePluginOwnershipTests: XCTestCase {
             let unknown = URL(string: "https://unfamiliar.test/custom-shape?preserve=1")!
             let enabled = await IngestPipeline.processResolved(IngestInput(url: unknown, source: .manual), fetcher: fetcher)
             XCTAssertEqual(enabled.pluginID, "test.ownership")
-            guard case .video = enabled.outcome else {
-                return XCTFail("An enabled media plugin should produce video")
+            guard case .article = enabled.outcome else {
+                return XCTFail("An enabled article plugin should produce an article")
             }
             runner.store.setEnabled(false, pluginID: "test.ownership", isBundled: false)
             runner.runtime.loadAll()
-            let disabled = await IngestPipeline.process(IngestInput(url: unknown, source: .manual), fetcher: fetcher)
-            XCTAssertEqual(disabled, .failed(.unclassified))
+            let disabled = await IngestPipeline.processResolved(
+                IngestInput(url: unknown, source: .manual), fetcher: fetcher)
+            XCTAssertTrue(runner.runtime.matchedPlugins(forHost: "unfamiliar.test").isEmpty)
+            XCTAssertNil(disabled.pluginID)
+            guard case .failed = disabled.outcome else {
+                return XCTFail("The disabled plugin must not save the test URL")
+            }
             try runner.store.delete(pluginID: "test.ownership")
             runner.runtime.loadAll()
             XCTAssertTrue(runner.runtime.loadedPlugins.isEmpty)
-            let removed = await IngestPipeline.process(IngestInput(url: unknown, source: .manual), fetcher: fetcher)
-            XCTAssertEqual(removed, .failed(.unclassified))
+            let removed = await IngestPipeline.processResolved(
+                IngestInput(url: unknown, source: .manual), fetcher: fetcher)
+            XCTAssertNil(removed.pluginID)
+            guard case .failed = removed.outcome else {
+                return XCTFail("The removed plugin must not save the test URL")
+            }
         }
     }
 

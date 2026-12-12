@@ -92,7 +92,7 @@ struct UtilCardSaveTransitionGeometry {
                 title: CGRect(
                     x: image.maxX + 12, y: image.minY,
                     width: max(0, cardFrame.maxX - image.maxX - 30), height: 64))
-        case .article, .media:
+        case .article:
             let titleHeight = min(max(sourceTitleHeight, 30), 90)
             let title = CGRect(
                 x: cardFrame.minX + 62, y: cardFrame.minY + 38,
@@ -168,7 +168,7 @@ private final class UtilCardSaveTransition {
             view.isUserInteractionEnabled = false
             host.view.addSubview(view)
         }
-        installLoadingIndicator(for: artwork.kind, in: shell)
+        installLoadingIndicator(in: shell)
 
         // Defer one turn so the target uses the card's final resting frame while
         // the source frame above remains the exact on-screen row that was tapped.
@@ -339,33 +339,13 @@ private final class UtilCardSaveTransition {
         animator.startAnimation()
     }
 
-    /// The app's own waiting, inside the growing shell: a horizon spinner for a
-    /// page still being read, the horizon progress bar for a media transfer
-    /// (which mounts at zero and hands off to the real card's own bar). Faded in
-    /// after a beat so a save that resolves at once never flashes it.
-    private func installLoadingIndicator(
-        for kind: RecentURLPreview.Kind, in shell: UIView
-    ) {
-        let indicator: UIView
-        switch kind {
-        case .media:
-            let bar = MoonHorizonProgressBar()
-            bar.setProgress(0, animated: false)
-            let width = max(80, shell.bounds.width * 0.6)
-            bar.frame = CGRect(
-                x: (shell.bounds.width - width) / 2,
-                y: shell.bounds.midY - bar.intrinsicContentSize.height / 2,
-                width: width,
-                height: bar.intrinsicContentSize.height)
-            indicator = bar
-        case .article, .product:
-            let spinner = HorizonSpinnerView(side: 30)
-            spinner.frame = CGRect(
-                x: shell.bounds.midX - 15, y: shell.bounds.midY - 15,
-                width: 30, height: 30)
-            spinner.startAnimating()
-            indicator = spinner
-        }
+    /// Fade in the spinner only when the save takes long enough to need it.
+    private func installLoadingIndicator(in shell: UIView) {
+        let indicator = HorizonSpinnerView(side: 30)
+        indicator.frame = CGRect(
+            x: shell.bounds.midX - 15, y: shell.bounds.midY - 15,
+            width: 30, height: 30)
+        indicator.startAnimating()
         indicator.autoresizingMask = [
             .flexibleTopMargin, .flexibleBottomMargin,
             .flexibleLeftMargin, .flexibleRightMargin,
@@ -1627,7 +1607,6 @@ extension CardCarouselHostViewController {
                 items.append(item)
             }
         }
-        let media = Dictionary(uniqueKeysWithValues: SavesStore.shared.mediaItems().map { ($0.id, $0) })
         return items.sorted {
             let left = $0.bumpDate ?? $0.dateAdded, right = $1.bumpDate ?? $1.dateAdded
             return left == right ? $0.id.uuidString < $1.id.uuidString : left > right
@@ -1635,7 +1614,6 @@ extension CardCarouselHostViewController {
             let presenter = presenter(forItem: item)
             return SavedLibraryEntry(
                 item: item,
-                isVideo: media[item.id]?.kind == .video || (item.contentPlatform?.kind == .video && media[item.id]?.kind == nil),
                 loadBanner: { [weak self] completion in
                     guard let self else { completion(nil); return }
                     if let fileName = item.thumbnailFileName {

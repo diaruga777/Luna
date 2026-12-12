@@ -32,7 +32,7 @@ final class ProductPageJSFixtureParityTests: XCTestCase {
     private func swiftLooksLikeProduct(html: String, urlString: String) -> Bool {
         guard let url = URL(string: urlString) else { return false }
         switch Classifier.classify(url: url) {
-        case .article, .paywalledArticle, .social, .video, .document:
+        case .article, .paywalledArticle, .social, .document:
             return false
         case .product:
             return true

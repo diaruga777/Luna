@@ -91,19 +91,21 @@ final class SavedLibraryPresentationTests: XCTestCase {
 
     func testFilterDefaultsTypeUnionAndActualProgress() {
         var text = SavedItem(urlString: "https://example.com/article")
-        var video = SavedItem(urlString: "https://example.com/movie")
-        video.platform = .tiktok
-        XCTAssertTrue(SavedLibraryFilter.includes(text, filters: [], isVideo: false))
-        XCTAssertTrue(SavedLibraryFilter.includes(video, filters: [.text, .video], isVideo: true))
-        XCTAssertFalse(SavedLibraryFilter.includes(video, filters: [.text], isVideo: true))
+        var shopping = SavedItem(urlString: "https://shop.example/product")
+        shopping.priceTracker = PriceTracker(
+            productName: "A Thing", firstStoreURL: shopping.urlString,
+            price: 9, currency: "USD", brand: nil, productID: nil)
+        XCTAssertTrue(SavedLibraryFilter.includes(text, filters: []))
+        XCTAssertFalse(SavedLibraryFilter.includes(shopping, filters: [.text]))
+        XCTAssertTrue(SavedLibraryFilter.includes(shopping, filters: [.text, .shopping]))
         text.readState = .opened
-        XCTAssertFalse(SavedLibraryFilter.includes(text, filters: [.inProgress], isVideo: false),
+        XCTAssertFalse(SavedLibraryFilter.includes(text, filters: [.inProgress]),
                        "merely passing through a carousel card is not reading progress")
         text.readingProgress = 0.25
-        XCTAssertTrue(SavedLibraryFilter.includes(text, filters: [.inProgress, .text], isVideo: false))
-        XCTAssertFalse(SavedLibraryFilter.includes(text, filters: [.inProgress, .video], isVideo: false))
+        XCTAssertTrue(SavedLibraryFilter.includes(text, filters: [.inProgress, .text]))
+        XCTAssertFalse(SavedLibraryFilter.includes(text, filters: [.inProgress, .shopping]))
         text.readState = .read
-        XCTAssertFalse(SavedLibraryFilter.includes(text, filters: [.inProgress], isVideo: false))
+        XCTAssertFalse(SavedLibraryFilter.includes(text, filters: [.inProgress]))
     }
 
     func testScrubAccelerationIsSymmetricContinuousAndPreciseNearOrigin() {
@@ -186,7 +188,7 @@ final class SavedLibraryPresentationTests: XCTestCase {
         library.entries = (0..<8).map { ordinal in
             var item = SavedItem(urlString: "https://example.com/\(ordinal)")
             item.title = "Readable article \(ordinal)"
-            return SavedLibraryEntry(item: item, isVideo: false,
+            return SavedLibraryEntry(item: item,
                                      loadBanner: { $0(nil) }, loadBadge: { $0(.symbol("globe")) })
         }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
@@ -202,20 +204,20 @@ final class SavedLibraryPresentationTests: XCTestCase {
         let pills = descendants(library.view).compactMap { $0 as? UIButton }.filter {
             $0.accessibilityIdentifier?.hasPrefix("savedLibrary.filter.") == true
         }
-        XCTAssertEqual(pills.count, 4)
-        XCTAssertEqual(Set(pills.compactMap { $0.configuration?.title }), Set(["In progress", "Text", "Video", "Shopping"]))
+        XCTAssertEqual(pills.count, 3)
+        XCTAssertEqual(Set(pills.compactMap { $0.configuration?.title }), Set(["In progress", "Text", "Shopping"]))
         XCTAssertTrue(descendants(library.view).contains { ($0 as? UILabel)?.text == "Library" })
         XCTAssertTrue(pills.allSatisfy { !$0.isSelected })
         XCTAssertTrue(pills.allSatisfy { $0.convert($0.bounds, to: library.view).maxX <= library.view.bounds.maxX - 16 },
-                      "all four pills must fit at normal iPhone text size")
-        let videoPill = pills.first { $0.accessibilityIdentifier == "savedLibrary.filter.video" }!
-        videoPill.sendActions(for: .touchUpInside)
-        XCTAssertTrue(videoPill.isSelected)
+                      "all three pills must fit at normal iPhone text size")
+        let shoppingPill = pills.first { $0.accessibilityIdentifier == "savedLibrary.filter.shopping" }!
+        shoppingPill.sendActions(for: .touchUpInside)
+        XCTAssertTrue(shoppingPill.isSelected)
         XCTAssertEqual(collection.numberOfItems(inSection: 0), 0)
         let clear = descendants(collection).compactMap { $0 as? UIButton }.first { $0.currentTitle == "Clear filters" }
         XCTAssertEqual(clear?.isHidden, false)
         clear?.sendActions(for: .touchUpInside)
-        XCTAssertFalse(videoPill.isSelected)
+        XCTAssertFalse(shoppingPill.isSelected)
         XCTAssertEqual(collection.numberOfItems(inSection: 0), 8)
         let labels = descendants(collection).compactMap { ($0 as? UILabel)?.text }
         XCTAssertFalse(labels.contains { $0.contains("example.com") })
@@ -264,7 +266,7 @@ final class SavedLibraryPresentationTests: XCTestCase {
             XCTAssertTrue(titleLabels.allSatisfy(\.isHidden))
 
             let library = SavedLibraryViewController()
-            library.entries = [SavedLibraryEntry(item: item, isVideo: false,
+            library.entries = [SavedLibraryEntry(item: item,
                 loadBanner: { $0(nil) }, loadBadge: { $0(nil) })]
             library.loadViewIfNeeded()
             let collection = try XCTUnwrap(descendants(library.view).compactMap { $0 as? UICollectionView }.first)
@@ -278,7 +280,7 @@ final class SavedLibraryPresentationTests: XCTestCase {
     func testLibraryCentersSelectionBeforeDismissalStarts() throws {
         let library = SavedLibraryViewController()
         let item = SavedItem(urlString: "https://example.com/selected")
-        library.entries = [SavedLibraryEntry(item: item, isVideo: false,
+        library.entries = [SavedLibraryEntry(item: item,
             loadBanner: { $0(nil) }, loadBadge: { $0(nil) })]
         let host = UIViewController()
         let window = UITestSupport.host(host)
@@ -309,7 +311,7 @@ final class SavedLibraryPresentationTests: XCTestCase {
         }
         defer { items.forEach(store.delete) }
         let library = SavedLibraryViewController()
-        library.entries = items.map { SavedLibraryEntry(item: $0, isVideo: false,
+        library.entries = items.map { SavedLibraryEntry(item: $0,
                                                         loadBanner: { $0(nil) }, loadBadge: { $0(nil) }) }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         window.rootViewController = library

@@ -232,7 +232,7 @@ final class SurfaceParityTests: LegacyURLBehaviorTestCase {
         switch outcome {
         case .article: return .reader
         case .product: return .tracker
-        case .video, .social: return .nonTextual
+        case .social: return .nonTextual
         case .document: return .savedDocument
         case .needsArchive: return .archiveReader
         case .failed: return .error

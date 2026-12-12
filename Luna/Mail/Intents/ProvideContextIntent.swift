@@ -128,7 +128,6 @@ struct ProvideContextIntent: AppIntent, ForegroundContinuableIntent {
             safariExtensionHasRun: safariExtensionHasRun,
             // A recognized-platform save is media, so only media-handling apps
             // (Downloader, the central Luna app) proceed to a screenshot save.
-            handlesMediaKind: LunaApp.current.handlesMedia,
             visionModelAvailable: visionAvailable)
 
         // An `.unsupported` decision ends the intent instantly, having saved
@@ -138,8 +137,7 @@ struct ProvideContextIntent: AppIntent, ForegroundContinuableIntent {
             "provide context: decision=\(decision) app=\(currentApp ?? "nil") safari=\(isSafari) "
                 + "safariURLFresh=\(safariURLFresh) tracked=\(trackedURLString ?? "nil") "
                 + "safariExtensionHasRun=\(safariExtensionHasRun) "
-                + "plan=\(plan) vision=\(visionAvailable) "
-                + "handlesMedia=\(LunaApp.current.handlesMedia)",
+                + "plan=\(plan) vision=\(visionAvailable)",
             category: "intents")
 
         switch decision {

@@ -267,7 +267,6 @@ enum SharedStageCatalog {
     private static func weeklyTitle(for kind: WeeklySaveKind) -> String {
         switch kind {
         case .article: return "What We Talk About When We Talk About Rivers"
-        case .media: return "A Short Film About Rain"
         case .product: return "The Only Kettle Worth Owning"
         }
     }
@@ -430,7 +429,7 @@ enum SharedStageCatalog {
                     + "same card from every surface.",
                 kind: .shared,
                 make: {
-                    let owner: LunaApp = LunaApp.current == .downloader ? .reader : .downloader
+                    let owner: LunaApp = LunaApp.current == .reader ? .priceTracker : .reader
                     // No delegate: on a staged card Done is inert, exactly as
                     // the empty closure it replaces was.
                     return UnsupportedSaveCardViewController(owner: owner)

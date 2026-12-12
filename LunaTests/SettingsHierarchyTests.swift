@@ -210,7 +210,7 @@ final class SettingsHierarchyTests: XCTestCase {
         let screen = ShortcutSettingsScreen(showsShortcutSetup: false)
         window = UITestSupport.host(screen)
 
-        XCTAssertTrue(LunaApp.current.handlesArticles && LunaApp.current.handlesMedia)
+        XCTAssertTrue(LunaApp.current.handlesArticles)
         XCTAssertEqual(screen.tableView.numberOfSections, 3)
         XCTAssertEqual(
             sectionTitles(screen), ["Luna Button", "Cookie Popups", "Video Player"])

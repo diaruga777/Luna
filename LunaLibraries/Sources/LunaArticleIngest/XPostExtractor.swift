@@ -52,14 +52,6 @@ public enum XPostExtractor {
         let posts = authorThread(in: payload)
         guard !posts.isEmpty else { return nil }
 
-        // A post the user shared because it holds a video stays media:
-        // turning it into a reader article would strip the download the save
-        // was for. This is judged on the post the URL actually named, not the
-        // whole chain, so a long essay thread that happens to contain one
-        // clip further down is still an essay, and its own video stays
-        // reachable from the post itself.
-        if payload.sharedPost?.media?.hasMotionMedia == true { return nil }
-
         let byline = payload.rootAuthor?.byline ?? posts.first?.author?.byline
 
         // Tier 1: an X Article anywhere in the chain (the URL may name the

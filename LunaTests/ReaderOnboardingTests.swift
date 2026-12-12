@@ -110,7 +110,7 @@ final class ReaderOnboardingTests: XCTestCase {
         safariButton.sendActions(for: .touchUpInside)
         spinRunLoop(0.3)
 
-        for expected in [LunaApp.downloader, .priceTracker] {
+        for expected in [LunaApp.priceTracker] {
             XCTAssertEqual(
                 onboarding.safariLessonSpeedMultiplierForTesting, 1,
                 accuracy: 0.001,
@@ -148,9 +148,9 @@ final class ReaderOnboardingTests: XCTestCase {
 
         let onboarding = AppOnboardingViewController(
             configuration: .configuration(
-                for: .downloader, saveSetupMode: .unavailable),
+                for: .priceTracker, saveSetupMode: .unavailable),
             onboardingStore: AppOnboardingStore(
-                app: .downloader, defaults: defaults),
+                app: .priceTracker, defaults: defaults),
             completion: AppOnboardingCompletion(
                 root: StubOnboardingRoot(root: UIViewController())))
         let window = UIWindow(frame: CGRect(
@@ -270,9 +270,7 @@ final class ReaderOnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .reader)
 
         // Walk the first full cycle with nothing over it yet — a
-        // demonstration, not an ask — then close it on the third ending.
-        onboarding.finishSafariLessonForTesting()
-        waitUntil(onboarding.safariDemonstrationAppForTesting == .downloader, timeout: 5)
+        // demonstration, not an ask — then close it on the second ending.
         onboarding.finishSafariLessonForTesting()
         waitUntil(onboarding.safariDemonstrationAppForTesting == .priceTracker, timeout: 5)
         onboarding.finishSafariLessonForTesting()
@@ -288,14 +286,14 @@ final class ReaderOnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .reader)
         try assertExactlyOneLiveScrim("one swap in")
 
-        // Second cross-sibling swap: reader -> downloader. The reported bug
+        // Second cross-sibling swap: reader → Price Tracker. The reported bug
         // specifically needed "one or two swaps in," so this is the swap that
         // matters most.
         onboarding.finishSafariLessonForTesting()
         waitUntil(
-            onboarding.safariDemonstrationAppForTesting == .downloader,
+            onboarding.safariDemonstrationAppForTesting == .priceTracker,
             timeout: OnboardingDemoLoopTiming.siblingLessonHoldDuration + 3)
-        XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .downloader)
+        XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .priceTracker)
         try assertExactlyOneLiveScrim("two swaps in")
     }
 
@@ -314,9 +312,9 @@ final class ReaderOnboardingTests: XCTestCase {
 
         let onboarding = AppOnboardingViewController(
             configuration: .configuration(
-                for: .downloader, saveSetupMode: .unavailable),
+                for: .priceTracker, saveSetupMode: .unavailable),
             onboardingStore: AppOnboardingStore(
-                app: .downloader, defaults: defaults),
+                app: .priceTracker, defaults: defaults),
             completion: AppOnboardingCompletion(
                 root: StubOnboardingRoot(root: UIViewController())))
         let window = UIWindow(frame: CGRect(
@@ -339,7 +337,7 @@ final class ReaderOnboardingTests: XCTestCase {
         onboarding.finishSafariLessonForTesting()
         spinRunLoop(0.1)
 
-        XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .downloader)
+        XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .priceTracker)
         XCTAssertTrue(
             onboarding.hasSafariInstructionsForTesting,
             "the one lesson's own ending is where the shared popup comes up")
@@ -348,7 +346,7 @@ final class ReaderOnboardingTests: XCTestCase {
         // popup itself is untouched by that, so it is still up rather than
         // needing to be raised a second time.
         spinRunLoop(OnboardingDemoLoopTiming.siblingLessonHoldDuration + 0.4)
-        XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .downloader)
+        XCTAssertEqual(onboarding.safariDemonstrationAppForTesting, .priceTracker)
         XCTAssertTrue(onboarding.hasSafariInstructionsForTesting)
     }
 
@@ -426,7 +424,7 @@ final class ReaderOnboardingTests: XCTestCase {
         let reader = AppOnboardingStore(
             app: .reader, defaults: defaults, setupStatusStore: setup)
         let downloader = AppOnboardingStore(
-            app: .downloader, defaults: defaults, setupStatusStore: setup)
+            app: .priceTracker, defaults: defaults, setupStatusStore: setup)
         XCTAssertFalse(reader.isCompleted)
         XCTAssertFalse(downloader.isCompleted)
         reader.markCompleted()
@@ -1488,15 +1486,13 @@ final class ReaderOnboardingTests: XCTestCase {
 
     // MARK: - A headline whose second beat adds a line
 
-    /// The Downloader's headline is two lines, and the second beat is only the
+    /// The test headline has two lines, and the second beat is only the
     /// second of them: the first line says the same thing in both states, so it
     /// neither re-animates nor moves, and the line beneath it — absent from the
     /// initial copy entirely — arrives under its own front into room that was
     /// reserved for it from the start.
     func testASecondHeadlineLineArrivesWithoutDisturbingTheFirst() throws {
-        let copy = OnboardingStrings.introCopy(for: .downloader)
-        XCTAssertEqual(copy.initialText, "Watch any video.")
-        XCTAssertEqual(copy.finalText, "Watch any video.\nNo sign in required.")
+        let copy = twoLineHeadlineCopy
 
         let headline = OnboardingIntroHeadlineView(copy: copy)
         XCTAssertEqual(headline.lines.count, 2)
@@ -1529,7 +1525,7 @@ final class ReaderOnboardingTests: XCTestCase {
         wait(for: [firstBeat], timeout: 5)
         XCTAssertTrue(firstLine.isFullyRevealed)
         XCTAssertFalse(secondLine.isFullyRevealed)
-        XCTAssertEqual(headline.accessibilityLabel, "Watch any video.")
+        XCTAssertEqual(headline.accessibilityLabel, copy.initialText)
 
         let firstFrame = firstLine.frame
         let secondBeat = expectation(description: "the second line arrives")
@@ -1548,7 +1544,7 @@ final class ReaderOnboardingTests: XCTestCase {
     /// sweep left to play.
     func testASecondHeadlineLineStandsFinishedWhenTheSweepIsNotThisAppearances() throws {
         let headline = OnboardingIntroHeadlineView(
-            copy: OnboardingStrings.introCopy(for: .downloader))
+            copy: twoLineHeadlineCopy)
         headline.showFinishedState()
         headline.frame = CGRect(x: 0, y: 0, width: 306, height: headline.height)
         headline.setNeedsLayout()
@@ -1560,6 +1556,10 @@ final class ReaderOnboardingTests: XCTestCase {
                 "Both lines of the finished sentence are already on screen")
         }
         XCTAssertEqual(headline.accessibilityLabel, headline.finalText)
+    }
+
+    private var twoLineHeadlineCopy: OnboardingIntroCopy {
+        .init(initialText: "Save a page.", finalText: "Save a page.\nRead it later.")
     }
 
     /// The text width the headline transition measures against, with the same

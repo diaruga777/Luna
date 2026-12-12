@@ -1197,8 +1197,7 @@ final class UtilURLRow: UIControl {
         previewKind = preview.kind
         let artwork = preview.image
         thumbnail.image = artwork ?? UIImage(
-            systemName: preview.kind == .media ? "play.rectangle.fill"
-                : preview.kind == .product ? "bag.fill" : "safari.fill")
+            systemName: preview.kind == .product ? "bag.fill" : "safari.fill")
         applyThumbnailPresentation(for: artwork)
         titleLabel.text = preview.title
         let host = URL(string: preview.urlString)?.host ?? preview.subtitle ?? preview.urlString

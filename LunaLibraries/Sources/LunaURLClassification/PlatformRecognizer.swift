@@ -13,8 +13,6 @@ public struct RecognizedPlatform: Equatable {
     public let platform: ContentPlatform
     public let itemID: String?
 
-    /// The broad category (video / social) the recognized platform is in.
-    public var kind: PlatformKind { platform.kind }
 }
 
 /// The already-parsed pieces of a URL handed to a `PlatformRule`'s recognizer, so

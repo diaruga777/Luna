@@ -51,7 +51,7 @@ final class LinkImportSheetTests: XCTestCase {
             ingest: { item -> SurfaceSupport.Decision in
                 if unsupported.contains(item.urlString) {
                     store.delete(item)
-                    return .unsupported(owner: .downloader)
+                    return .unsupported(owner: .priceTracker)
                 }
                 if failing.contains(item.urlString) {
                     store.markFailed(item.id)

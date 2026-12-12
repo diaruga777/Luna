@@ -501,7 +501,6 @@ final class WeeklySaveRowHost: UIView {
         let surface: LunaSurfacePalette.Surface
         switch kind {
         case .article: surface = .reader
-        case .media: surface = .downloader
         case .product: surface = .priceTracker
         }
         return LunaSurfacePalette.blended(
@@ -511,7 +510,6 @@ final class WeeklySaveRowHost: UIView {
     private static func previewKind(_ kind: WeeklySaveKind) -> RecentURLPreview.Kind {
         switch kind {
         case .article: return .article
-        case .media: return .media
         case .product: return .product
         }
     }

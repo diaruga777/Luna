@@ -97,7 +97,6 @@
 "LunaApp_displayName_Luna" = "Luna Reader";
 "LunaApp_displayName_Core" = "Luna Reader";
 "LunaApp_displayName_Reader" = "Luna Reader";
-"LunaApp_displayName_Downloader" = "Luna Reader";
 "LunaApp_displayName_PriceTracker" = "Luna Reader";
 "LunaApp_displayName_Vault" = "Luna Vault";
 "LunaApp_displayName_Writer" = "Luna Writer";
@@ -124,11 +123,9 @@
 "Weekly_subtitle_Luna" = "Luna’s pick";
 "Weekly_promoteMenuTitle_Luna" = "Promote to Luna’s pick";
 "Weekly_promoteMenuTitle_Reader" = "Promote to Luna’s pick";
-"Weekly_promoteMenuTitle_Downloader" = "Promote to Luna’s pick";
 "Weekly_promoteMenuTitle_PriceTracker" = "Promote to Luna’s pick";
 "Weekly_proposeMenuTitle_Luna" = "Suggest for Luna’s pick";
 "Weekly_proposeMenuTitle_Reader" = "Suggest for Luna’s pick";
-"Weekly_proposeMenuTitle_Downloader" = "Suggest for Luna’s pick";
 "Weekly_proposeMenuTitle_PriceTracker" = "Suggest for Luna’s pick";
 "SaveOfWeek_promote_successTitle_Luna" = "Promoted";
 "SaveOfWeek_promote_successMessage_Luna" = "Your pick will appear across Luna soon.";
@@ -182,7 +179,7 @@
 "Settings_email_testSendFailedTitle_Luna" = "Test Failed";
 
 /* ===================== CardDeck — chrome shared by every deck's card
- * (video scrub bar, mute toggle, locked badge, progress spinner).
+ * (playback position, mute toggle, locked badge, progress spinner).
  * ===================== */
 "CardDeck_muteAccessibilityLabel_Luna" = "Mute";
 "CardDeck_unmuteAccessibilityLabel_Luna" = "Unmute";
@@ -212,7 +209,7 @@
 "CaptureSource_savesFromContacts_Luna" = "Saves From Contacts";
 "CaptureSource_inAppSaves_Luna" = "In-App Saves";
 
-/* ===================== Platform — the social/video platform a saved link
+/* ===================== Platform — the social platform a saved link
  * came from. ===================== */
 "Platform_x_Luna" = "X";
 "Platform_bluesky_Luna" = "Bluesky";
@@ -238,7 +235,6 @@
 "SaveFailure_nothingToSave_Luna" = "There's nothing on this page to save";
 "SaveFailure_notReadableWebPage_Luna" = "The link isn't a readable web page";
 "SaveFailure_tooLarge_Luna" = "This page is too large to open";
-"SaveFailure_noMediaFound_Luna" = "Couldn’t save this link";
 "SaveFailure_couldntStoreDownload_Luna" = "Couldn’t save the file. Check your available storage.";
 "SaveFailure_sentToSubscribePage_Luna" = "The site sent Luna to its subscribe page";
 "SaveFailure_noTranscriptSource_Luna" = "Nothing here could be transcribed";
@@ -269,10 +265,7 @@
 "Onboarding_Intro_articleURLsOnly_Luna" = "Paste a link to an article.";
 "Onboarding_Intro_completed_Luna" = "Completed";
 "Onboarding_Intro_emailAction_Luna" = "Get your newsletters in Luna";
-/* The headline's two beats. A "\n" makes it more than one LINE, and the beats
-   then play line by line: the Downloader repeats its first line unchanged (so
-   that line has nothing to animate and does not move) and adds a second one the
-   initial text does not contain at all, which arrives on its own in beat two. */
+/* The headline can reveal multiple lines across two beats. */
 "Onboarding_Intro_headline1Initial_Luna" = "Found a link?";
 "Onboarding_Intro_headline1Initial_Core" = "Found a link?";
 "Onboarding_Intro_headline1Initial_Reader" = "Read.";
@@ -1492,7 +1485,6 @@
 "Library_search_Luna" = "Search library";
 "Library_inProgress_Luna" = "In progress";
 "Library_text_Luna" = "Text";
-"Library_video_Luna" = "Video";
 "Library_shopping_Luna" = "Shopping";
 "Library_clearFilters_Luna" = "Clear filters";
 "Library_savedItem_Luna" = "Saved item";

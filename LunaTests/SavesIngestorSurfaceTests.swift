@@ -92,9 +92,9 @@ final class SavesIngestorSurfaceTests: LegacyURLBehaviorTestCase {
 
         let decision = await ingestor.ingest(pasted)
 
-        XCTAssertEqual(decision, .unsupported(owner: .downloader))
+        XCTAssertEqual(decision, .unsupported(owner: .luna))
         XCTAssertNil(store.item(withID: pasted.id), "nothing may remain in the store")
-        XCTAssertEqual(presentedOwners, [.downloader])
+        XCTAssertEqual(presentedOwners, [.luna])
 
         // The other half of "nothing remains": a document's copied source file.
         var document = pendingDocumentItem(seed: "gate-doc")
@@ -140,7 +140,7 @@ final class SavesIngestorSurfaceTests: LegacyURLBehaviorTestCase {
 
         let decision = await ingestor.ingest(sweptItem, allowsInteractivePrompt: false)
 
-        XCTAssertEqual(decision, .unsupported(owner: .downloader))
+        XCTAssertEqual(decision, .unsupported(owner: .luna))
         XCTAssertNil(store.item(withID: sweptItem.id))
         XCTAssertTrue(presentedOwners.isEmpty, "the sweep has no UI")
 
@@ -165,7 +165,7 @@ final class SavesIngestorSurfaceTests: LegacyURLBehaviorTestCase {
         guard case let .unsupportedKind(owner) = result else {
             return XCTFail("expected .unsupportedKind, got \(result)")
         }
-        XCTAssertEqual(owner, .downloader)
+        XCTAssertEqual(owner, .luna)
         XCTAssertNil(store.item(forURLString: "https://bsky.app/profile/a/post/4"))
     }
 
@@ -213,7 +213,7 @@ final class SavesIngestorSurfaceTests: LegacyURLBehaviorTestCase {
         let presenter = IngestorOutcomePresenter(
             ingestor: ingestor, url: URL(string: urlString)!)
 
-        await presenter.present(.unsupported(owner: .downloader), for: item)
+        await presenter.present(.unsupported(owner: .luna), for: item)
 
         XCTAssertEqual(store.item(withID: item.id)?.state, .failed)
         XCTAssertEqual(SaveFailureStore.shared.record(for: item.id)?.reason, .unknown,

@@ -14,14 +14,8 @@ import Foundation
 /// App-Group installation evidence used for cross-app Downloader behavior.
 /// Markers intentionally survive uninstall: "was installed" is sufficient.
 public enum LunaInstallationMarkers {
-    public static let downloaderKey = "lunaInstalled.downloader"
-
     private static var defaults: UserDefaults {
         resolvedAppGroupDefaults(appGroupID: AppConfig.appGroupID, testOverride: nil) ?? .standard
-    }
-
-    public static var downloaderWasInstalled: Bool {
-        defaults.bool(forKey: downloaderKey)
     }
 
     public static func recordInstalled(surfaceIdentifier: String) {

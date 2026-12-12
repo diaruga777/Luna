@@ -16,8 +16,8 @@ public extension Outcome {
         switch self {
         case .article, .needsArchive, .document, .transcription:
             return .reader
-        case .social, .video:
-            return .downloader
+        case .social:
+            return .luna
         case .product:
             return .priceTracker
         case let .unsupported(owner):

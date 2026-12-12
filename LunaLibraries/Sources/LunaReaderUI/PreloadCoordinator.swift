@@ -246,7 +246,7 @@ public final class PreloadCoordinator {
             store.record(url: url, rootID: rootID, kind: .article,
                          content: enriched, children: children)
             return children
-        case .social, .video:
+        case .social:
             store.record(url: url, rootID: rootID, kind: .platform)
             return []
         case .product, .needsArchive, .document, .failed, .unsupported, .locked, .transcription:

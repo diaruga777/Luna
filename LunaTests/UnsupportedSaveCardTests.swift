@@ -39,12 +39,12 @@ final class UnsupportedSaveCardTests: XCTestCase {
             UnsupportedSaveCopy.header(current: .reader) + ". "
                 + UnsupportedSaveCopy.upsell(owner: .priceTracker) + ".")
         XCTAssertEqual(
-            UnsupportedSaveCopy.sentence(owner: nil, current: .downloader),
-            UnsupportedSaveCopy.header(current: .downloader) + ".",
+            UnsupportedSaveCopy.sentence(owner: nil, current: .priceTracker),
+            UnsupportedSaveCopy.header(current: .priceTracker) + ".",
             "no sibling owner ⇒ no upsell clause")
         XCTAssertEqual(
-            SurfaceSupport.unsupportedMessage(owner: .downloader, current: .reader),
-            UnsupportedSaveCopy.sentence(owner: .downloader, current: .reader),
+            SurfaceSupport.unsupportedMessage(owner: .priceTracker, current: .reader),
+            UnsupportedSaveCopy.sentence(owner: .priceTracker, current: .reader),
             "the intent dialog is the flattened card, not a second apology")
     }
 
@@ -69,13 +69,13 @@ final class UnsupportedSaveCardTests: XCTestCase {
     /// The card's two statements: the header for EVERY drop, and — only when a
     /// sibling owns the kind — that app's real icon and the upsell.
     func testCardShowsTheHeaderAlwaysAndTheOwnerOnlyWhenThereIsOne() {
-        let owned = UnsupportedSaveCardViewController(owner: .downloader, currentApp: .reader)
+        let owned = UnsupportedSaveCardViewController(owner: .priceTracker, currentApp: .reader)
         owned.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         owned.view.layoutIfNeeded()
 
         let text = Self.labelTexts(in: owned.view)
         XCTAssertTrue(text.contains(UnsupportedSaveCopy.header(current: .reader)))
-        XCTAssertTrue(text.contains(UnsupportedSaveCopy.upsell(owner: .downloader)))
+        XCTAssertTrue(text.contains(UnsupportedSaveCopy.upsell(owner: .priceTracker)))
         XCTAssertEqual(Self.count(LunaAppIconView.self, in: owned.view), 1,
                        "the owning app's icon is the card's one image")
 
@@ -92,7 +92,7 @@ final class UnsupportedSaveCardTests: XCTestCase {
     /// The deck's chrome, not a dialog's: starry sky behind a 9:16 card at the
     /// carousel's own geometry.
     func testCardIsDressedAsTheRootCarousel() {
-        let card = UnsupportedSaveCardViewController(owner: .reader, currentApp: .downloader)
+        let card = UnsupportedSaveCardViewController(owner: .reader, currentApp: .priceTracker)
         card.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         card.view.layoutIfNeeded()
 
@@ -108,7 +108,7 @@ final class UnsupportedSaveCardTests: XCTestCase {
 
     /// Nothing was saved, so the card's only action is dismissal.
     func testDoneRunsTheHostsCompletion() {
-        let card = UnsupportedSaveCardViewController(owner: .reader, currentApp: .downloader)
+        let card = UnsupportedSaveCardViewController(owner: .reader, currentApp: .priceTracker)
         card.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         card.view.layoutIfNeeded()
         let host = RecordingUnsupportedSaveCardHost()
@@ -128,7 +128,7 @@ final class UnsupportedSaveCardTests: XCTestCase {
     /// per-app tint is `LunaSurfacePalette`'s own contract, covered there.)
     func testCardSnapshotWithSiblingOwner() {
         SnapshotTesting.assertSnapshot(
-            of: UnsupportedSaveCardViewController(owner: .downloader, currentApp: .reader),
+            of: UnsupportedSaveCardViewController(owner: .priceTracker, currentApp: .reader),
             named: "UnsupportedSaveCard-Owned")
     }
 

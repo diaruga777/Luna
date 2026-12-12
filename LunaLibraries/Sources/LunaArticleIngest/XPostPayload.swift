@@ -138,10 +138,6 @@ public struct XPostPayload: Decodable {
         /// to a reader body, so it contributes no block here.
         public var photos: [Item] { (all ?? []).filter { $0.type?.lowercased() == "photo" } }
 
-        /// Whether a moving-image attachment is present (video or looping gif).
-        public var hasMotionMedia: Bool {
-            (all ?? []).contains { ["video", "gif"].contains($0.type?.lowercased() ?? "") }
-        }
     }
 
     /// An X Article: title + a Draft.js (`draft-js` `convertToRaw`) document.

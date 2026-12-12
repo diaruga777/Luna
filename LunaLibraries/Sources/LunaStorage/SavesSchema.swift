@@ -53,12 +53,8 @@ enum SavesSchema {
                     try database.execute("COMMIT")
                     return
                 }
-                // The first build stamped schema 6 when it added `media_saves`;
-                // a later build used the same stamp while adding the columns that
-                // moved `preloads.json` into `preload_pages`. A database opened by
-                // the first build therefore says 6 but still has the old two-column
-                // page table. A version test cannot distinguish those layouts, so
-                // inspect the table itself when upgrading that legacy schema.
+                // Builds with schema 6 can have either layout of the preload
+                // table. Inspect the columns when upgrading that schema.
                 // Version 20 certifies that this repair has already run.
                 if try preloadPagesNeedRebuild(in: database) {
                     try rebuildPreloadPages(in: database)
@@ -289,7 +285,7 @@ enum SavesSchema {
         ) WITHOUT ROWID;
 
         -- The price-tracker payload of a save that is one. Absent for every other
-        -- save, which is what makes the save an article or a video instead.
+        -- save, so one save can represent an article or a product.
         -- `pending_comparison_*` is the 0-or-1 record of a save-time seller
         -- fan-out still in flight: present together or all null.
         CREATE TABLE IF NOT EXISTS price_trackers (
@@ -310,33 +306,6 @@ enum SavesSchema {
             pending_comparison_source_url          TEXT,
             pending_comparison_started_at          REAL,
             pending_comparison_threshold_at_start  REAL
-        ) WITHOUT ROWID;
-
-        -- The downloaded-media payload of a save that is one, the twin of
-        -- `price_trackers`. Absent for every other save. Under `ON DELETE
-        -- CASCADE`, so deleting the save takes the row, and the row's
-        -- `file_refs` edges go with it and queue the files.
-        --
-        -- `source_url_string` is deliberately its OWN column rather than a read
-        -- of `saves.url_string`: the download keeps the pre-unwrap source URL, and
-        -- matching a media row by URL has to use the URL it was downloaded from.
-        --
-        -- `storage_state` is `undownloaded` | `localFile` | `photosReference`,
-        -- with `file_name` set for the first and `photos_identifier` for the
-        -- second. No CHECK constraint, for the reason no enum column here has one.
-        CREATE TABLE IF NOT EXISTS media_saves (
-            save_id             TEXT PRIMARY KEY NOT NULL REFERENCES saves(id) ON DELETE CASCADE,
-            source_url_string   TEXT NOT NULL,
-            title               TEXT,
-            date_saved          REAL NOT NULL,
-            archived_at         REAL,
-            kind                TEXT,
-            storage_state       TEXT NOT NULL,
-            file_name           TEXT,
-            photos_identifier   TEXT,
-            thumbnail_file_name TEXT,
-            platform            TEXT,
-            platform_item_id    TEXT
         ) WITHOUT ROWID;
 
         -- The hosts the user took off a tracker's seller list. A passive writer
@@ -647,10 +616,6 @@ enum SavesSchema {
         CREATE INDEX IF NOT EXISTS product_snapshots_day
             ON product_snapshots(day DESC, id ASC);
 
-        CREATE INDEX IF NOT EXISTS media_saves_url ON media_saves(source_url_string);
-        CREATE INDEX IF NOT EXISTS media_saves_platform_item
-            ON media_saves(platform, platform_item_id)
-            WHERE platform_item_id IS NOT NULL;
         CREATE INDEX IF NOT EXISTS saves_platform_item
             ON saves(platform, platform_item_id)
             WHERE platform_item_id IS NOT NULL;

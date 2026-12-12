@@ -202,7 +202,7 @@ final class UtilCardSetupTextCycler {
     }
 
     private func advanceCycle() {
-        let apps: [LunaApp] = [.reader, .downloader, .priceTracker]
+        let apps: [LunaApp] = LunaApp.onboardingRankedSiblings
         let app = apps[nextAppIndex]
         nextAppIndex = (nextAppIndex + 1) % apps.count
         delegate?.setupTextCycler(self, willBeginCycleTo: app)

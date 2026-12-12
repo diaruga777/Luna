@@ -14,7 +14,6 @@ public enum LunaSurfacePalette {
         /// The central Luna app (bare bundle id — no content suffix).
         case luna
         case reader
-        case downloader
         case priceTracker
         case vault
         case writer
@@ -26,7 +25,6 @@ public enum LunaSurfacePalette {
 
     public static func surface(for bundleIdentifier: String?) -> Surface {
         let components = Set((bundleIdentifier ?? "").lowercased().split(separator: "."))
-        if components.contains("downloader") { return .downloader }
         if components.contains("pricetracker") { return .priceTracker }
         if components.contains("reader") { return .reader }
         if components.contains("vault") { return .vault }
@@ -43,8 +41,6 @@ public enum LunaSurfacePalette {
             return UIColor(red: 88 / 255, green: 86 / 255, blue: 214 / 255, alpha: 1)
         case .reader:
             return UIColor(red: 173 / 255, green: 181 / 255, blue: 246 / 255, alpha: 1)
-        case .downloader:
-            return UIColor(red: 204 / 255, green: 118 / 255, blue: 9 / 255, alpha: 1)
         case .priceTracker:
             return UIColor(red: 7 / 255, green: 255 / 255, blue: 157 / 255, alpha: 1)
         case .vault:

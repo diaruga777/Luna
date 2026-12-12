@@ -42,22 +42,11 @@ final class IntentURLPrecheckTests: XCTestCase {
         XCTAssertEqual(
             IntentURLPrecheck.verdict(
                 for: "https://www.tiktok.com/@luna/video/123", current: .reader),
-            .foreignKind(owner: .downloader))
+            .foreignKind(owner: .luna))
         XCTAssertEqual(
             IntentURLPrecheck.verdict(
                 for: "https://www.amazon.com/dp/B000000000", current: .reader),
             .foreignKind(owner: .priceTracker))
-    }
-
-    func testDownloaderHandlesPlatformLinksOnly() {
-        guard case .handleable = IntentURLPrecheck.verdict(
-            for: "https://www.tiktok.com/@luna/video/123", current: .downloader)
-        else { return XCTFail("expected a TikTok link to be handleable in Downloader") }
-
-        XCTAssertEqual(
-            IntentURLPrecheck.verdict(
-                for: "https://example.com/some/page", current: .downloader),
-            .foreignKind(owner: .reader))
     }
 
     func testUndeterminedPageIsPredictedAsAnArticle() {
@@ -69,10 +58,10 @@ final class IntentURLPrecheckTests: XCTestCase {
             IntentURLPrecheck.predictedOwner(forKind: .document(type: "pdf")), .reader)
         XCTAssertEqual(
             IntentURLPrecheck.predictedOwner(
-                forKind: .video(.tiktok, itemID: "abc")), .downloader)
+                forKind: .social(.tiktok, itemID: "abc")), .luna)
         XCTAssertEqual(
             IntentURLPrecheck.predictedOwner(
-                forKind: .social(.x, itemID: "1")), .downloader)
+                forKind: .social(.x, itemID: "1")), .luna)
         XCTAssertEqual(
             IntentURLPrecheck.predictedOwner(forKind: .product(.knownShopHost)), .priceTracker)
         XCTAssertEqual(

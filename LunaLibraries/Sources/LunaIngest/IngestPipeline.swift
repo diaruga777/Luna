@@ -75,8 +75,6 @@ public enum Outcome: Equatable {
     /// A social post (X, Bluesky, Reddit, Instagram). `itemID` may be nil for
     /// an opaque or short link that still classifies as the platform.
     case social(ContentPlatform, itemID: String?)
-    /// A video. Never article-extracted.
-    case video(ContentPlatform, itemID: String?)
     /// An imported document (pdf, epub, …).
     case document(type: String)
     /// A genuine paywall that could not be read silently, parked under a
@@ -114,7 +112,6 @@ public enum Outcome: Equatable {
             return lc.title == rc.title && lc.bodyTextLength == rc.bodyTextLength && lh == rh
         case let (.product(lp, lh), .product(rp, rh)): return lp == rp && lh == rh
         case let (.social(lp, lid), .social(rp, rid)): return lp == rp && lid == rid
-        case let (.video(lp, lid), .video(rp, rid)): return lp == rp && lid == rid
         case let (.document(lt), .document(rt)): return lt == rt
         case let (.needsArchive(lt), .needsArchive(rt)): return lt == rt
         case let (.failed(l), .failed(r)): return l == r
@@ -339,8 +336,6 @@ public enum IngestPipeline {
         switch kind {
         case .document(let type):
             return IngestResult(url: url, outcome: .document(type: type))
-        case let .video(platform, itemID):
-            return IngestResult(url: url, outcome: .video(platform, itemID: itemID))
         case let .social(platform, itemID):
             // (2b) A social post is the one kind whose routing cannot be
             // settled from the URL: the link says "an X post", not whether
@@ -385,7 +380,7 @@ public enum IngestPipeline {
         switch Classifier.classify(url: url, documentType: input.documentType) {
         case .article, .paywalledArticle, .undetermined:
             break
-        case .document, .product, .social, .video:
+        case .document, .product, .social:
             return .failed(.unclassified)
         }
         guard !ListingPage.isNonContentPage(url: url, html: nil) else {
@@ -496,7 +491,7 @@ public enum IngestPipeline {
             shouldExtractProduct = directHTML.map {
                 productDetector.detect(urlString: url.absoluteString, html: $0) != nil
             } ?? false
-        case .article, .paywalledArticle, .social, .video, .document:
+        case .article, .paywalledArticle, .social, .document:
             shouldExtractProduct = false
         }
         if !input.forceArticle, shouldExtractProduct {

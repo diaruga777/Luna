@@ -39,7 +39,7 @@ struct SavesDatabaseError: Error, CustomStringConvertible {
 /// not, and serialising also gives the store a single place to hold its
 /// in-memory list. Call `perform` / `transaction` from anywhere; call `execute`
 /// / `prepare` / `commitDataVersion` only from inside one of them.
-final class SavesDatabase {
+package final class SavesDatabase {
 
     /// Schema revision written to `PRAGMA user_version`. Bump it when the tables
     /// change (including indexes, triggers and backfills) and add the migration
@@ -253,7 +253,7 @@ final class SavesDatabase {
     }
 
     /// Binds, runs and resets a statement, handing each result row to `row`.
-    func query(
+    package func query(
         _ sql: String, _ bind: (SavesStatement) throws -> Void = { _ in },
         row: (SavesStatement) throws -> Void
     ) throws {
@@ -267,7 +267,7 @@ final class SavesDatabase {
     }
 
     /// The single scalar of a one-row query, or nil when the query returned no row.
-    func scalarInt(_ sql: String, _ bind: (SavesStatement) throws -> Void = { _ in }) throws -> Int64? {
+    package func scalarInt(_ sql: String, _ bind: (SavesStatement) throws -> Void = { _ in }) throws -> Int64? {
         var result: Int64?
         try query(sql, bind) { row in
             if result == nil { result = row.int64(0) }
@@ -311,19 +311,19 @@ final class SavesDatabase {
 /// by value, and the deck sorts on them), which a double does exactly and a
 /// formatted day string does not; a decimal price must not be rounded, which
 /// `TEXT` guarantees and `REAL` does not.
-struct SavesStatement {
+package struct SavesStatement {
     fileprivate let handle: OpaquePointer
     fileprivate let sql: String
     fileprivate let database: SavesDatabase
 
     // MARK: - Bind
 
-    func bind(_ index: Int32, _ value: String?) throws {
+    package func bind(_ index: Int32, _ value: String?) throws {
         guard let value else { try check(sqlite3_bind_null(handle, index)); return }
         try check(sqlite3_bind_text(handle, index, value, -1, SQLITE_TRANSIENT))
     }
 
-    func bind(_ index: Int32, _ value: Int?) throws {
+    package func bind(_ index: Int32, _ value: Int?) throws {
         guard let value else { try check(sqlite3_bind_null(handle, index)); return }
         try check(sqlite3_bind_int64(handle, index, Int64(value)))
     }
@@ -404,7 +404,7 @@ struct SavesStatement {
         sqlite3_column_type(handle, column) == SQLITE_NULL
     }
 
-    func string(_ column: Int32) -> String? {
+    package func string(_ column: Int32) -> String? {
         guard let text = sqlite3_column_text(handle, column) else { return nil }
         return String(cString: text)
     }
@@ -413,7 +413,7 @@ struct SavesStatement {
         isNull(column) ? nil : Int(sqlite3_column_int64(handle, column))
     }
 
-    func int64(_ column: Int32) -> Int64 {
+    package func int64(_ column: Int32) -> Int64 {
         sqlite3_column_int64(handle, column)
     }
 
@@ -421,7 +421,7 @@ struct SavesStatement {
         isNull(column) ? nil : sqlite3_column_int64(handle, column)
     }
 
-    func double(_ column: Int32) -> Double? {
+    package func double(_ column: Int32) -> Double? {
         isNull(column) ? nil : sqlite3_column_double(handle, column)
     }
 

@@ -3,13 +3,6 @@ import Foundation
 public enum ContentPlatform: String, Codable, CaseIterable, Sendable {
     case x, bluesky, reddit, tiktok, instagram, facebook, web
 
-    public var kind: PlatformKind {
-        switch self {
-        case .tiktok, .facebook, .web: .video
-        case .x, .bluesky, .reddit, .instagram: .social
-        }
-    }
-
     public var displayName: String {
         switch self {
         case .x: return L10n.string("Platform_x")
@@ -47,14 +40,12 @@ public enum ContentPlatform: String, Codable, CaseIterable, Sendable {
     }
 }
 
-public enum PlatformKind: Equatable, Sendable { case video, social }
 
 public enum ContentKind: Equatable, Sendable {
     case article
     case paywalledArticle(hardHost: Bool)
     case product(ProductSignal)
     case social(ContentPlatform, itemID: String?)
-    case video(ContentPlatform, itemID: String?)
     case document(type: String)
     case undetermined
 }

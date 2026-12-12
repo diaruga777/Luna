@@ -60,11 +60,11 @@ final class TranscriptionJobRunnerTests: XCTestCase {
     }
 
     private func request(
-        url: String = "https://cdn.example.com/talk.mp4", expiresAt: Date? = nil,
+        url: String = "https://cdn.example.com/talk.m4a", expiresAt: Date? = nil,
         audioURL: String? = nil
     ) -> TranscriptionRequest {
         TranscriptionRequest(
-            mediaURL: URL(string: url)!, mediaKind: .video,
+            mediaURL: URL(string: url)!, mediaKind: .audio,
             audioURL: audioURL.flatMap(URL.init(string:)), expiresAt: expiresAt, language: "en",
             title: "A recorded talk", author: "Someone", pluginID: "app.luna.test.transcript")
     }
@@ -103,7 +103,7 @@ final class TranscriptionJobRunnerTests: XCTestCase {
         XCTAssertEqual(lease.begun, 1)
         XCTAssertEqual(lease.ended, 1)
         XCTAssertEqual(downloader.calls.count, 1)
-        XCTAssertEqual(downloader.calls.first?.fetchURL.absoluteString, "https://cdn.example.com/talk.mp4")
+        XCTAssertEqual(downloader.calls.first?.fetchURL.absoluteString, "https://cdn.example.com/talk.m4a")
     }
 
     func testTheAudioLegIsFetchedInsteadOfTheVideoWhenThereIsOne() async {
@@ -205,7 +205,7 @@ final class TranscriptionJobRunnerTests: XCTestCase {
 
     func testARefusedFetchReresolvesOnceAndRetriesWithTheFreshRequest() async {
         let item = enqueue()
-        let fresh = request(url: "https://cdn.example.com/talk-fresh.mp4")
+        let fresh = request(url: "https://cdn.example.com/talk-fresh.m4a")
         downloader.script = [.failure(.sourceUnavailable)]
         reresolver.answer = .request(fresh)
 
@@ -214,7 +214,7 @@ final class TranscriptionJobRunnerTests: XCTestCase {
         XCTAssertEqual(reresolver.calls.map(\.pluginID), ["app.luna.test.transcript"])
         XCTAssertEqual(
             downloader.calls.map(\.fetchURL.absoluteString),
-            ["https://cdn.example.com/talk.mp4", "https://cdn.example.com/talk-fresh.mp4"])
+            ["https://cdn.example.com/talk.m4a", "https://cdn.example.com/talk-fresh.m4a"])
         XCTAssertEqual(jobs.job(saveID: item.id)?.request, fresh, "the row now carries the fresh request")
         XCTAssertEqual(handler.persisted.count, 1)
         XCTAssertEqual(jobs.status(saveID: item.id), .done)
@@ -222,13 +222,13 @@ final class TranscriptionJobRunnerTests: XCTestCase {
 
     func testAnExpiredRequestReresolvesBeforeFetching() async {
         enqueue(request(expiresAt: clock.addingTimeInterval(-60)))
-        let fresh = request(url: "https://cdn.example.com/talk-fresh.mp4")
+        let fresh = request(url: "https://cdn.example.com/talk-fresh.m4a")
         reresolver.answer = .request(fresh)
 
         await makeRunner().runUntilIdle()
 
         XCTAssertEqual(reresolver.calls.count, 1)
-        XCTAssertEqual(downloader.calls.map(\.fetchURL.absoluteString), ["https://cdn.example.com/talk-fresh.mp4"])
+        XCTAssertEqual(downloader.calls.map(\.fetchURL.absoluteString), ["https://cdn.example.com/talk-fresh.m4a"])
         XCTAssertEqual(handler.persisted.count, 1)
     }
 

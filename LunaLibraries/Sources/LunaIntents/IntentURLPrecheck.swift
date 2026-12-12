@@ -61,7 +61,7 @@ public enum IntentURLPrecheck {
     static func predictedOwner(forKind kind: ContentKind) -> LunaApp {
         switch kind {
         case .article, .paywalledArticle, .document, .undetermined: return .reader
-        case .social, .video: return .downloader
+        case .social: return .luna
         case .product: return .priceTracker
         }
     }

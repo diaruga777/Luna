@@ -614,3 +614,6 @@ does not delete its receipt, so a later scan cannot reimport or auto-send it.
 See [composable-automation.md](composable-automation.md) for the App Entity and
 App Intent surface, mutation notifications, change tokens and the Reader-to-Music
 Shortcuts workflow.
+
+Luna Reader leaves legacy download tables in existing databases. The app reads
+ordinary link records and does not load or manage their old downloaded files.

@@ -136,7 +136,7 @@ final class ShareSurfaceDriverSurfaceTests: LegacyURLBehaviorTestCase {
                     url: canonicalURL,
                     outcome: .social(.bluesky, itemID: "123"))
             },
-            surfaceGate: FixedDecisionSurfaceGate(.unsupported(owner: .downloader)),
+            surfaceGate: FixedDecisionSurfaceGate(.unsupported(owner: .luna)),
             currentApp: .reader)
 
         await driver.ingestAndPresent(originalURL: wrapperURL)
@@ -154,14 +154,13 @@ final class ShareSurfaceDriverSurfaceTests: LegacyURLBehaviorTestCase {
     /// the recovery card on the same surface.
     func testSupportedSaveAndRecoveryPassThroughTheGate() {
         _ = store.add(urlString: socialURL.absoluteString, source: .shareSheet)
-        let downloader = makeDriver(current: .downloader)
-        downloader.present(.social(.bluesky, itemID: "123"), url: socialURL)
+        let central = makeDriver(current: .luna)
+        central.present(.social(.bluesky, itemID: "123"), url: socialURL)
 
         let saved = store.item(forURLString: socialURL.absoluteString)
         XCTAssertNotNil(saved)
         XCTAssertEqual(saved?.platform, .bluesky, "platform metadata persisted as today")
-        XCTAssertEqual(host.autoDownloads, [socialURL.absoluteString],
-                       "silent terminal exactly as today")
+        XCTAssertEqual(host.confirmedSaved, 1)
         XCTAssertTrue(host.presented.isEmpty, "no error card for a same-app save")
 
         let brokenURL = URL(string: "https://example.com/broken")!
@@ -189,7 +188,7 @@ final class ShareSurfaceDriverSurfaceTests: LegacyURLBehaviorTestCase {
             host: host, store: store, surfaceGate: AlwaysSupportedSurfaceGate(),
             currentApp: .luna)
 
-        central.present(.unsupported(owner: .downloader), url: socialURL)
+        central.present(.unsupported(owner: .luna), url: socialURL)
 
         XCTAssertEqual(store.item(withID: item.id)?.state, .failed)
         XCTAssertEqual(SaveFailureStore.shared.record(for: item.id)?.reason, .unknown,

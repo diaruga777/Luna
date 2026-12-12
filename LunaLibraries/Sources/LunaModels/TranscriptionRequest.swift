@@ -15,13 +15,12 @@ public struct TranscriptionRequest: Codable, Equatable, Sendable {
 
     public enum MediaKind: String, Codable, Sendable {
         case audio
-        case video
     }
 
     /// The file to fetch.
     public let mediaURL: URL
     public let mediaKind: MediaKind
-    /// A separate audio leg for a video. When present, only this leg is fetched.
+    /// An alternate audio URL. When present, the runner fetches it.
     public let audioURL: URL?
     /// Sent on the download request. Already filtered to the allowlist by the
     /// Model decoder.

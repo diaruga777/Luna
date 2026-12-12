@@ -48,7 +48,7 @@ final class SavesIngestorTranscriptionTests: XCTestCase {
         invoker.ingestAnswers["t"] = .json("""
             {"kind":"article","title":"A recorded talk","author":"Someone","language":"en",
              "html":"<p>The description.</p>",
-             "transcription":{"url":"https://cdn.example.com/v.mp4","type":"video",
+             "transcription":{"url":"https://cdn.example.com/v.m4a","type":"audio",
                               "audioURL":"https://cdn.example.com/a.m4a"}}
             """)
         IngestPipeline.pluginStage = PluginIngestStage(invoker: invoker, processKind: .app)
@@ -81,7 +81,7 @@ final class SavesIngestorTranscriptionTests: XCTestCase {
         XCTAssertEqual(item.pluginID, "t")
         let job = try XCTUnwrap(jobs.job(saveID: saved.id))
         XCTAssertEqual(job.status, .queued)
-        XCTAssertEqual(job.request.mediaKind, .video)
+        XCTAssertEqual(job.request.mediaKind, .audio)
         XCTAssertEqual(job.request.audioURL?.absoluteString, "https://cdn.example.com/a.m4a")
         XCTAssertEqual(job.request.pluginID, "t")
         XCTAssertEqual(job.request.leadContent?.blocks.first?.text, "The description.")

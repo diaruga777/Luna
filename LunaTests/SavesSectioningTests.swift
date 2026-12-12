@@ -238,12 +238,6 @@ final class SavesSectioningTests: XCTestCase {
         XCTAssertFalse(LunaApp.reader.includes(priceTracker()))
     }
 
-    func testDownloaderShowsMediaButNeitherArticlesNorTrackers() {
-        XCTAssertTrue(LunaApp.downloader.includes(platformItem()))
-        XCTAssertFalse(LunaApp.downloader.includes(article()))
-        XCTAssertFalse(LunaApp.downloader.includes(priceTracker()))
-    }
-
     func testPriceTrackerShowsOnlyTrackers() {
         XCTAssertTrue(LunaApp.priceTracker.includes(priceTracker()))
         XCTAssertFalse(LunaApp.priceTracker.includes(article()))

@@ -21,7 +21,7 @@ final class LLMHandoffPromptTests: XCTestCase {
     // MARK: Recovery
 
     func testRecoveryPromptStaysUnderBudgetForEveryContentApp() {
-        for app in [LunaApp.luna, .reader, .downloader, .priceTracker] {
+        for app in [LunaApp.luna, .reader, .priceTracker] {
             let prompt = LLMHandoffPrompts.recovery(url: longURL, app: app, failure: failure)
             XCTAssertLessThanOrEqual(prompt.count, LLMHandoffPrompts.maxCharacters, "\(app)")
         }

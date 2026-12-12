@@ -260,7 +260,6 @@ public enum ProvideContextDecision {
         platform: ContentPlatform?,
         safariURLFresh: Bool,
         safariExtensionHasRun: Bool,
-        handlesMediaKind: Bool,
         visionModelAvailable: Bool
     ) -> Result {
         guard let appName, !appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -287,14 +286,6 @@ public enum ProvideContextDecision {
             // is ever reached; a plain Shortcuts call here has no meaningful
             // screenshot of its own to capture.
             return .unsupported
-        }
-
-        if platform != nil {
-            // Platform identity isn't itself branched on below — only
-            // whether THIS app handles the media kind (a recognized platform
-            // save is media; Downloader and the central Luna app handle it).
-            if !handlesMediaKind { return .unsupported }
-            return visionModelAvailable ? .screenshotNeeded : .unsupported
         }
 
         return .unsupported

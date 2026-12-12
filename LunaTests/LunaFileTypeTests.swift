@@ -37,10 +37,10 @@ final class LunaFileTypeTests: XCTestCase {
 
     /// Every app exports all four, so each knows the family's types whether or
     /// not its siblings are installed.
-    func testTheFourFamilyTypesAreExportedWithTheirExtensions() throws {
+    func testTheFamilyTypesAreExportedWithTheirExtensions() throws {
         let expected: [(app: LunaApp, fileExtension: String)] = [
             (.luna, "luna"), (.reader, "lunar"),
-            (.downloader, "lunad"), (.priceTracker, "lunas"),
+            (.priceTracker, "lunas"),
         ]
         for (app, fileExtension) in expected {
             let identifier = try XCTUnwrap(app.fileTypeIdentifier)
@@ -61,9 +61,9 @@ final class LunaFileTypeTests: XCTestCase {
 
     /// The three sibling types conform to the central one. That conformance is
     /// what lets the central app claim ONE document type and still open all
-    /// four extensions.
+    /// supported extensions.
     func testTheSiblingTypesConformToTheCentralType() throws {
-        for app in [LunaApp.reader, .downloader, .priceTracker] {
+        for app in [LunaApp.reader, .priceTracker] {
             let identifier = try XCTUnwrap(app.fileTypeIdentifier)
             let declaration = try exportedDeclaration(identifier)
             XCTAssertEqual(
@@ -76,14 +76,14 @@ final class LunaFileTypeTests: XCTestCase {
     /// declaration the type database refused would still look right above.
     func testTheSystemResolvesTheConformance() throws {
         let central = try XCTUnwrap(UTType("\(prefix).file"), "the central type is not registered")
-        for app in [LunaApp.reader, .downloader, .priceTracker] {
+        for app in [LunaApp.reader, .priceTracker] {
             let identifier = try XCTUnwrap(app.fileTypeIdentifier)
             let type = try XCTUnwrap(UTType(identifier), "\(identifier) is not registered")
             XCTAssertTrue(type.conforms(to: central), "\(identifier) does not conform to \(central)")
         }
         XCTAssertTrue(central.conforms(to: .data))
         XCTAssertTrue(central.conforms(to: .content))
-        for app in [LunaApp.reader, .downloader, .priceTracker] {
+        for app in [LunaApp.reader, .priceTracker] {
             let type = try XCTUnwrap(UTType(try XCTUnwrap(app.fileTypeIdentifier)))
             XCTAssertTrue(type.conforms(to: .data))
         }

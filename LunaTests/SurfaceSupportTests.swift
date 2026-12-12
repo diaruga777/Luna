@@ -69,8 +69,8 @@ final class SurfaceSupportTests: XCTestCase {
         XCTAssertEqual(Outcome.article(content, html: "").owningApp, .reader)
         XCTAssertEqual(Outcome.needsArchive(title: "T").owningApp, .reader)
         XCTAssertEqual(Outcome.document(type: "pdf").owningApp, .reader)
-        XCTAssertEqual(Outcome.social(.bluesky, itemID: "1").owningApp, .downloader)
-        XCTAssertEqual(Outcome.video(.tiktok, itemID: "1").owningApp, .downloader)
+        XCTAssertEqual(Outcome.social(.bluesky, itemID: "1").owningApp, .luna)
+        XCTAssertEqual(Outcome.social(.tiktok, itemID: "1").owningApp, .luna)
         XCTAssertEqual(Outcome.product(product, html: "").owningApp, .priceTracker)
         XCTAssertNil(Outcome.failed(nil).owningApp, "a genuine failure belongs to nobody")
     }
@@ -78,7 +78,7 @@ final class SurfaceSupportTests: XCTestCase {
     // MARK: - unsupportedMessage
 
     func testUnsupportedMessageNamesBothApps() {
-        let message = SurfaceSupport.unsupportedMessage(owner: .downloader, current: .reader)
+        let message = SurfaceSupport.unsupportedMessage(owner: .luna, current: .reader)
         XCTAssertTrue(message.contains("Luna Reader"), "must name the current app: \(message)")
         XCTAssertTrue(message.contains("Luna Reader"), "must name the owning app: \(message)")
     }

@@ -507,7 +507,6 @@ final class UtilCardTests: XCTestCase {
     /// Tracker's phrasing could stand under the Reader's pick.
     func testCyclingSetupLabelsNameTheAppWhosePickTheRowArrivesAt() throws {
         seedWeekly(.article, url: "https://a.example.com/x", title: "A Read")
-        seedWeekly(.media, url: "https://b.example.com/x", title: "A Watch")
         seedWeekly(.product, url: "https://c.example.com/x", title: "A Deal")
         let card = makeCard(showsOnboarding: true, app: .luna)
         card.loadViewIfNeeded()
@@ -527,8 +526,7 @@ final class UtilCardTests: XCTestCase {
             OnboardingStrings.Intro.safariAction.value(for: .luna))
 
         for (app, rowTitle) in [
-            (LunaApp.downloader, "A Watch"),
-            (.priceTracker, "A Deal"),
+            (LunaApp.priceTracker, "A Deal"),
             (.reader, "A Read"),
         ] {
             host.advance(forward: true, velocity: 0)
@@ -606,7 +604,6 @@ final class UtilCardTests: XCTestCase {
     /// launch after the first save latches completion.
     func testCompletedCentralCardCyclesItsSetupLabelsWithTheRow() throws {
         seedWeekly(.article, url: "https://a.example.com/x", title: "A Read")
-        seedWeekly(.media, url: "https://b.example.com/x", title: "A Watch")
         seedWeekly(.product, url: "https://c.example.com/x", title: "A Deal")
         let card = makeCard(showsOnboarding: false, hasSaves: true, app: .luna)
         card.loadViewIfNeeded()
@@ -620,8 +617,7 @@ final class UtilCardTests: XCTestCase {
         defer { UIView.setAnimationsEnabled(false) }
 
         for (app, rowTitle) in [
-            (LunaApp.downloader, "A Watch"),
-            (.priceTracker, "A Deal"),
+            (LunaApp.priceTracker, "A Deal"),
             (.reader, "A Read"),
         ] {
             host.advance(forward: true, velocity: 0)
@@ -662,7 +658,7 @@ final class UtilCardTests: XCTestCase {
         UIView.setAnimationsEnabled(true)
         defer { UIView.setAnimationsEnabled(false) }
 
-        for app in [LunaApp.reader, .downloader, .priceTracker] {
+        for app in [LunaApp.reader, .priceTracker] {
             advance()
             waitUntil(
                 safari.configuration?.title
@@ -696,7 +692,7 @@ final class UtilCardTests: XCTestCase {
         UIView.setAnimationsEnabled(true)
         defer { UIView.setAnimationsEnabled(false) }
 
-        for app in [LunaApp.reader, .downloader, .priceTracker] {
+        for app in [LunaApp.reader, .priceTracker] {
             cycler.show(app)
             // A reflow mid-slide is ordinary — the weekly row appears, a save
             // lands — and must not move the label either.
@@ -804,7 +800,7 @@ final class UtilCardTests: XCTestCase {
             makeCard(
                 showsOnboarding: false,
                 savedDates: [clock, clock, clock],
-                app: .downloader),
+                app: .priceTracker),
             // Already connected: there is nothing to nudge.
             makeCard(
                 showsOnboarding: false,
@@ -990,7 +986,7 @@ final class UtilCardTests: XCTestCase {
     /// lettering instead.
     func testEveryAppsFlagIsDimmedFarEnoughBelowItsLettering() {
         let surfaces: [LunaSurfacePalette.Surface] =
-            [.luna, .reader, .downloader, .priceTracker]
+            [.luna, .reader, .priceTracker]
         for surface in surfaces {
             let fill = WeeklyRibbonView.fillColor(for: surface)
             let base = LunaSurfacePalette.baseColor(for: surface)
@@ -1024,7 +1020,7 @@ final class UtilCardTests: XCTestCase {
     /// A faceted app never renders another app's kind, even if the shared store
     /// has one (the central app wrote it).
     func testAFacetedAppIgnoresAForeignKind() {
-        seedWeekly(.media, url: "https://video.example/v", title: "A Clip")
+        seedWeekly(.product, url: "https://example.com/deal", title: "A Deal")
         let reader = makeCard(showsOnboarding: false, app: .reader)
         reader.loadViewIfNeeded()
         XCTAssertNil(reader.view.descendant(identifier: "utilCard.lunasPick"))

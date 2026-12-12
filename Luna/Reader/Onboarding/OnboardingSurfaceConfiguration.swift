@@ -105,7 +105,7 @@ struct OnboardingSurfaceConfiguration {
         seedSymbol: String
     ) {
         switch app {
-        case .reader, .downloader:
+        case .reader:
             return (
                 [.lunaPage], .extensionExplainer, ShareSetupPractice.lunaURLString,
                 OnboardingStrings.Demo.readerSeedTitle.value(), "safari.fill")

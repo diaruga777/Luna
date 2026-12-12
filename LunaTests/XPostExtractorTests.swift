@@ -57,10 +57,6 @@ final class XPostExtractorTests: XCTestCase {
                     id: "1", text: "Short but composed in the note editor.",
                     author: .init(screen_name: "a", id: "1"), is_note_tweet: true)],
                 author: .init(screen_name: "a", id: "1"))),
-            // A post shared BECAUSE it holds a video stays media — converting it
-            // would strip the download the save was for.
-            ("long post whose named status carries a video",
-             XPostFixtures.payload("video-post.json")),
             // Nothing in it yields nothing, rather than an empty article.
             ("empty payload", XPostPayload()),
         ]
@@ -220,13 +216,17 @@ final class XPostExtractorTests: XCTestCase {
         }
     }
 
-    // MARK: - The video guard
-    //
-    // The decline half (a post shared BECAUSE it holds a video stays media) is a
-    // row in `testDeclinedPayloads`.
+    func testLongPostCanBeReadWithoutItsVideoAttachment() throws {
+        let author = XPostPayload.Author(screen_name: "me", id: "1")
+        let post = XPostPayload.Post(
+            id: "1", text: String(repeating: "Essay prose that continues at length. ", count: 20),
+            author: author,
+            media: .init(all: [.init(type: "video", url: "https://video.example/v.mp4")]))
+        let payload = XPostPayload(status: post, thread: [post], author: author)
+        let article = try XCTUnwrap(XPostExtractor.article(from: payload, url: postURL))
+        XCTAssertGreaterThanOrEqual(article.bodyTextLength, XPostExtractor.minimumBodyTextLength)
+    }
 
-    /// A clip further down a long essay thread does not disqualify the essay: the
-    /// decision is made on the post the URL actually named.
     func testMotionMediaLaterInThreadDoesNotDisqualify() {
         let long = String(repeating: "Essay prose that continues at length. ", count: 20)
         let root = XPostPayload.Post(id: "1", text: long, author: .init(screen_name: "me", id: "1"))

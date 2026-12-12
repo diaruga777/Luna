@@ -58,7 +58,7 @@ final class LinkImportRunnerTests: XCTestCase {
                 onIngest?(item)
                 if unsupported.contains(item.urlString) {
                     store.delete(item) // What the real gate does.
-                    return .unsupported(owner: .downloader)
+                    return .unsupported(owner: .priceTracker)
                 }
                 switch outcomes[item.urlString] ?? .ready {
                 case .ready:
@@ -287,7 +287,7 @@ final class LinkImportRunnerTests: XCTestCase {
         XCTAssertEqual(summary.imported, 1)
         XCTAssertEqual(summary.rejected.count, 1)
         XCTAssertEqual(summary.rejected.first?.urlString, "https://example.com/video")
-        XCTAssertEqual(summary.rejected.first?.reason, .foreignKind(owner: .downloader))
+        XCTAssertEqual(summary.rejected.first?.reason, .foreignKind(owner: .priceTracker))
         // A dropped kind leaves nothing behind.
         XCTAssertNil(store.item(forURLString: "https://example.com/video"))
     }

@@ -29,7 +29,7 @@ final class TranscriptionJobStoreTests: XCTestCase {
     }
 
     private static let request = TranscriptionRequest(
-        mediaURL: URL(string: "https://cdn.example.com/v.mp4")!, mediaKind: .video,
+        mediaURL: URL(string: "https://cdn.example.com/v.m4a")!, mediaKind: .audio,
         audioURL: URL(string: "https://cdn.example.com/a.m4a")!,
         requestHeaders: ["Referer": "https://example.com/"],
         expiresAt: Date(timeIntervalSince1970: 1_800_000_000), language: "en",

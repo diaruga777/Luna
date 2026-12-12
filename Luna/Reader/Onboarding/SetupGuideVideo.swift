@@ -145,7 +145,6 @@ final class SetupGuideVideo: NSObject {
         switch LunaApp.current {
         case .luna: return "Luna"
         case .reader: return "Reader"
-        case .downloader: return "Downloader"
         case .priceTracker: return "PriceTracker"
         case .vault: return "Vault"
         case .writer: return "Writer"

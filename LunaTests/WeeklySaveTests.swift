@@ -222,7 +222,7 @@ final class WeeklySaveTests: XCTestCase {
             WeeklyProposal(
                 kind: .article, urlString: "https://a.example/one", date: Date()),
             WeeklyProposal(
-                kind: .media, urlString: "https://b.example/two/three", date: Date()),
+                kind: .product, urlString: "https://b.example/two/three", date: Date()),
         ]
         let screen = WeeklyProposalsScreen(
             refresher: WeeklySaveRefresher(
@@ -331,9 +331,9 @@ final class WeeklySaveTests: XCTestCase {
     func testTheItemsOwnKindDecidesTheWeeklyKind() {
         XCTAssertEqual(WeeklyPromotionMenu.weeklyKind(for: readySave()), .article)
 
-        var media = readySave()
-        media.platform = .tiktok
-        XCTAssertEqual(WeeklyPromotionMenu.weeklyKind(for: media), .media)
+        var social = readySave()
+        social.platform = .x
+        XCTAssertEqual(WeeklyPromotionMenu.weeklyKind(for: social), .article)
 
         var product = readySave()
         product.priceTracker = PriceTracker(
@@ -360,9 +360,8 @@ final class WeeklySaveTests: XCTestCase {
 
     func testASeededStoreProducesOneRowPerLiveKindExceptCentralKeepsNilSlots() {
         seed(.article, "https://a.example/1")
-        seed(.media, "https://b.example/2")
         XCTAssertEqual(makeHost(app: .reader).rows.count, 1)
-        XCTAssertEqual(makeHost(app: .luna).rows.count, 3)
+        XCTAssertEqual(makeHost(app: .luna).rows.count, 2)
         XCTAssertEqual(makeHost(app: .priceTracker).rows.count, 0)
     }
 
@@ -437,7 +436,7 @@ final class WeeklySaveTests: XCTestCase {
         host.cardDidBecomeCentered()
         XCTAssertTrue(clock.pacer.isRunning, "A nil sibling kind still gets a turn")
 
-        seed(.media, "https://b.example/2")
+        seed(.product, "https://b.example/2")
         host.reload(animated: false)
         XCTAssertTrue(clock.pacer.isRunning)
 
@@ -447,7 +446,7 @@ final class WeeklySaveTests: XCTestCase {
 
     func testATickAdvancesToTheNextKind() {
         seed(.article, "https://a.example/1")
-        seed(.media, "https://b.example/2")
+        seed(.product, "https://b.example/2")
         let clock = FakeCycleClock()
         let host = makeHost(app: .luna, pacer: clock.pacer)
         host.frame = CGRect(x: 0, y: 0, width: 310, height: 82)
@@ -474,26 +473,25 @@ final class WeeklySaveTests: XCTestCase {
 
     func testCentralRowsUseTheTintOfTheAppThatOwnsEachKind() throws {
         seed(.article, "https://a.example/1")
-        seed(.media, "https://b.example/2")
         seed(.product, "https://c.example/3")
         let host = makeHost(app: .luna)
         host.frame = CGRect(x: 0, y: 0, width: 310, height: 82)
         window(host)
 
-        let mediaArtwork = try XCTUnwrap(
-            host.rows[1].makeUtilCardSaveTransitionArtwork(in: host))
+        let articleArtwork = try XCTUnwrap(
+            host.rows[0].makeUtilCardSaveTransitionArtwork(in: host))
         let productArtwork = try XCTUnwrap(
-            host.rows[2].makeUtilCardSaveTransitionArtwork(in: host))
-        let media = try XCTUnwrap(mediaArtwork.rimTint)
+            host.rows[1].makeUtilCardSaveTransitionArtwork(in: host))
+        let article = try XCTUnwrap(articleArtwork.rimTint)
         let product = try XCTUnwrap(productArtwork.rimTint)
-        let softOrange = LunaSurfacePalette.blended(
-            LunaSurfacePalette.baseColor(for: .downloader), toward: .white, amount: 0.18)
+        let softBlue = LunaSurfacePalette.blended(
+            LunaSurfacePalette.baseColor(for: .reader), toward: .white, amount: 0.18)
             .withAlphaComponent(UtilURLRow.weeklyRimAlpha)
         let softGreen = LunaSurfacePalette.blended(
             LunaSurfacePalette.baseColor(for: .priceTracker), toward: .white, amount: 0.18)
             .withAlphaComponent(UtilURLRow.weeklyRimAlpha)
 
-        XCTAssertEqual(media, softOrange)
+        XCTAssertEqual(article, softBlue)
         XCTAssertEqual(product, softGreen)
     }
 
@@ -706,12 +704,12 @@ final class WeeklySaveTests: XCTestCase {
     }
 
     func testEachAppAsksOnlyForItsOwnKinds() async {
-        await makeRefresher(app: .downloader).refreshWeeklySaves()
-        XCTAssertEqual(database.requestedKinds, [[.media]])
+        await makeRefresher(app: .priceTracker).refreshWeeklySaves()
+        XCTAssertEqual(database.requestedKinds, [[.product]])
 
         database = FakeWeeklyCloudDatabase()
         await makeRefresher(app: .luna).refreshWeeklySaves()
-        XCTAssertEqual(database.requestedKinds, [[.article, .media, .product]])
+        XCTAssertEqual(database.requestedKinds, [[.article, .product]])
     }
 
     func testTheSixtySecondDebounceSkipsARepeatRefresh() async throws {
@@ -732,7 +730,7 @@ final class WeeklySaveTests: XCTestCase {
     func testProposalCheckNotifiesOnceForNewNamesOnly() async {
         database.proposals = [
             WeeklyProposal(kind: .article, urlString: "https://a.example/1", date: clock),
-            WeeklyProposal(kind: .media, urlString: "https://b.example/2", date: clock),
+            WeeklyProposal(kind: .product, urlString: "https://b.example/2", date: clock),
         ]
         var notifications: [(Int, String?)] = []
         let refresher = makeRefresher(
@@ -789,7 +787,7 @@ final class WeeklySaveTests: XCTestCase {
             notify: { count, host in notifications.append((count, host)) })
         try await refresher.createProposal(kind: .article, urlString: "https://mine.example/1")
         database.proposals.append(
-            WeeklyProposal(kind: .media, urlString: "https://theirs.example/2", date: clock))
+            WeeklyProposal(kind: .product, urlString: "https://theirs.example/2", date: clock))
 
         let found = await refresher.checkProposalsIfKeyHolder()
         XCTAssertEqual(found, 1, "Only the proposal this device didn't write is new")
@@ -882,7 +880,7 @@ final class WeeklySaveTests: XCTestCase {
         let reopened = makeStore()
         XCTAssertEqual(reopened.display(for: .article)?.title, "A Title")
         XCTAssertEqual(reopened.display(for: .article)?.subtitleHost, "example.com")
-        XCTAssertNil(reopened.display(for: .media))
+        XCTAssertNil(reopened.display(for: .product))
     }
 
     func testAnEntryRemainsLivePastThirtyDays() {
@@ -898,7 +896,7 @@ final class WeeklySaveTests: XCTestCase {
     }
 
     func testPickLabelIsStableForEveryAppAndAge() {
-        for app in [LunaApp.luna, .reader, .downloader, .priceTracker] {
+        for app in [LunaApp.luna, .reader, .priceTracker] {
             XCTAssertEqual(WeeklySaveLabels.subtitle(for: app), "Luna’s pick")
         }
     }
@@ -906,17 +904,17 @@ final class WeeklySaveTests: XCTestCase {
     func testSettingAndClearingPostDidChangeWithTheKind() {
         let store = makeStore()
         let set = expectation(forNotification: WeeklySaveStore.didChange, object: nil) { note in
-            note.userInfo?[WeeklySaveStore.kindKey] as? String == "media"
+            note.userInfo?[WeeklySaveStore.kindKey] as? String == "product"
         }
-        store.setDisplay(display(daysOld: 0, kind: .media), for: .media)
+        store.setDisplay(display(daysOld: 0, kind: .product), for: .product)
         wait(for: [set], timeout: 1)
 
         let cleared = expectation(forNotification: WeeklySaveStore.didChange, object: nil) { note in
-            note.userInfo?[WeeklySaveStore.kindKey] as? String == "media"
+            note.userInfo?[WeeklySaveStore.kindKey] as? String == "product"
         }
-        store.clear(kind: .media)
+        store.clear(kind: .product)
         wait(for: [cleared], timeout: 1)
-        XCTAssertNil(store.display(for: .media))
+        XCTAssertNil(store.display(for: .product))
     }
 
     /// Rewriting the identical display is not a change — the util card would
@@ -942,7 +940,7 @@ final class WeeklySaveTests: XCTestCase {
         store.setDisplay(display(daysOld: 0, kind: .product), for: .product)
         store.setDisplay(display(daysOld: 0), for: .article)
         XCTAssertEqual(
-            store.liveDisplays(for: [.article, .media, .product]).map(\.save.kind),
+            store.liveDisplays(for: [.article, .product]).map(\.save.kind),
             [.article, .product])
     }
 
@@ -1078,7 +1076,7 @@ final class WeeklySaveTests: XCTestCase {
     func testTamperedDateFailsVerification() throws {
         let key = Curve25519.Signing.PrivateKey()
         let save = try WeeklySigning.sign(
-            kind: .media, urlString: "https://example.com/v", date: Date(),
+            kind: .product, urlString: "https://example.com/v", date: Date(),
             privateKey: key)
         let tampered = WeeklySave(
             kind: save.kind, urlString: save.urlString,
@@ -1135,7 +1133,7 @@ final class WeeklySaveTests: XCTestCase {
         let first = WeeklyProposal(
             kind: .article, urlString: "  https://example.com/x  ", date: Date())
         let second = WeeklyProposal(
-            kind: .media, urlString: "https://example.com/x",
+            kind: .product, urlString: "https://example.com/x",
             date: Date().addingTimeInterval(500))
         XCTAssertEqual(first.recordName, second.recordName)
         XCTAssertEqual(first.urlString, "https://example.com/x")

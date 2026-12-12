@@ -72,16 +72,16 @@ final class UtilCardStorageTests: XCTestCase {
         let status = LunaSetupStatusStore(defaults: defaults)
 
         status.recordShortcutInstallPressed(for: .reader)
-        XCTAssertNil(status.previouslyConfiguredShortcutApp(excluding: .downloader))
+        XCTAssertNil(status.previouslyConfiguredShortcutApp(excluding: .priceTracker))
         status.recordShortcutRun(for: .reader)
 
         XCTAssertTrue(status.shortcutInstallWasPressed(for: .reader))
-        XCTAssertFalse(status.shortcutInstallWasPressed(for: .downloader))
+        XCTAssertFalse(status.shortcutInstallWasPressed(for: .priceTracker))
         XCTAssertTrue(status.shortcutHasRun(for: .reader))
-        XCTAssertFalse(status.shortcutHasRun(for: .downloader))
+        XCTAssertFalse(status.shortcutHasRun(for: .priceTracker))
         XCTAssertFalse(status.shortcutHasRun(for: .luna))
         // Upgraded installs keep the marker, but retired apps cannot shorten onboarding.
-        XCTAssertNil(status.previouslyConfiguredShortcutApp(excluding: .downloader))
+        XCTAssertNil(status.previouslyConfiguredShortcutApp(excluding: .priceTracker))
         XCTAssertNil(status.previouslyConfiguredShortcutApp(excluding: .reader))
     }
 
@@ -90,7 +90,7 @@ final class UtilCardStorageTests: XCTestCase {
         let expectation = expectation(
             forNotification: LunaSetupStatusStore.didChange, object: nil)
 
-        status.recordShortcutRun(for: .downloader)
+        status.recordShortcutRun(for: .priceTracker)
 
         wait(for: [expectation], timeout: 1)
     }
@@ -103,7 +103,7 @@ final class UtilCardStorageTests: XCTestCase {
 
         XCTAssertTrue(status.shortcutRunApplies(to: .reader))
         XCTAssertTrue(status.safariRunApplies(to: .priceTracker))
-        XCTAssertTrue(status.centralAppCoversAllOnboarding(for: .downloader))
+        XCTAssertTrue(status.centralAppCoversAllOnboarding(for: .priceTracker))
         XCTAssertFalse(status.centralAppCoversAllOnboarding(for: .luna))
     }
 

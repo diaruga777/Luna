@@ -111,7 +111,6 @@ final class LunaDeepLinkTests: XCTestCase {
         let expected = [
             "com.example.luna.share": LunaDeepLink.lunaScheme,
             "com.example.luna.reader.action2": LunaDeepLink.readerScheme,
-            "com.example.luna.downloader.safari": LunaDeepLink.downloaderScheme,
             "com.example.luna.pricetracker.share": LunaDeepLink.priceTrackerScheme,
         ]
         for (bundleIdentifier, scheme) in expected {

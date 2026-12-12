@@ -150,7 +150,7 @@ final class SafariSetupCelebrationTests: XCTestCase {
     /// Luna is deliberately independent, and its own run covers the siblings.
     func testTheExtensionRunFilesCompletionUnderTheRightFacet() {
         store.recordSafariExtensionRun(for: .reader, at: now)
-        XCTAssertTrue(store.safariRunApplies(to: .downloader))
+        XCTAssertTrue(store.safariRunApplies(to: .priceTracker))
         XCTAssertFalse(store.safariRunApplies(to: .luna))
 
         store.recordSafariExtensionRun(for: .luna, at: now)
@@ -176,7 +176,7 @@ final class SafariSetupCelebrationTests: XCTestCase {
         XCTAssertNil(store.safariSetupTapAppName(for: .reader))
         store.recordSafariSetupTap(for: .reader, at: now)
         XCTAssertEqual(store.safariSetupTapAppName(for: .reader), LunaApp.reader.displayName)
-        XCTAssertNil(store.safariSetupTapAppName(for: .downloader))
+        XCTAssertNil(store.safariSetupTapAppName(for: .priceTracker))
     }
 
     /// An extension resolves BOTH halves of its identity from its own bundle id
@@ -187,7 +187,6 @@ final class SafariSetupCelebrationTests: XCTestCase {
         let cases: [(identifier: String, app: LunaApp, scheme: String)] = [
             ("com.hsanabria.luna.safari", .luna, LunaDeepLink.lunaScheme),
             ("com.hsanabria.luna.reader.safari", .reader, LunaDeepLink.readerScheme),
-            ("com.hsanabria.luna.downloader.safari", .downloader, LunaDeepLink.downloaderScheme),
             ("com.hsanabria.luna.pricetracker.safari", .priceTracker,
              LunaDeepLink.priceTrackerScheme),
         ]

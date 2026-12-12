@@ -201,7 +201,7 @@ public final class ShareSurfaceDriver {
             guard let productPresenter = Self.requireProductPresenter(host: host) else { return }
             productPresenter.presentPriceEditor(product: product, url: url, store: store, host: host)
 
-        case let .video(platform, itemID), let .social(platform, itemID):
+        case let .social(platform, itemID):
             persistPlatform(platform, itemID: itemID, url: url)
             host.confirmSavedThenComplete()
 

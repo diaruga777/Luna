@@ -25,13 +25,13 @@ final class IntentIngestSurfaceTests: XCTestCase {
     /// names. Which (app, kind) pairs drop is `SurfaceSupportTests`' matrix.
     func testUnsupportedKindResultSurvivesIntentOutcomeMapping() {
         let mapped = IntentIngestHelper.verifiedOutcome(
-            from: .unsupportedKind(owner: .downloader),
+            from: .unsupportedKind(owner: .priceTracker),
             pressedURLString: "https://example.com/post", storedItem: nil)
 
         guard case let .unsupportedKind(owner) = mapped else {
             return XCTFail("expected unsupportedKind result, got \(mapped)")
         }
-        XCTAssertEqual(owner, .downloader)
+        XCTAssertEqual(owner, .priceTracker)
     }
 
     // MARK: - Outcome mapping (what the intent reports back)

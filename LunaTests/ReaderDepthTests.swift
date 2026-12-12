@@ -41,7 +41,7 @@ final class ReaderDepthTests: XCTestCase {
     /// The lift carries a chromatic cast, so predawn is not merely a gray.
     func testPredawnSurfaceIsTintedRatherThanNeutral() {
         for surface in [
-            LunaSurfacePalette.Surface.luna, .reader, .downloader, .priceTracker,
+            LunaSurfacePalette.Surface.luna, .reader, .priceTracker,
         ] {
             let color = LunaSurfacePalette.predawnSurface(level: 0.055, for: surface)
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -60,9 +60,9 @@ final class ReaderDepthTests: XCTestCase {
         let luna = components(
             LunaSurfacePalette.predawnSurface(level: 0.055, for: .luna), light)
         XCTAssertEqual(luna.r, luna.b, accuracy: 0.012)
-        let downloader = components(
-            LunaSurfacePalette.predawnSurface(level: 0.055, for: .downloader), light)
-        XCTAssertGreaterThan(downloader.r, downloader.b, "amber app should sit warm")
+        let shopping = components(
+            LunaSurfacePalette.predawnSurface(level: 0.055, for: .priceTracker), light)
+        XCTAssertGreaterThan(shopping.g, shopping.r, "the shopping surface carries a green tint")
     }
 
     func testDarkPaletteRemainsWhiteOnBlack() {

@@ -536,7 +536,7 @@ public final class CardCarouselViewController: UIViewController {
         // The traveling activity pulse belongs to download progress, not
         // deterministic media playback position.
         playbackScrubProgress.showsActivityPulse = false
-        playbackScrubProgress.accessibilityLabel = L10n.string("CardDeck_videoPositionAccessibilityLabel")
+        playbackScrubProgress.accessibilityLabel = L10n.string("CardDeck_playbackPositionAccessibilityLabel")
         playbackScrubProgress.isUserInteractionEnabled = true
         cardArea.addSubview(playbackScrubProgress)
         cardAreaTopConstraint = cardArea.topAnchor.constraint(equalTo: view.topAnchor)

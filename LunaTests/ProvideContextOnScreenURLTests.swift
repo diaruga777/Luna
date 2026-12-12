@@ -204,7 +204,7 @@ final class ProvideContextOnScreenURLTests: XCTestCase {
         ProvideContextOnScreenURL.plan(text: text, isSafari: false) { urlString in
             handleable.contains(urlString)
                 ? .handleable(urlString: urlString)
-                : .foreignKind(owner: .downloader)
+                : .foreignKind(owner: .luna)
         }
     }
 

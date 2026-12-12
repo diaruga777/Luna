@@ -15,7 +15,7 @@ Luna is a family of native apps (UIKit, deployment target iOS 26).
   on the phone, and in chats. Its App Store listing is **Luna Reader**.
   The former standalone Reader and Shopping/Price Tracker apps
   and their extensions are retired. The shared App Group and `saves.sqlite` stay
-  unchanged. Legacy surface identifiers and file types remain for compatibility.
+  unchanged. The legacy Reader and Price Tracker surface identifiers and file types remain for compatibility.
 - **Luna Keyboard** (`com.hsanabria.luna.keyboard`, target `LunaKeyboard`) —
   standalone keyboard, shortcuts, swipe typing, emoji and recent Luna link/video
   suggestions. Its extension uses the shared App Group and saves database. See

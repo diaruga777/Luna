@@ -68,7 +68,6 @@ final class SaveFailureReasonTests: XCTestCase {
         XCTAssertFalse(SaveFailureReason.httpStatus(403).isWorthRetrying)
         XCTAssertFalse(SaveFailureReason.httpStatus(404).isWorthRetrying)
         XCTAssertFalse(SaveFailureReason.notReadable.isWorthRetrying)
-        XCTAssertFalse(SaveFailureReason.noMediaFound.isWorthRetrying)
         XCTAssertFalse(SaveFailureReason.noTranscriptSource.isWorthRetrying)
         XCTAssertFalse(SaveFailureReason.transcriptionFailed("x").isWorthRetrying)
     }
@@ -357,7 +356,6 @@ final class FailedSaveSurfacingTests: XCTestCase {
         item.state = .ready
         XCTAssertFalse(SavesSectioning.isFailedSave(item))
         XCTAssertTrue(LunaApp.reader.includes(item))
-        XCTAssertFalse(LunaApp.downloader.includes(item))
     }
 }
 
@@ -376,7 +374,7 @@ final class FailedSaveCardFactoryTests: XCTestCase {
 
     /// Every app builds the same card for the same failure.
     func testEverySurfaceBuildsTheSameCard() {
-        for surface in [LunaApp.luna, .reader, .downloader, .priceTracker] {
+        for surface in [LunaApp.luna, .reader, .priceTracker] {
             let item = failedItem()
             let model = FailedSaveCardFactory.makeModel(for: item, surface: surface)
             XCTAssertEqual(

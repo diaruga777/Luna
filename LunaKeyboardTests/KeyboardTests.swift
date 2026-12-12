@@ -230,13 +230,17 @@ final class KeyboardTests: XCTestCase {
   }
   func testVideosUseTheSameRecencyOrderAndDisappearOnArchive() throws {
     let item = saves.add(urlString: "https://example.com/video")
-    var media = SavedMediaItem(
-      id: item.id, sourceURLString: item.urlString, title: "My video", dateSaved: Date(),
-      kind: .video, storageState: .undownloaded, thumbnailFileName: nil)
-    try saves.replaceMediaItems([media])
+    var db: OpaquePointer?
+    let path = directory.appendingPathComponent("saves.sqlite").path
+    XCTAssertEqual(sqlite3_open(path, &db), SQLITE_OK)
+    defer { sqlite3_close(db) }
+    let create = """
+      CREATE TABLE media_saves(save_id TEXT PRIMARY KEY, title TEXT, kind TEXT, archived_at REAL);
+      INSERT INTO media_saves VALUES ('\(item.id.uuidString)', 'My video', 'video', NULL);
+      """
+    XCTAssertEqual(sqlite3_exec(db, create, nil, nil, nil), SQLITE_OK)
     XCTAssertEqual(try store.recentLinks().first?.isVideo, true)
-    media.archivedAt = Date()
-    try saves.replaceMediaItems([media])
+    XCTAssertEqual(sqlite3_exec(db, "UPDATE media_saves SET archived_at = 1", nil, nil, nil), SQLITE_OK)
     XCTAssertTrue(try store.recentLinks().isEmpty)
   }
   func testTrailingSpaceDoesNotOfferUnusableEmojiReplacement() {

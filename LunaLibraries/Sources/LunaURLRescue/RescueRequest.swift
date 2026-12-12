@@ -19,8 +19,8 @@ public struct RescueRequest {
         case articleFailed
         /// A product-looking page yielded no extractable price.
         case productNoPrice
-        /// A downloadable-media link resolved to zero assets.
-        case mediaNoAssets
+        /// A social link did not yield the post text.
+        case socialFailed
     }
 
     /// The canonical URL the failed pass processed (`IngestResult.url`), NOT the

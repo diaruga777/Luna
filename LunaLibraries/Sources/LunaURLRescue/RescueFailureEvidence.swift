@@ -181,7 +181,7 @@ extension RescueRequest.FailureKind {
         switch self {
         case .articleFailed: return .article
         case .productNoPrice: return .product
-        case .mediaNoAssets: return .media
+        case .socialFailed: return .social
         }
     }
 }

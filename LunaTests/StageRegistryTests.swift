@@ -80,7 +80,6 @@ final class StageRegistryTests: XCTestCase {
         XCTAssertEqual(StageDescriptor.Kind.shared.apps, LunaApp.legacyContentApps)
         XCTAssertEqual(StageDescriptor.Kind.article.apps, [.luna])
         XCTAssertEqual(StageDescriptor.Kind.email.apps, [.luna])
-        XCTAssertEqual(StageDescriptor.Kind.media.apps, [.luna])
         XCTAssertEqual(StageDescriptor.Kind.product.apps, [.luna])
         XCTAssertEqual(StageDescriptor.Kind.plugin.apps, [.luna])
     }

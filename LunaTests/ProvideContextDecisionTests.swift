@@ -16,13 +16,11 @@ final class ProvideContextDecisionTests: XCTestCase {
         platform: ContentPlatform? = nil,
         safariURLFresh: Bool = false,
         safariExtensionHasRun: Bool = true,
-        handlesMediaKind: Bool = false,
         visionModelAvailable: Bool = false
     ) -> ProvideContextDecision.Result {
         ProvideContextDecision.decide(
             appName: appName, isSafari: isSafari, isShortcuts: isShortcuts, platform: platform,
             safariURLFresh: safariURLFresh, safariExtensionHasRun: safariExtensionHasRun,
-            handlesMediaKind: handlesMediaKind,
             visionModelAvailable: visionModelAvailable)
     }
 
@@ -98,8 +96,8 @@ final class ProvideContextDecisionTests: XCTestCase {
         XCTAssertEqual(
             decide(
                 appName: "TikTok", platform: .tiktok, safariExtensionHasRun: false,
-                handlesMediaKind: true, visionModelAvailable: true),
-            .screenshotNeeded)
+                visionModelAvailable: true),
+            .unsupported)
     }
 
     // MARK: - Shortcuts
@@ -118,17 +116,17 @@ final class ProvideContextDecisionTests: XCTestCase {
 
     func testPlatformAppInstalledWithoutVisionIsUnsupported() {
         XCTAssertEqual(
-            decide(appName: "TikTok", platform: .tiktok, handlesMediaKind: true, visionModelAvailable: false),
+            decide(appName: "TikTok", platform: .tiktok, visionModelAvailable: false),
             .unsupported)
     }
 
     func testEveryRecognizedPlatformTakesTheSameRoute() {
         for platform in ContentPlatform.allCases {
             XCTAssertEqual(
-                decide(appName: "SomeApp", platform: platform, handlesMediaKind: true, visionModelAvailable: true),
-                .screenshotNeeded, "platform \(platform) should need a screenshot when installed + vision available")
+                decide(appName: "SomeApp", platform: platform, visionModelAvailable: true),
+                .unsupported, "platform \(platform) should need a screenshot when installed + vision available")
             XCTAssertEqual(
-                decide(appName: "SomeApp", platform: platform, handlesMediaKind: false, visionModelAvailable: true),
+                decide(appName: "SomeApp", platform: platform, visionModelAvailable: true),
                 .unsupported, "platform \(platform) should be unsupported when its owning surface isn't installed")
         }
     }
@@ -137,7 +135,7 @@ final class ProvideContextDecisionTests: XCTestCase {
 
     func testUnrecognizedAppIsUnsupported() {
         XCTAssertEqual(
-            decide(appName: "SomeRandomApp", handlesMediaKind: true, visionModelAvailable: true),
+            decide(appName: "SomeRandomApp", visionModelAvailable: true),
             .unsupported)
     }
 }

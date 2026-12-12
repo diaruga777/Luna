@@ -94,7 +94,7 @@ public enum BypassGate {
             return .block(.productPage)
         case .article, .paywalledArticle:
             heuristicsMayDecideProduct = false
-        case .undetermined, .social, .video, .document:
+        case .undetermined, .social, .document:
             heuristicsMayDecideProduct = true
         }
         if heuristicsMayDecideProduct, let html,

@@ -4,18 +4,17 @@ import LunaStorage
 import UIKit
 
 enum SavedLibraryFilter: String, CaseIterable {
-    case inProgress = "In progress", text = "Text", video = "Video", shopping = "Shopping"
+    case inProgress = "In progress", text = "Text", shopping = "Shopping"
 
     var title: String {
         switch self {
         case .inProgress: return L10n.string("Library_inProgress")
         case .text: return L10n.string("Library_text")
-        case .video: return L10n.string("Library_video")
         case .shopping: return L10n.string("Library_shopping")
         }
     }
 
-    static func includes(_ item: SavedItem, filters: Set<Self>, isVideo: Bool) -> Bool {
+    static func includes(_ item: SavedItem, filters: Set<Self>) -> Bool {
         if filters.contains(.inProgress) {
             let hasPosition = (item.readingProgress ?? 0) > 0 || (item.lastWordIndex ?? 0) > 0
                 || (item.lastScrollOffset ?? 0) > 0 || (item.lastOriginalScrollOffset ?? 0) > 0 || (item.lastSpokenWordIndex ?? 0) > 0
@@ -23,14 +22,12 @@ enum SavedLibraryFilter: String, CaseIterable {
         }
         guard filters.count > (filters.contains(.inProgress) ? 1 : 0) else { return true }
         return filters.contains(.text) && item.exportKind == .article
-            || filters.contains(.video) && isVideo
             || filters.contains(.shopping) && item.isPriceTracker
     }
 }
 
 struct SavedLibraryEntry {
     let item: SavedItem
-    let isVideo: Bool
     let loadBanner: (@escaping (UIImage?) -> Void) -> Void
     let loadBadge: (@escaping (CarouselSourceBadge?) -> Void) -> Void
 }
@@ -203,7 +200,7 @@ final class SavedLibraryViewController: UIViewController, UICollectionViewDataSo
 
     private func applyResults() {
         let eligible = filters.isEmpty ? entries : entries.filter {
-            SavedLibraryFilter.includes($0.item, filters: filters, isVideo: $0.isVideo)
+            SavedLibraryFilter.includes($0.item, filters: filters)
         }
         if let matchedIDs {
             let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.item.id, $0) })

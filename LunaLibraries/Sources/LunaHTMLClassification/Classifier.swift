@@ -29,12 +29,6 @@ public enum Classifier {
     /// heuristic phase.
     public static func classify(url: URL, html: String? = nil, documentType: String? = nil) -> ContentKind {
         if let documentType, !documentType.isEmpty { return .document(type: documentType) }
-        // A URL that names the media asset itself belongs to Downloader without
-        // fetching it as HTML first. The download layer repeats this same shared
-        // recognition before treating the source URL as the resolved asset.
-        if DirectMediaURL.kind(for: url) != nil {
-            return .video(.web, itemID: nil)
-        }
         // Google Shopping pages are distinguished by query params (`ibp=oshop`,
         // `prds`, `tbm=shop`, …), which the host+path `KnownSite` table can't express.
         // Route them straight to product extraction — deterministically, before the
@@ -69,17 +63,9 @@ public enum Classifier {
                     // A platform host with no recognizable item isn't a post/media item.
                     return .undetermined
                 }
-                return contentKind(for: recognized)
+                return .social(recognized.platform, itemID: recognized.itemID)
             }),
     ]
-
-    /// Maps a recognized platform to the `ContentKind` branch for its category.
-    static func contentKind(for recognized: RecognizedPlatform) -> ContentKind {
-        switch recognized.kind {
-        case .video: return .video(recognized.platform, itemID: recognized.itemID)
-        case .social: return .social(recognized.platform, itemID: recognized.itemID)
-        }
-    }
 
     /// Every host any `PlatformRule` covers — the gate for the single platform row
     /// (so the row only `matches` when a platform host is involved; the closure then

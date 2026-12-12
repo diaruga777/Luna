@@ -912,7 +912,7 @@ public struct IngestorOutcomePresenter: OutcomePresenter {
             await ingestor.persistArticle(content, html: html, for: item, url: url)
         case let .product(product, _):
             await ingestor.ingestProductTracker(item, url: url, product: product)
-        case let .video(platform, itemID), let .social(platform, itemID):
+        case let .social(platform, itemID):
             await ingestor.handleMediaPlatform(platform, itemID: itemID, for: item)
         case let .document(type):
             await ingestor.handleDocument(type: type, for: item)

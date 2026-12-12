@@ -64,10 +64,10 @@ final class IngestPipelineTimeoutLegTests: XCTestCase {
                 socialTextProcessor: nil)
         }
 
-        if case .video(let platform, _) = result?.outcome {
+        if case .social(let platform, _) = result?.outcome {
             XCTAssertEqual(platform, .tiktok)
         } else {
-            XCTFail("expected .video, got \(String(describing: result?.outcome))")
+            XCTFail("expected .social, got \(String(describing: result?.outcome))")
         }
         XCTAssertFalse(
             lines.isEmpty, "the pipeline records its classification, so the trace has lines")

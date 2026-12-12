@@ -176,7 +176,7 @@ enum URLRescueWiring {
         switch SaveFailureReason.attemptKind(for: item, reason: reason) {
         case .article: return .articleFailed
         case .product: return .productNoPrice
-        case .media: return .mediaNoAssets
+        case .social: return .socialFailed
         }
     }
 }

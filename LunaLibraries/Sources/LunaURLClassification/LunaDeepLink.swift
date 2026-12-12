@@ -13,7 +13,6 @@ import Foundation
 /// Info.plist, set per app target), so a link targets exactly one app:
 /// - `luna://` — the central Luna app
 /// - `lunareader://` — Luna Reader
-/// - `lunadownloader://` — Luna Downloader
 /// - `lunapricetracker://` — Luna Price Tracker
 /// - `lunavault://` — Luna Vault (file/library routes; not URL-kind ingest)
 ///
@@ -30,11 +29,10 @@ public enum LunaDeepLink {
     /// Luna Reader's scheme. Every app registered this scheme before the
     /// per-app split, so a link written before then still opens Reader.
     public static let readerScheme = "lunareader"
-    public static let downloaderScheme = "lunadownloader"
     public static let priceTrackerScheme = "lunapricetracker"
     public static let vaultScheme = "lunavault"
     public static let writerScheme = "lunawriter"
-    public static let allSchemes = [lunaScheme, readerScheme, downloaderScheme, priceTrackerScheme, vaultScheme, writerScheme]
+    public static let allSchemes = [lunaScheme, readerScheme, priceTrackerScheme, vaultScheme, writerScheme]
 
     /// The scheme THIS bundle registers (its Info.plist `CFBundleURLTypes`),
     /// falling back to Reader's. Lets shared library code build links that
@@ -65,7 +63,6 @@ public enum LunaDeepLink {
         switch components.last {
         case "luna": return lunaScheme
         case "reader": return readerScheme
-        case "downloader": return downloaderScheme
         case "pricetracker": return priceTrackerScheme
         case "vault": return vaultScheme
         case "writer": return writerScheme
@@ -212,7 +209,6 @@ public extension LunaApp {
         switch self {
         case .luna: return LunaDeepLink.lunaScheme
         case .reader: return LunaDeepLink.readerScheme
-        case .downloader: return LunaDeepLink.downloaderScheme
         case .priceTracker: return LunaDeepLink.priceTrackerScheme
         case .vault: return LunaDeepLink.vaultScheme
         case .writer: return LunaDeepLink.writerScheme

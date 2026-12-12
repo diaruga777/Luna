@@ -152,7 +152,7 @@ final class XPostIngestProcessorTests: LegacyURLBehaviorTestCase {
         let fetcher = MockArticleFetcher()
         let outcome = await outcome(socialText: StubSocialText(stubbed: nil), fetcher: fetcher)
         XCTAssertEqual(outcome, .social(.x, itemID: "2082163285588107752"))
-        XCTAssertEqual(outcome.owningApp, .downloader)
+        XCTAssertEqual(outcome.owningApp, .luna)
         XCTAssertTrue(fetcher.calls.isEmpty)
     }
 

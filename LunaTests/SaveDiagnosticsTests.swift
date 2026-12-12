@@ -137,9 +137,9 @@ final class SaveDiagnosticsRecorderTests: XCTestCase {
         XCTAssertNil(recorder.terminalFailure)
 
         SaveDiagnostics.$recorder.withValue(recorder) {
-            SaveDiagnostics.markTerminalFailure(.noMediaFound)
+            SaveDiagnostics.markTerminalFailure(.noTranscriptSource)
         }
-        XCTAssertEqual(recorder.terminalFailure, .noMediaFound)
+        XCTAssertEqual(recorder.terminalFailure, .noTranscriptSource)
     }
 
     // MARK: - Redaction helpers

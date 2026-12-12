@@ -158,7 +158,7 @@ public enum LLMHandoffPrompts {
           }
         });
         \(requirements)
-        Check header, capabilities, hooks and Model fields. Article: title + html/document/transcription. Product: name + price:{amount:"12.34",currency:"USD"}. Media: assets:[{url,type:"video"|"image"|"gif"|"audio"}].
+        Check header, capabilities, hooks and Model fields. Article: title + html/document/transcription. Product: name + price:{amount:"12.34",currency:"USD"}.
         """
     }
 

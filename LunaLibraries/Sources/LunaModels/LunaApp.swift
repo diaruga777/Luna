@@ -14,7 +14,6 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
     /// Keep `.luna` and its stored identifiers stable for existing installs.
     case luna
     case reader
-    case downloader
     case priceTracker
     /// Standalone encrypted file vault; not a URL content-kind surface.
     case vault
@@ -45,7 +44,6 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
 
     public static func detect(bundleIdentifier: String?) -> LunaApp {
         let identifier = (bundleIdentifier ?? "").lowercased()
-        if identifier.contains(".downloader") { return .downloader }
         if identifier.contains(".pricetracker") { return .priceTracker }
         if identifier.contains(".reader") { return .reader }
         if identifier.contains(".vault") { return .vault }
@@ -59,7 +57,6 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
         switch self {
         case .luna: return "luna"
         case .reader: return "reader"
-        case .downloader: return "downloader"
         case .priceTracker: return "pricetracker"
         case .vault: return "vault"
         case .writer: return "writer"
@@ -79,7 +76,6 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
     /// a build-time fact (which per-kind SwiftPM products the target links), and
     /// the same three-way split `SurfaceSupport` gates on.
     public var handlesArticles: Bool { self == .luna || self == .reader }
-    public var handlesMedia: Bool { false }
     public var handlesProducts: Bool { self == .luna || self == .priceTracker }
     /// Vault owns arbitrary files rather than URL-classified saves.
     public var handlesVaultFiles: Bool { self == .vault }
@@ -105,7 +101,6 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
         switch self {
         case .luna: return "luna"
         case .reader: return "lunar"
-        case .downloader: return "lunad"
         case .priceTracker: return "lunas"
         case .vault, .writer: return nil
         }
@@ -139,7 +134,7 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
     /// family's files, a single-content app only its own.
     public var acceptedFileExtensions: [String] {
         switch self {
-        case .luna: return ["luna", "lunar", "lunad", "lunas"]
+        case .luna: return ["luna", "lunar", "lunas"]
         default: return fileExtension.map { [$0] } ?? []
         }
     }
@@ -160,7 +155,6 @@ public enum LunaApp: CaseIterable, Equatable, Hashable, Sendable {
         switch self {
         case .luna: return "Core"
         case .reader: return "Reader"
-        case .downloader: return "Downloader"
         case .priceTracker: return "PriceTracker"
         case .vault: return "Vault"
         case .writer: return "Writer"
@@ -192,7 +186,7 @@ public enum DoubleSaveSurface: String, Codable, Equatable, Sendable {
         switch app {
         case .luna: self = .luna
         case .reader: self = .reader
-        case .downloader, .priceTracker, .vault, .writer: return nil
+        case .priceTracker, .vault, .writer: return nil
         }
     }
 }

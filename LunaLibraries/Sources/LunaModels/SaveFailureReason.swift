@@ -66,8 +66,6 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
     case notHTML
     /// The server declared a body larger than Luna will hold in memory.
     case tooLarge
-    /// A media link that resolved to no downloadable asset.
-    case noMediaFound
     /// The extraction/persistence step itself failed (encode or disk write).
     case couldNotSave
     /// The site answered the article request by redirecting to its own subscribe /
@@ -110,8 +108,6 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
             return L10n.string("SaveFailure_notReadableWebPage")
         case .tooLarge:
             return L10n.string("SaveFailure_tooLarge")
-        case .noMediaFound:
-            return L10n.string("SaveFailure_noMediaFound")
         case .couldNotSave:
             return L10n.string("SaveFailure_couldntStoreDownload")
         case .subscribeRedirect:
@@ -150,7 +146,7 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
             return L10n.string("SaveFailure_searchResultsHint")
         case .subscribeRedirect:
             return L10n.string("SaveFailure_openInBrowserToReadHint")
-        case .tooLarge, .noMediaFound, .couldNotSave, .noTranscriptSource,
+        case .tooLarge, .couldNotSave, .noTranscriptSource,
              .transcriptionFailed, .unknown:
             return nil
         }
@@ -165,7 +161,7 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
         case let .httpStatus(code):
             return code == 429 || (500...599).contains(code)
         case .notReadable, .unclassified, .notContent, .notHTML, .tooLarge,
-             .noMediaFound, .subscribeRedirect, .noTranscriptSource,
+             .subscribeRedirect, .noTranscriptSource,
              .transcriptionFailed, .unknown:
             return false
         }
@@ -206,7 +202,7 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
         case .notContent, .noTranscriptSource, .transcriptionFailed:
             return false
         case .offline, .timedOut, .httpStatus, .network, .notReadable, .unclassified, .notHTML,
-             .tooLarge, .noMediaFound, .couldNotSave, .subscribeRedirect, .unknown:
+             .tooLarge, .couldNotSave, .subscribeRedirect, .unknown:
             return true
         }
     }
@@ -218,7 +214,7 @@ public enum SaveFailureReason: Equatable, Sendable, Codable {
 public enum SaveFailureAttemptKind: Equatable, Sendable {
     case article
     case product
-    case media
+    case social
 }
 
 extension SaveFailureReason {
@@ -264,8 +260,6 @@ extension SaveFailureReason {
             return "the response was not decodable as HTML"
         case .tooLarge:
             return "the response body was too large to hold"
-        case .noMediaFound:
-            return "no video/image/audio file could be found on the page"
         case .couldNotSave:
             return "the content was read but could not be stored"
         case .subscribeRedirect:
@@ -289,9 +283,8 @@ extension SaveFailureReason {
     public static func attemptKind(
         for item: SavedItem, reason: SaveFailureReason?
     ) -> SaveFailureAttemptKind {
-        if reason == .noMediaFound { return .media }
         if item.isPriceTracker { return .product }
-        if item.isPlatformItem { return .media }
+        if item.isPlatformItem { return .social }
         return .article
     }
 
@@ -309,10 +302,8 @@ extension SaveFailureReason {
             return "Luna saved this page, but the product it kept is wrong: a different item, a "
                 + "wrong or stale price, a bundle or accessory instead of the product, or a page "
                 + "of several products. Capture the one product this page sells, at its current price"
-        case .media:
-            return "Luna saved this page, but the file it kept is wrong: a preview, a thumbnail, "
-                + "an advertisement, a related clip, or a lower quality than the page offers. "
-                + "Capture the media this page is actually about, at its best quality"
+        case .social:
+            return "Luna saved this link. Capture the text of the post it points to."
         }
     }
 
@@ -320,7 +311,7 @@ extension SaveFailureReason {
         switch attempted {
         case .article: return "reading the page as an article produced no usable text"
         case .product: return "no price could be extracted from the page"
-        case .media: return "no video/image/audio file could be found on the page"
+        case .social: return "the post provided no usable text"
         }
     }
 }

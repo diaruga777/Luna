@@ -84,7 +84,6 @@ enum WeeklyPromotionMenu {
         guard !SavesSectioning.isFailedSave(item), item.state != .failed
         else { return nil }
         if item.isPriceTracker { return .product }
-        if item.isPlatformItem { return .media }
         return .article
     }
 

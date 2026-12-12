@@ -138,8 +138,6 @@ struct StageDescriptor {
         /// Same app set as `article` today, different reason — an app could
         /// gain articles without gaining email.
         case email
-        /// Media-handling apps: saved media, download states.
-        case media
         /// Product-handling apps: trackers, the price graph, alerts.
         case product
         /// Settings → Plugins and the import/consent flow. Central Luna only
@@ -153,7 +151,6 @@ struct StageDescriptor {
             case .shared: return LunaApp.legacyContentApps
             case .article: return LunaApp.allCases.filter(\.handlesArticles)
             case .email: return LunaApp.allCases.filter(\.sharesByEmail)
-            case .media: return LunaApp.allCases.filter(\.handlesMedia)
             case .product: return LunaApp.allCases.filter(\.handlesProducts)
             case .plugin: return [.luna]
             }

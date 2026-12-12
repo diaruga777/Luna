@@ -933,7 +933,7 @@ open class ShareViewController: UIViewController {
     private var supportsSwipeDownDismissal: Bool {
         guard !isHosted else { return false }
         switch LunaApp.current {
-        case .downloader, .priceTracker:
+        case .priceTracker:
             return true
         case .luna, .reader, .vault, .writer:
             return false

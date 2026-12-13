@@ -135,19 +135,27 @@ extension Notification.Name {
         let update = { self.setViewControllers(stack.isEmpty ? [root] : stack, animated: false) }
         guard animated, !UIAccessibility.isReduceMotionEnabled, view.window != nil,
               let old = topViewController as? MusicScreenViewController,
-              let contents = old.mini.contentView.snapshotView(afterScreenUpdates: false),
               let pill = old.libraryPill.snapshotView(afterScreenUpdates: false) else {
             update()
             completion()
             return
         }
         let oldFrame = old.mini.convert(old.mini.bounds, to: view)
+        // A snapshot of the glass view alone can drop its vibrancy labels.
+        // Render the composited pixels just inside the old capsule instead.
+        let image = UIGraphicsImageRenderer(size: oldFrame.size).image { context in
+            context.cgContext.translateBy(x: -oldFrame.minX, y: -oldFrame.minY)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+        let contents = UIImageView(image: image)
+        contents.layer.cornerCurve = .continuous
+        contents.layer.cornerRadius = old.mini.layer.cornerRadius
+        contents.clipsToBounds = true
         pill.frame = old.libraryPill.convert(old.libraryPill.bounds, to: view)
         // Capture the library separately so the glass and both icons never
         // participate in the navigation crossfade.
-        old.playerBar.alpha = 0
-        let library = view.snapshotView(afterScreenUpdates: true)
-        old.playerBar.alpha = 1
+        let libraryBounds = CGRect(x: 0, y: 0, width: view.bounds.width, height: max(0, oldFrame.minY))
+        let library = view.resizableSnapshotView(from: libraryBounds, afterScreenUpdates: false, withCapInsets: .zero)
         update()
         view.layoutIfNeeded()
         guard let next = topViewController as? MusicScreenViewController else { completion(); return }
@@ -162,10 +170,13 @@ extension Notification.Name {
         contents.frame = oldFrame
         bubble.transform = CGAffineTransform(translationX: 64 * direction, y: 0).scaledBy(x: 0.45, y: 0.45)
         bubble.alpha = 0
-        if let library { view.addSubview(library) }
+        if let library {
+            library.frame = next.view.convert(libraryBounds, from: view)
+            next.view.insertSubview(library, belowSubview: next.playerBar)
+        }
         view.addSubview(contents)
         view.addSubview(pill)
-        UIView.animateKeyframes(withDuration: 0.52, delay: 0) {
+        UIView.animateKeyframes(withDuration: 0.62, delay: 0) {
             UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.65) {
                 library?.alpha = 0
                 pill.transform = CGAffineTransform(translationX: -64 * direction, y: 0).scaledBy(x: 0.45, y: 0.45)
@@ -176,7 +187,7 @@ extension Notification.Name {
                 bar.transform = .identity
                 contents.frame = target
             }
-            UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.7) {
+            UIView.addKeyframe(withRelativeStartTime: 0.2, relativeDuration: 0.8) {
                 bar.contentView.alpha = 1
                 bubble.transform = .identity
                 bubble.alpha = 1

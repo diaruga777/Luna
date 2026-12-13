@@ -614,8 +614,8 @@ podcasts and leave the music queue at its last sampled position before that
 skip. The system may briefly play the skipped-to track before the switch.
 Accessory delivery and timing require verification on a physical device.
 
-The full music player’s **Podcasts** button, the podcast player’s **Switch to
-Music** menu item, and the **Switch Music and Podcasts** shortcut switch
+The podcast player’s **Switch to
+Music** menu item and the **Switch Music and Podcasts** shortcut switch
 explicitly. A successful switch replaces the displayed player and preserves
 whether its queue was open. If switching fails, Luna attempts to restore the
 prior source. System Now Playing controls remain available in CarPlay.

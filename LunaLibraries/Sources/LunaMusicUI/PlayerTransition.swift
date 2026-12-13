@@ -72,12 +72,41 @@ import UIKit
 
     func configure(_ container: UIViewController) {
         container.modalPresentationStyle = .custom
+        container.modalPresentationCapturesStatusBarAppearance = true
         container.transitioningDelegate = self
+    }
+
+    func presentationController(forPresented presented: UIViewController, presenting: UIViewController?,
+                                source: UIViewController) -> UIPresentationController? {
+        PlayerPresentation(presentedViewController: presented, presenting: presenting)
     }
 
     fileprivate var visibleArt: UIImageView? {
         if let navigation = player?.navigationController, navigation.topViewController !== player { return nil }
         return artwork
+    }
+}
+
+/// Keep the library rendered underneath for scrubbing, but expose only the
+/// full-screen transport to VoiceOver while it covers the mini player.
+@MainActor private final class PlayerPresentation: UIPresentationController {
+    private var previousAccessibilityState = false
+
+    override func presentationTransitionWillBegin() {
+        super.presentationTransitionWillBegin()
+        previousAccessibilityState = presentingViewController.view.accessibilityElementsHidden
+        presentingViewController.view.accessibilityElementsHidden = true
+        presentedView?.accessibilityViewIsModal = true
+    }
+
+    override func presentationTransitionDidEnd(_ completed: Bool) {
+        super.presentationTransitionDidEnd(completed)
+        if !completed { presentingViewController.view.accessibilityElementsHidden = previousAccessibilityState }
+    }
+
+    override func dismissalTransitionDidEnd(_ completed: Bool) {
+        super.dismissalTransitionDidEnd(completed)
+        if completed { presentingViewController.view.accessibilityElementsHidden = previousAccessibilityState }
     }
 }
 
@@ -124,7 +153,7 @@ import UIKit
         cover.tintColor = art.tintColor
         cover.clipsToBounds = true
         art.isHidden = true
-        mini.art.isHidden = true
+        mini.art.alpha = 0
 
         // Crop the live player without relaying out its controls. The cover is
         // a sibling so it can travel independently of the shrinking viewport.
@@ -161,7 +190,7 @@ import UIKit
             full.frame = expanded
             full.alpha = 1
             art.isHidden = false
-            mini.art.isHidden = false
+            mini.art.alpha = 1
             cover.removeFromSuperview()
             viewport.removeFromSuperview()
             context.completeTransition(finished)

@@ -714,6 +714,12 @@ final class MusicForegroundTests: XCTestCase {
                 let toggle = app.buttons["\(surface).playback.queueButton"]
                 XCTAssertTrue(toggle.waitForExistence(timeout: 5))
                 if toggle.isSelected != queue { toggle.tap() }
+                if queue {
+                    let header = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.16))
+                    header.press(forDuration: 0.05, thenDragTo: header.withOffset(CGVector(dx: 0, dy: 240)))
+                    XCTAssertTrue(app.otherElements["\(surface).playback.nowPlaying"].waitForExistence(timeout: 4))
+                    toggle.tap()
+                }
                 let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.35))
                 let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.82))
                 start.press(forDuration: 0.05, thenDragTo: end)

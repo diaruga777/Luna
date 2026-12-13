@@ -20,6 +20,9 @@ public actor VaultAddressResolver {
     private let isOnCellular: @Sendable () async -> Bool
     private let cacheLifetime: TimeInterval
     private let clock: @Sendable () -> Date
+    private var lastRoute: (device: DeviceID, address: VaultPeerAddress, expires: Date)?
+    private let monitor = NWPathMonitor()
+    private var monitoring = false
     private var cache: [DeviceID: CacheEntry] = [:]
 
     public init(lookup: (any VaultPeerLookup)?, cacheLifetime: TimeInterval = 600,
@@ -38,12 +41,28 @@ public actor VaultAddressResolver {
         self.clock = clock
     }
 
+    deinit { monitor.cancel() }
+
+    func succeeded(_ address: VaultPeerAddress, for device: DeviceID) {
+        lastRoute = (device, address, clock().addingTimeInterval(120))
+    }
+
+    func failed(_ address: VaultPeerAddress, for device: DeviceID) {
+        if lastRoute?.device == device, lastRoute?.address == address { lastRoute = nil }
+    }
+
     public func invalidate(_ device: DeviceID? = nil) {
+        if device == nil || lastRoute?.device == device { lastRoute = nil }
         if let device { cache.removeValue(forKey: device) }
         else { cache.removeAll() }
     }
 
     public func addresses(for peer: VaultPeerRecord, forceRefresh: Bool = false) async throws -> [VaultPeerAddress] {
+        if !monitoring {
+            monitoring = true
+            monitor.pathUpdateHandler = { [weak self] _ in Task { await self?.resetRoute() } }
+            monitor.start(queue: DispatchQueue(label: "luna.mac.route"))
+        }
         let cellular = await isOnCellular()
         func ordered(_ addresses: [VaultPeerAddress]) -> [VaultPeerAddress] {
             Self.unique(addresses.map(\.classifyingTailscaleIP))
@@ -55,7 +74,32 @@ public actor VaultAddressResolver {
            let address = await nearby.nearbyAddress(for: peer.deviceID) {
             routes = Self.unique([address] + routes)
         }
-        if !routes.isEmpty { return routes }
+        if !routes.isEmpty {
+            guard peer.networkMode == .syncthingPublic else { return routes }
+            if !forceRefresh, let lastRoute, lastRoute.device == peer.deviceID,
+               lastRoute.expires > clock(), let index = routes.firstIndex(of: lastRoute.address),
+               lastRoute.address.dialPriority(onCellular: cellular) == lastRoute.address.dialPriority {
+                routes.insert(routes.remove(at: index), at: 0)
+            }
+            // Pay for at most one LAN probe before trying direct Iroh and
+            // Tailscale. Keep every remaining TCP address for fallback.
+            guard routes.contains(where: { route in
+                if case .tailscale = route { return true }
+                return route.isIroh
+            }) else { return routes }
+            var triedTCP = false
+            var deferred: [VaultPeerAddress] = []
+            var first: [VaultPeerAddress] = []
+            for route in routes {
+                if case .tcp = route {
+                    if triedTCP { deferred.append(route); continue }
+                    triedTCP = true
+                }
+                if case .relay = route { deferred.append(route) }
+                else { first.append(route) }
+            }
+            return first + deferred
+        }
         guard peer.networkMode == .syncthingPublic else { throw VaultAddressResolutionError.noAddresses }
 
         let now = clock()
@@ -82,6 +126,8 @@ public actor VaultAddressResolver {
             throw error
         }
     }
+
+    private func resetRoute() { lastRoute = nil }
 
     private static func unique(_ addresses: [VaultPeerAddress]) -> [VaultPeerAddress] {
         var seen = Set<VaultPeerAddress>()

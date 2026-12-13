@@ -71,6 +71,11 @@ Mac’s current port and hostname via its certificate-named Bonjour service
 (`_luna-vault._tcp`). The normal pinned TLS exchange authenticates the result
 and teaches the phone the current remote routes, including after a LAN IP change.
 On cellular it tries direct Iroh and Tailscale before private LAN addresses.
+Automatic mode defers additional TCP probes until after those remote routes.
+A successful route can lead for two minutes on the same network. A failed
+dial, network change or forced refresh invalidates or bypasses the preference.
+Shared pairings retain the type of MagicDNS names. A newly restored network
+restriction drops an excluded session before the next request.
 Foreground sync, transfers and Mac Files share an in-progress connection attempt.
 The iPhone keeps a learned Iroh address across LAN-only greetings and includes it
 when saving a verified pairing to the shared Keychain. Public Iroh infrastructure handles discovery

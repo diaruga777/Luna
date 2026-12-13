@@ -57,11 +57,10 @@ public actor VaultIrohTransport {
             while let incoming = await endpoint.acceptNext() {
                 Task {
                     let connection: Connection
-                    do { connection = try await incoming.accept().connect() }
+                    do { connection = try await IrohDirectConnection.accept(incoming, alpn: Self.alpn) }
                     catch { return }
                     defer { try? connection.close(errorCode: 0, reason: Data()) }
                     do {
-                        try await IrohDirectConnection.awaitDirect(connection)
                         let watch = IrohDirectConnection.stopOnPathLoss(connection)
                         defer { watch.cancel() }
                         let stream = try await IrohDirectConnection.within(.seconds(10)) { try await connection.acceptBi() }
@@ -92,7 +91,7 @@ public actor VaultIrohTransport {
         directAddresses[id] = connection.paths().first { $0.isSelected && $0.isIp }?.remoteAddr
         var loopback: NWListener?
         do {
-            let stream = try await connection.openBi()
+            let stream = try await IrohDirectConnection.within(.seconds(5)) { try await connection.openBi() }
             let params = NWParameters.tcp
             params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
             let listener = try NWListener(using: params)

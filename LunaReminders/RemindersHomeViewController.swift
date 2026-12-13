@@ -21,6 +21,7 @@ final class RemindersHomeViewController: UITableViewController {
     }
 
     private let store = ReminderStore.shared
+    private lazy var csvImporter = ReminderCSVImporter(presenter: self) { [weak self] id in self?.open(.list(id)) }
     private var sections: [Section] = []
     private var loadTask: Task<Void, Never>?
 
@@ -48,6 +49,7 @@ final class RemindersHomeViewController: UITableViewController {
             UIAction(title: String(localized: "New List"), image: UIImage(systemName: "list.bullet")) {
                 [weak self] _ in self?.newList()
             },
+            csvImporter.action(),
             UIAction(title: String(localized: "Templates"), image: UIImage(systemName: "square.on.square")) {
                 [weak self] _ in self?.browseTemplates()
             },

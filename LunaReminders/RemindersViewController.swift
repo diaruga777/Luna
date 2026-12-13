@@ -112,6 +112,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     private var isFinishingInline = false
     private var isUsingInlineTool = false
     private lazy var inlineEditor = makeInlineEditor()
+    private lazy var csvImporter = ReminderCSVImporter(presenter: self)
     private lazy var textCapture = ReminderTextCapture(presenter: self)
     private lazy var currentLocation = ReminderCurrentLocation()
     private var afterLocationRequest: (() -> Void)?
@@ -1147,6 +1148,9 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             options.append(UIAction(title: String(localized: "Share List"), image: UIImage(systemName: "square.and.arrow.up")) {
                 [weak self] _ in self?.share(list)
             })
+            if list.allowsContentModifications {
+                options.append(csvImporter.action(existingListID: listID))
+            }
             options.append(UIAction(title: String(localized: "Save as Template"), image: UIImage(systemName: "square.on.square")) {
                 [weak self] _ in self?.saveTemplate(list)
             })

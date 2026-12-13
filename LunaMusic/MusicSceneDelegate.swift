@@ -108,10 +108,14 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let route = pendingRoute {
             pendingRoute = nil
             apply(route)
-        } else if UserDefaults.standard.bool(forKey: "LunaMusic.browsingPodcasts") {
-            library?.select(.podcasts, animated: false) { [weak self] in self?.library?.podcasts.foregroundSearch() }
         } else {
-            library?.foregroundSearch()
+            let saved: MediaPlaybackCoordinator.Surface = UserDefaults.standard.bool(forKey: "LunaMusic.browsingPodcasts") ? .podcasts : .music
+            let destination = MediaPlaybackCoordinator.shared.playingSurface ?? saved
+            if destination == .podcasts {
+                library?.select(.podcasts, animated: false) { [weak self] in self?.library?.podcasts.foregroundSearch() }
+            } else {
+                library?.foregroundSearch()
+            }
         }
         Task { await MusicLibraryController.shared.reload() }
     }

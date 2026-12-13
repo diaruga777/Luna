@@ -195,9 +195,10 @@ public class MusicScreenViewController: UIViewController {
         }
     }
     private func updatePlayerSurface() {
-        mini.surface = (navigationController as? MediaLibraryNavigationController)?.surface ?? .music
-        musicPill.isHidden = mini.surface == .music
-        podcastPill.isHidden = mini.surface == .podcasts
+        let library = (navigationController as? MediaLibraryNavigationController)?.surface ?? .music
+        musicPill.isHidden = library == .music
+        podcastPill.isHidden = library == .podcasts
+        mini.library = library
         mini.refresh()
     }
     func observe(_ name: Notification.Name, action: @escaping @MainActor () -> Void) {
@@ -296,7 +297,8 @@ public class MusicScreenViewController: UIViewController {
 @MainActor
 internal final class MusicMiniPlayer: UIVisualEffectView {
     var onOpen: (() -> Void)?
-    var surface: MediaPlaybackCoordinator.Surface = .music
+    var library: MediaPlaybackCoordinator.Surface = .music
+    private(set) var surface: MediaPlaybackCoordinator.Surface = .music
     let art = MusicStyle.artwork()
     let titleLabel = PodcastPlayerTitleView()
     let artistLabel = UILabel()
@@ -362,6 +364,9 @@ internal final class MusicMiniPlayer: UIVisualEffectView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func refresh() {
+        let destination = MediaPlaybackCoordinator.shared.playingSurface ?? library
+        let changed = surface != destination
+        surface = destination
         if surface == .podcasts {
             let player = PodcastPlaybackController.shared
             let episode = player.currentEpisode
@@ -369,7 +374,7 @@ internal final class MusicMiniPlayer: UIVisualEffectView {
             titleLabel.text = episode?.title ?? "Podcasts"
             artistLabel.text = player.errorMessage ?? (player.isBuffering ? "Loading Audio…" : nil) ?? episode?.byline(show: show) ?? "Choose a podcast"
             let coverID = episode?.artworkURL?.absoluteString ?? episode?.id
-            if podcastArtworkID != coverID || art.image == nil {
+            if changed || podcastArtworkID != coverID || art.image == nil {
                 podcastArtworkID = coverID; artworkID = nil
                 PodcastUI.artwork(episode, into: art)
             }
@@ -387,7 +392,8 @@ internal final class MusicMiniPlayer: UIVisualEffectView {
         let player = MusicPlaybackController.shared
         titleLabel.text = player.nowPlaying?.title ?? "Music"
         artistLabel.text = player.nowPlaying?.artist ?? "Choose a song from your library"
-        if artworkID != player.nowPlaying?.persistentID || art.image == nil {
+        if changed || artworkID != player.nowPlaying?.persistentID || art.image == nil {
+            art.accessibilityIdentifier = nil
             MusicStyle.changeArtwork(art, to: MusicStyle.image(player.nowPlaying, size: 100), hasArtwork: MusicStyle.image(player.nowPlaying) != nil)
             artworkID = player.nowPlaying?.persistentID
         }

@@ -55,6 +55,14 @@ import LunaPodcastCore
         active = surface; defaults.set(surface.rawValue, forKey: "LunaMusic.activeMedia")
         NotificationCenter.default.post(name: .lunaMediaSurfaceChanged, object: self)
     }
+    /// A paused queue leaves the choice of library to the listener.
+    public var playingSurface: Surface? {
+        switch active {
+        case .music: return music.isPlaying || music.isBuffering ? .music : nil
+        case .podcasts: return podcasts.isPlaying || podcasts.isBuffering ? .podcasts : nil
+        }
+    }
+
     public var canSwitch: Bool {
         active == .music ? podcasts.hasRestorableQueue : music.hasRestorableQueue
     }

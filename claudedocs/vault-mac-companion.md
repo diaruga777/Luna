@@ -82,11 +82,32 @@ From Vault, open **Send Mac Command** in Commands or use the same action in
 Shortcuts. Luna Mac validates the command and returns a job result and any output
 files. The separate **Run Bash Script** action continues to handle shell scripts.
 
-With Homebrew's `yt-dlp` and `ffmpeg` on the Mac, use
-`podcast https://youtu.be/VIDEO_ID` for a single video. Luna Mac writes an MP3 in
-`Podcasts`, publishes download progress, and exposes the finished audio through
-the command result and the folder. The command's output points to the same file
-that Music consumes.
+The standard app starts with an empty `CompanionCommandRegistry`. Only
+handlers registered in the app entry point can run. There is no runtime
+plugin search. Unrecognized commands fail without invoking the shell.
+
+To add a handler, link a Swift package in your own app target, register it
+before calling `LunaVaultCompanionApp.run(commands:settings:)`, and pass
+the registry by value. Define `LUNA_CUSTOM_ENTRY` in that target to provide
+your own `@main`. A package can supply a SwiftUI settings section.
+
+```swift
+var commands = CompanionCommandRegistry()
+commands.register("count", parse: { $0 }) { words, context in
+    await context.report("Counting…")
+    return .init(text: String(words.count))
+}
+```
+
+The registry splits the string at whitespace. The first token is the
+case-sensitive name. The parser receives the remaining tokens and should
+validate them without side effects. Both reservation and submission parse
+the input so a pending job cannot bypass validation after a restart.
+A handler receives a job ID, the shared folder and a progress callback.
+It should check task cancellation before publishing files. Each result file
+includes an artifact with a SHA-256 digest, a path relative to the shared
+folder and a `CompanionCommandFiles.stamp` for the opened file. Status and
+range requests check this stamp and reject symlinks or replacements.
 
 ## Recovery after network changes
 
@@ -123,6 +144,9 @@ Keep this Mac's team in ignored `Config/Local.xcconfig`; select the existing
 certificate through `LUNA_MAC_SIGNING_IDENTITY` in that ignored file if multiple
 certificates are available.
 `LUNA_MAC_DERIVED_DATA` optionally selects a build-cache location.
+Use `script/build_and_run.sh --stage-only` to build a signed Apple silicon
+Release product in DerivedData and verify it without installing or launching.
+`--build-only` still installs the Debug product without launching it.
 
 `script/install_vault_mac.py` validates the new bundle's signature, bundle ID,
 exact leaf certificate and existing designated requirement before stopping the

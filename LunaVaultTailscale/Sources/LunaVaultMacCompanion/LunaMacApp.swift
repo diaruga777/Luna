@@ -3,26 +3,40 @@ import SwiftUI
 import Foundation
 import LunaVaultMacPeer
 
+#if !LUNA_CUSTOM_ENTRY
 @main @MainActor
+enum LunaMac {
+    static func main() { LunaVaultCompanionApp.run(commands: .init()) }
+}
+#endif
+
+@MainActor
 final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
     // This SwiftPM app has no nib to instantiate and retain its delegate.
     // NSApplicationMain alone leaves a running process with no UI or listener.
-    static func main() {
+    static func run(commands: CompanionCommandRegistry, settings: AnyView? = nil) {
         let app = NSApplication.shared
-        let delegate = LunaVaultCompanionApp()
+        let delegate = LunaVaultCompanionApp(commands: commands, settings: settings)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
 
     private var window: NSWindow!
     private var statusItem: NSStatusItem!
-    private var controller: CompanionController!
+    private let controller: CompanionController
+    private let settings: AnyView?
+
+    private init(commands: CompanionCommandRegistry, settings: AnyView?) {
+        self.controller = CompanionController(registry: commands)
+        self.settings = settings
+        super.init()
+    }
+
     private let presentation = CompanionPresentation()
     private var timer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        controller = CompanionController()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Luna Mac"; window.isReleasedWhenClosed = false
@@ -38,7 +52,7 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
             },
             forgetConnection: { [weak self] in self?.forgetConnection() },
             openPrivacy: { [weak self] in self?.openPrivacySettings() },
-            checkYouTubeAudio: { await CompanionYouTubeAudio.shared.refreshCapability() }
+            settings: settings
         ))
         let appMenu = NSMenu()
         let appItem = NSMenuItem(); appMenu.addItem(appItem)
@@ -87,10 +101,9 @@ final class LunaVaultCompanionApp: NSObject, NSApplicationDelegate {
             }
         }
         controller.start()
-        Task { await CompanionYouTubeAudio.shared.refreshCapability() }
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let controller else { return .terminateNow }
+        let controller = self.controller
         Task {
             await controller.shutdown()
             sender.reply(toApplicationShouldTerminate: true)

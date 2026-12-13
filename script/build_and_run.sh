@@ -2,8 +2,8 @@
 set -euo pipefail
 MODE="${1:-run}"
 case "$MODE" in
-  run|--build-only|--verify|verify|--debug|debug|--logs|logs|--telemetry|telemetry) ;;
-  *) echo "usage: $0 [run|--build-only|--verify|--debug|--logs|--telemetry]" >&2; exit 2 ;;
+  run|--stage-only|--build-only|--verify|verify|--debug|debug|--logs|logs|--telemetry|telemetry) ;;
+  *) echo "usage: $0 [run|--stage-only|--build-only|--verify|--debug|--logs|--telemetry]" >&2; exit 2 ;;
 esac
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUNDLE="${LUNA_MAC_APP_BUNDLE:-/Applications/Luna Vault.app}"
@@ -16,12 +16,22 @@ if [[ -z "${DEVELOPER_DIR:-}" && ! -x "$(xcode-select -p)/usr/bin/xcodebuild" ]]
 fi
 "$ROOT_DIR/scripts/iroh/build_iroh_direct.sh" "$ROOT_DIR/LunaVaultTailscale/Vendor/IrohDirect"
 DERIVED_DATA="${LUNA_MAC_DERIVED_DATA:-$ROOT_DIR/.build-vault-mac/DerivedData}"
-ARGS=(-project "$ROOT_DIR/Luna.xcodeproj" -scheme LunaVaultMac -configuration Debug
-  -destination 'platform=macOS' -derivedDataPath "$DERIVED_DATA"
+PROJECT="${LUNA_MAC_PROJECT:-$ROOT_DIR/Luna.xcodeproj}"
+CONFIGURATION=Debug
+if [[ "$MODE" == --stage-only ]]; then CONFIGURATION=Release; fi
+PRODUCT="$DERIVED_DATA/Build/Products/$CONFIGURATION/Luna Vault.app"
+ARGS=(-project "$PROJECT" -scheme LunaVaultMac -configuration "$CONFIGURATION"
+  -destination 'platform=macOS,arch=arm64' ARCHS=arm64 -derivedDataPath "$DERIVED_DATA"
   "CODE_SIGN_IDENTITY=$SIGNING_IDENTITY")
 if [[ -n "${LUNA_MAC_BUNDLE_ID:-}" ]]; then ARGS+=("PRODUCT_BUNDLE_IDENTIFIER=$LUNA_MAC_BUNDLE_ID"); fi
 xcodebuild "${ARGS[@]}" build
-"$ROOT_DIR/script/install_vault_mac.py" "$DERIVED_DATA/Build/Products/Debug/Luna Vault.app" "$BUNDLE"
+if [[ "$MODE" == --stage-only ]]; then
+  codesign --verify --deep --strict "$PRODUCT"
+  codesign -dv --verbose=2 "$PRODUCT"
+  echo "$PRODUCT"
+  exit 0
+fi
+"$ROOT_DIR/script/install_vault_mac.py" "$PRODUCT" "$BUNDLE"
 codesign -dv --verbose=2 "$BUNDLE"
 case "$MODE" in
   --build-only) exit 0 ;;

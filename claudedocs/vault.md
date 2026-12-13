@@ -116,17 +116,11 @@ returns.
 
 ### Luna Mac named commands
 
-Enter these in **Send Mac Command** in Vault or Shortcuts on a paired device.
-Luna Mac needs `yt-dlp` and `ffmpeg` installed through Homebrew. Each command
-accepts one HTTP or HTTPS link. Source availability depends on yt-dlp and the
-publisher.
-
-- `download <url>` saves a complete video with audio when available. It accepts
-  video page links and direct media links. Vault can browse the completed file
-  in **Downloads** inside the Mac's shared folder. The command result gives
-  its relative path.
-- `podcast <YouTube URL>` saves an MP3 into **Podcasts** in the shared folder.
-  Luna Music discovers and queues it when the Mac marks it ready.
+**Send Mac Command** in Vault and Shortcuts sends up to 4 KB of text to
+the paired Mac. Its command registry determines which names and arguments it
+accepts. An unknown name returns an error. Vault can display progress, collect
+result text and retrieve available output files. See [the Mac companion
+guide](vault-mac-companion.md#mac-commands) for registration and file handling.
 
 ### Command implementation
 
@@ -224,8 +218,6 @@ cannot reuse it. File browsing already starts from the durable local mirror.
 
 `VaultVisualFlowTests.testMacStorageCacheSurvivesReopenAndFailureButDoesNotCrossPeers`
 checks reopening, refresh failure and peer isolation using private fixture defaults.
-`YouTubePodcastTests` checks capability restoration, explicit false results,
-backgrounding, refresh failure and peer changes without a live Mac.
 
 Cache validation (2026-11-02): all 17 `VaultVisualFlowTests` passed on the final
 committed detached revision, including saved measurements surviving controller

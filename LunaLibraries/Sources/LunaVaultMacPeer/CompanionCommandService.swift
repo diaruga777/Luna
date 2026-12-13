@@ -15,7 +15,7 @@ public actor CompanionCommandService {
         var snapshot: Command.Snapshot
         var deleted = false
         var namedCommand: Bool?
-        var episode: CompanionPodcasts.Episode?
+        var locations: [UUID: CompanionCommandRegistry.Location]?
     }
 
     private struct Run {
@@ -46,7 +46,12 @@ public actor CompanionCommandService {
     private static let maxJobs = 4
     private static let maxTerminals = 2
 
-    public init(root: URL) { self.root = root }
+    private let registry: CompanionCommandRegistry
+
+    public init(root: URL, registry: CompanionCommandRegistry = .init()) {
+        self.root = root
+        self.registry = registry
+    }
 
     public func respond(to wire: BEPRequest, on connection: BEPConnection, generation: UUID,
                         authorized: @escaping @Sendable () -> Bool,
@@ -82,7 +87,7 @@ public actor CompanionCommandService {
             reply.job = try reserve(key(id), manifest: manifest)
         case .reserveNamed(let id, let command):
             guard vaultRoot != nil else { throw Command.Failure("Select a folder in Luna Mac first.") }
-            _ = try Self.namedCommand(command)
+            _ = try registry.prepare(command)
             let manifest = Command.Manifest(script: command, arguments: [], inputs: [], outputs: [])
             reply.job = try reserve(key(id), manifest: manifest, named: true)
         case .submit(let id):
@@ -105,13 +110,16 @@ public actor CompanionCommandService {
             let key = key(id)
             let record = try load(key)
             var value = snapshot(key, from: record)
-            if let episode = record.episode, let vaultRoot {
-                do { try await CompanionPodcasts.shared.open(episode, vaultRoot: vaultRoot).close() }
-                catch { value.artifacts = value.artifacts.map { item in
-                    var unavailable = item
-                    unavailable.available = false
-                    return unavailable
-                } }
+            if record.namedCommand == true {
+                for index in value.artifacts.indices {
+                    let id = value.artifacts[index].id
+                    guard let location = record.locations?[id],
+                          let handle = try? await location.open(in: vaultRoot) else {
+                        value.artifacts[index].available = false
+                        continue
+                    }
+                    try? handle.close()
+                }
             }
             reply.job = value
         case .recent:
@@ -138,7 +146,7 @@ public actor CompanionCommandService {
             }
             // Retain a tombstone so a delayed submission cannot rerun this ID.
             record.deleted = true
-            record.episode = nil
+            record.locations = nil
             record.manifest = .init(script: "", arguments: [], inputs: [], outputs: [])
             record.snapshot = .init(id: id, created: record.snapshot.created)
             try save(record, key: key)
@@ -150,8 +158,11 @@ public actor CompanionCommandService {
             let record = try load(key)
             guard let file = (record.snapshot.artifacts + record.snapshot.logs).first(where: { $0.id == artifact && $0.available })
             else { throw Command.Failure("This output file is no longer available on the Mac.") }
-            if let episode = record.episode, let vaultRoot {
-                let input = try await CompanionPodcasts.shared.open(episode, vaultRoot: vaultRoot)
+            if record.namedCommand == true {
+                guard let location = record.locations?[artifact] else {
+                    throw Command.Failure("This output file is no longer available on the Mac.")
+                }
+                let input = try await location.open(in: vaultRoot)
                 return Command.block(try range(input, offset: offset, size: file.size))
             }
             let files = try CompanionCommandFiles(url(key))
@@ -224,37 +235,9 @@ public actor CompanionCommandService {
         return record.snapshot
     }
 
-    enum NamedCommand: Equatable {
-        case podcast(String)
-        case download(URL)
-    }
-
-    static func namedCommand(_ command: String) throws -> NamedCommand {
-        guard command.utf8.count <= 4096, !command.utf8.contains(0) else {
-            throw Command.Failure("The Mac command is too long or invalid.")
-        }
-        let parts = command.split(whereSeparator: \.isWhitespace)
-        guard parts.count == 2 else { throw Command.Failure("Invalid Mac command.") }
-        let input = String(parts[1])
-        switch parts[0] {
-        case "podcast":
-            guard let video = YouTubeAudioURL.videoID(input) else {
-                throw Command.Failure("This YouTube link is invalid.")
-            }
-            return .podcast(video)
-        case "download":
-            guard let url = CompanionVideoDownload.source(input) else {
-                throw Command.Failure("This download link is unsupported or invalid.")
-            }
-            return .download(url)
-        default:
-            throw Command.Failure("Unknown Mac command.")
-        }
-    }
-
     private func startNamed(_ key: Key, record initial: Record, vaultRoot: URL,
                             paired: @escaping @Sendable () -> Bool) throws {
-        let command = try Self.namedCommand(initial.manifest.script)
+        let command = try registry.prepare(initial.manifest.script)
         var record = initial
         record.snapshot.state = .running
         try save(record, key: key)
@@ -270,19 +253,24 @@ public actor CompanionCommandService {
                 namedRuns[key] = nil
             }
             do {
-                switch command {
-                case .podcast(let video):
-                    let (episode, digest) = try await CompanionPodcasts.shared.download(video: video, job: key.id, vaultRoot: vaultRoot) {
-                        await self.namedStatus($0, key: key)
-                    }
-                    record.episode = episode
-                    record.snapshot.artifacts = [.init(id: key.id, name: Self.artifactName(episode.file.title),
-                        size: episode.file.size ?? 0, digest: digest)]
-                    record.snapshot.resultText = "Saved to Podcasts."
-                case .download(let source):
-                    let path = try await CompanionYouTubeAudio.shared.downloadVideo(source, job: key.id, vaultRoot: vaultRoot)
-                    record.snapshot.resultText = path
+                try Task.checkCancellation()
+                let output = try await command(.init(id: key.id, root: vaultRoot) {
+                    await self.namedStatus($0, key: key)
+                })
+                try Task.checkCancellation()
+                guard output.files.count <= Command.slotLimit,
+                      output.files.allSatisfy({ file in
+                          let artifact = file.artifact
+                          return (0...Command.fileLimit).contains(artifact.size) && artifact.digest.count == 32
+                              && artifact.name.utf8.count <= 1024 && (try? Command.components(file.location.path)) != nil
+                      }),
+                      Set(output.files.map(\.artifact.id)).count == output.files.count,
+                      (output.text?.utf8.count ?? 0) <= 32 * 1024 else {
+                    throw Command.Failure("The command returned an invalid result.")
                 }
+                record.locations = Dictionary(uniqueKeysWithValues: output.files.map { ($0.artifact.id, $0.location) })
+                record.snapshot.artifacts = output.files.map(\.artifact)
+                record.snapshot.resultText = output.text
                 record.snapshot.state = .succeeded
                 record.snapshot.exitCode = 0
                 record.snapshot.message = nil
@@ -296,17 +284,10 @@ public actor CompanionCommandService {
     }
 
     private func namedStatus(_ message: String, key: Key) {
-        guard var record = try? load(key), record.snapshot.state == .running,
+        guard message.utf8.count <= 4096, var record = try? load(key), record.snapshot.state == .running,
               record.snapshot.message != message else { return }
         record.snapshot.message = message
         try? save(record, key: key)
-    }
-
-    private static func artifactName(_ title: String) -> String {
-        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/:"))
-        let safe = title.components(separatedBy: invalid).joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return String((safe.isEmpty ? "Podcast" : safe).prefix(60)) + ".mp3"
     }
 
     private func stage(_ key: Key, record initial: Record, connection: BEPConnection,

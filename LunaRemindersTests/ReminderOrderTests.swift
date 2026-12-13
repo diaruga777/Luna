@@ -4,6 +4,56 @@ import XCTest
 
 @MainActor
 final class ReminderOrderTests: XCTestCase {
+    func testMovesRespectRanksAndReachWallpaperAndQuickReminders() async throws {
+        let fixture = try SimulatorReminderFixture()
+        let store = ReminderStore.shared
+        let list = try fixture.makeList()
+        let order = ReminderOrder.automatic
+        let defaults = ReminderWidgetInfo.preferences ?? .standard
+        let saved = defaults.stringArray(forKey: order.positionsKey)
+        let original = store.reminderOrder
+        defer {
+            fixture.remove(list)
+            defaults.set(saved, forKey: order.positionsKey)
+            store.reminderOrder = original
+        }
+        store.reminderOrder = order
+        let urgent = try fixture.add("Urgent", to: list, due: dueComponents(.now, includesTime: false), priority: 1)
+        try fixture.add("Beta", to: list)
+        try fixture.add("Alpha", to: list)
+        let items = try await store.incompleteReminders(in: store.list(id: list.calendarIdentifier))
+        let ids = order.sorted(items).map(\.calendarItemIdentifier)
+        XCTAssertEqual(ids.count, 3)
+        XCTAssertEqual(ids.first, urgent.calendarItemIdentifier)
+        XCTAssertFalse(order.move(ids[1], to: ids[0], in: items))
+        XCTAssertTrue(order.move(ids[2], to: ids[1], in: items))
+        let wallpaper = ReminderWallpaper.List(heading: list.title, reminders: items)
+        XCTAssertEqual(wallpaper.rows(using: .init(), order: .automatic).compactMap(\.reminderID), [ids[0], ids[2], ids[1]])
+        XCTAssertEqual(wallpaper.rows(using: .init(), order: .title).map(\.title), ["Alpha", "Beta", "Urgent"])
+        let rows = try await QuickRemindersSnippetIntent.rows(listID: list.calendarIdentifier)
+        XCTAssertEqual(rows.map(\.id), [ids[0], ids[2], ids[1]])
+        XCTAssertNil(rows[1].previousID)
+        let previous = try XCTUnwrap(rows[2].previousID)
+        _ = try await MoveQuickReminderUpIntent(row: rows[2], previousID: previous, notify: false).perform()
+        XCTAssertEqual(wallpaper.rows(using: .init(), order: .automatic).compactMap(\.reminderID), ids)
+    }
+
+    func testExplicitSortBoundaries() {
+        let events = EKEventStore()
+        let a = EKReminder(eventStore: events)
+        let b = EKReminder(eventStore: events)
+        a.priority = 1
+        a.dueDateComponents = dueComponents(.now, includesTime: false)
+        XCTAssertFalse(ReminderOrder.priority.canMove(a, beside: b))
+        XCTAssertFalse(ReminderOrder.due.canMove(a, beside: b))
+        b.priority = 1
+        XCTAssertTrue(ReminderOrder.priority.canMove(a, beside: b))
+        b.dueDateComponents = a.dueDateComponents
+        XCTAssertTrue(ReminderOrder.due.canMove(a, beside: b))
+        b.isCompleted = true
+        for order in ReminderOrder.allCases { XCTAssertFalse(order.canMove(a, beside: b)) }
+    }
+
     func testDueDatesAndTimedAlarmsDetermineUrgency() throws {
         let eventStore = EKEventStore()
         let calendar = Calendar.current

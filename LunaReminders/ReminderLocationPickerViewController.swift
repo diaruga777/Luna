@@ -122,7 +122,7 @@ final class ReminderLocationPickerViewController: UIViewController {
 
     private func choose(_ selection: ReminderPlace) {
         finishLocationRequest()
-        guard CLLocationCoordinate2DIsValid(selection.coordinate) else {
+        guard let coordinate = selection.coordinate, CLLocationCoordinate2DIsValid(coordinate) else {
             presentReminderError(ReminderProblem.placeNotFound)
             return
         }
@@ -137,12 +137,13 @@ final class ReminderLocationPickerViewController: UIViewController {
         place = selection
         map.removeAnnotation(marker)
         map.removeOverlays(map.overlays)
-        marker.coordinate = selection.coordinate
+        guard let coordinate = selection.coordinate else { updateSelection(); return }
+        marker.coordinate = coordinate
         marker.title = selection.address
         map.addAnnotation(marker)
-        if radius > 0 { map.addOverlay(MKCircle(center: selection.coordinate, radius: radius)) }
+        if radius > 0 { map.addOverlay(MKCircle(center: coordinate, radius: radius)) }
         let span = max(1200, radius * 3)
-        map.setRegion(MKCoordinateRegion(center: selection.coordinate, latitudinalMeters: span,
+        map.setRegion(MKCoordinateRegion(center: coordinate, latitudinalMeters: span,
                                         longitudinalMeters: span), animated: view.window != nil)
         updateSelection()
     }

@@ -69,6 +69,7 @@ final class ReminderInlineEditor: UIView {
         setTagEntryVisible(false)
 
         configure(detailsButton, symbol: "info.circle", label: String(localized: "Reminder Details"), id: "details")
+        detailsButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
         configure(timeButton, symbol: "calendar", label: String(localized: "Time Alert"), id: "time")
         configure(locationButton, symbol: "location", label: String(localized: "Location Alert"), id: "location")
         configure(tagsButton, symbol: "number", label: String(localized: "Tags"), id: "tags")
@@ -83,7 +84,9 @@ final class ReminderInlineEditor: UIView {
         let tools = UIStackView(arrangedSubviews: [timeButton, locationButton, tagsButton, flagButton, captureButton])
         tools.spacing = 5
         toolRow.addArrangedSubview(tools)
-        toolRow.addArrangedSubview(UIView())
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        toolRow.addArrangedSubview(spacer)
 
         let content = UIStackView(arrangedSubviews: [titleRow, tagField, toolRow])
         content.axis = .vertical
@@ -135,13 +138,40 @@ final class ReminderInlineEditor: UIView {
         accessibilityElements = controls + [timeButton, locationButton, tagsButton, flagButton, captureButton]
     }
 
-    func updateAlertSymbols(hasTime: Bool, hasLocation: Bool, hasTags: Bool, isFlagged: Bool) {
-        timeButton.configuration?.baseForegroundColor = hasTime ? RemindersStyle.accent : .label
-        locationButton.configuration?.baseForegroundColor = hasLocation ? RemindersStyle.accent : .label
-        tagsButton.configuration?.baseForegroundColor = hasTags ? RemindersStyle.accent : .label
-        flagButton.configuration?.baseForegroundColor = isFlagged ? .systemOrange : .label
-        flagButton.configuration?.image = UIImage(systemName: isFlagged ? "flag.fill" : "flag")
-        flagButton.accessibilityLabel = isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
+    func updateTools(for edit: InlineReminderEdit) {
+        // Expand one value, keeping all five actions reachable on narrow screens.
+        let location = edit.location
+        let due = edit.due
+        let tags = edit.tags
+        let dateTitle = due.map { $0.date.formatted(.dateTime.month(.abbreviated).day()) }
+        style(timeButton, symbol: "calendar", value: due?.label,
+              title: location == nil ? dateTitle : nil)
+        style(locationButton, symbol: location == nil ? "location" : "location.fill",
+              value: location?.label, title: location?.place.address)
+        style(tagsButton, symbol: "number", value: tags.isEmpty ? nil : tags.joined(separator: ", "),
+              title: location == nil && due == nil ? tags.first : nil)
+        style(flagButton, symbol: edit.isFlagged ? "flag.fill" : "flag",
+              value: edit.isFlagged ? String(localized: "Flagged") : nil, tint: .systemOrange)
+        flagButton.accessibilityLabel = edit.isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
+    }
+
+    private func style(_ button: UIButton, symbol: String, value: String?, title: String? = nil,
+                       tint: UIColor = RemindersStyle.accent) {
+        let active = value != nil
+        var config: UIButton.Configuration = active ? .prominentGlass() : .glass()
+        config.baseForegroundColor = active ? nil : .label
+        config.baseBackgroundColor = active ? tint : nil
+        config.image = UIImage(systemName: symbol)
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18)
+        config.title = title
+        config.titleLineBreakMode = .byTruncatingTail
+        config.imagePadding = 4
+        config.contentInsets = title == nil ? .zero : .init(top: 0, leading: 9, bottom: 0, trailing: 9)
+        config.cornerStyle = .capsule
+        button.configuration = config
+        button.accessibilityValue = value
+        if active { button.accessibilityTraits.insert(.selected) }
+        else { button.accessibilityTraits.remove(.selected) }
     }
 
     private func configure(_ button: UIButton, symbol: String, label: String, id: String) {
@@ -152,7 +182,8 @@ final class ReminderInlineEditor: UIView {
         button.configuration?.contentInsets = .zero
         button.accessibilityLabel = label
         button.accessibilityIdentifier = "inline-reminder-" + id
-        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         button.heightAnchor.constraint(equalToConstant: 44).isActive = true
     }
 }

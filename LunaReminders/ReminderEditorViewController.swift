@@ -476,7 +476,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
         present(alert, animated: true)
     }
 
-    private static func priorityName(_ value: Int) -> String {
+    static func priorityName(_ value: Int) -> String {
         switch value {
         case 1...4: return String(localized: "High")
         case 5: return String(localized: "Medium")

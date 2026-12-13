@@ -316,6 +316,9 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertLessThanOrEqual(draft.frame.maxY, keyboard.frame.minY + 1)
         XCTAssertEqual(draft.buttons["inline-reminder-flag"].label, "Unflag")
         XCTAssertEqual(draft.buttons["inline-reminder-tags"].value as? String, "Weekend")
+        for tool in ["time", "tags", "flag"] {
+            XCTAssertTrue(draft.buttons["inline-reminder-" + tool].isSelected)
+        }
         XCTAssertNotNil(draft.buttons["inline-reminder-time"].value)
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: task.count))

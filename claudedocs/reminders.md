@@ -41,6 +41,11 @@ reminder whose title you cleared.
 
 The inline row has quick date and time presets, location alerts for arriving
 at or leaving your current or saved location, tags, a flag, and text import.
+Rows distinguish Arriving from Leaving and show schedule, priority, tags and
+subtask progress before notes. While editing, active controls are highlighted.
+The toolbar shows the place, date or first tag when set, in that order.
+The menus check the saved direction and place, date (including custom times),
+and each selected tag. Tap the flag to toggle it directly.
 Use Scan Text, Scan Document, Choose Photo, or Take Photo to bring in text.
 Camera actions depend on device support. The info button and Custom menu items
 open Reminder Details for the full editor.

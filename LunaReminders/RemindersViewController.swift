@@ -100,6 +100,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     private var completionOperations = Set<String>()
     private var rowsByID: [String: EKReminder] = [:]
     private var groupNames: [GroupID: String] = [:]
+    private let rowDrag = ReminderRowDrag()
     private var dataSource: RowsDataSource!
     private var draftID = UUID().uuidString
     private var draftCell: ReminderInlineCell?
@@ -198,6 +199,23 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         table.alwaysBounceVertical = true
         table.allowsMultipleSelectionDuringEditing = true
         table.delegate = self
+        rowDrag.install(on: table)
+        rowDrag.identifier = { [weak self] path in
+            guard let self, inlineEdit == nil, pendingCompletions.isEmpty, completionOperations.isEmpty else { return nil }
+            return item(at: path)?.calendarItemIdentifier
+        }
+        rowDrag.permits = { [weak self] source, target in
+            guard let self, let a = item(at: source), let b = item(at: target) else { return false }
+            return store.reminderOrder.canMove(a, beside: b)
+        }
+        rowDrag.move = { [weak self] source, target in
+            guard let self, let from = item(at: source), let to = item(at: target),
+                  store.reminderOrder.move(from.calendarItemIdentifier, to: to.calendarItemIdentifier, in: all)
+            else { return false }
+            render()
+            ReminderChangeNotifications.committed(.sortOrderChanged)
+            return true
+        }
         table.register(ReminderCell.self, forCellReuseIdentifier: "Reminder")
         dataSource = RowsDataSource(tableView: table) { [weak self] table, path, id in
             guard let self else { return nil }
@@ -1191,14 +1209,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         let reminders = all.filter { item in
             item.calendar.calendarIdentifier == list.calendarIdentifier && !item.isCompleted
         }
-        let rows = store.reminderOrder.sorted(reminders).compactMap { item -> String? in
-            guard let title = item.title, !title.isEmpty else { return nil }
-            return "• " + title
-        }
-        let body = ([list.title] + rows).joined(separator: "\n")
-        let activity = UIActivityViewController(activityItems: [body], applicationActivities: nil)
-        activity.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItems?.last
-        present(activity, animated: true)
+        shareList(list, reminders: reminders)
     }
 
     private func saveTemplate(_ list: EKCalendar) {
@@ -1310,8 +1321,8 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     }
 
     private func confirmDeletion(_ ids: [String]) {
-        let alert = UIAlertController(title: String(localized: "Delete selected reminders?"),
-                                      message: nil, preferredStyle: .alert)
+        let title = ids.count == 1 ? String(localized: "Delete reminder?") : String(localized: "Delete selected reminders?")
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
             guard let self else { return }
@@ -1358,25 +1369,11 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
     }
 
     private func deleteList(_ list: EKCalendar) {
-        let name = list.title
-        let alert = UIAlertController(title: String(localized: "Delete \(name)?"),
-                                      message: String(localized: "This will delete the list and all its reminders."),
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
-            guard let self else { return }
-            do {
-                let id = list.calendarIdentifier
-                let reminderIDs = all.filter { $0.calendar?.calendarIdentifier == id }.map(\.calendarItemIdentifier)
-                try store.deleteList(id, knownReminderIDs: reminderIDs)
-                clearInlineEditor()
-                select(.all)
-                reload()
-            } catch {
-                presentReminderError(error)
-            }
-        })
-        present(alert, animated: true)
+        confirmListDeletion(list) { [weak self] in
+            self?.clearInlineEditor()
+            self?.select(.all)
+            self?.reload()
+        }
     }
 
     private func completeInlineReminder() {
@@ -1545,6 +1542,56 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
         beginInlineEditing(reminder)
     }
 
+    private func toggleFlag(_ id: String) throws {
+        var details = detailsStore.details(for: id)
+        details.isFlagged.toggle()
+        try detailsStore.save(details, id: id)
+        ReminderChangeNotifications.committed(.edited)
+    }
+
+    func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath,
+                   point: CGPoint) -> UIContextMenuConfiguration? {
+        guard !tableView.isEditing, inlineEdit == nil, let reminder = item(at: indexPath) else { return nil }
+        let id = reminder.calendarItemIdentifier
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self, let item = rowsByID[id] else { return nil }
+            let flagged = detailsStore.details(for: id).isFlagged
+            let flag = UIAction(title: flagged ? String(localized: "Unflag") : String(localized: "Flag"),
+                                image: UIImage(systemName: flagged ? "flag.slash" : "flag")) { [weak self] _ in
+                do { try self?.toggleFlag(id) } catch { self?.presentReminderError(error) }
+            }
+            let copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
+                UIPasteboard.general.string = item.title
+            }
+            guard item.calendar.allowsContentModifications else { return UIMenu(children: [flag, copy]) }
+            let details = UIAction(title: String(localized: "Details"), image: UIImage(systemName: "info.circle")) {
+                [weak self] _ in
+                let editor = ReminderEditorViewController(reminder: item, listID: item.calendar.calendarIdentifier,
+                                                          focusNewTitle: false) { [weak self] in self?.reload() }
+                self?.present(UINavigationController(rootViewController: editor), animated: true)
+            }
+            let delete = UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"),
+                                  attributes: .destructive) { [weak self] _ in self?.confirmDeletion([id]) }
+            let complete = UIAction(title: item.isCompleted ? String(localized: "Mark as Incomplete") : String(localized: "Mark as Completed"),
+                                    image: UIImage(systemName: item.isCompleted ? "circle" : "checkmark.circle")) {
+                [weak self] _ in self?.toggleCompletion(id)
+            }
+            let actions = UIMenu(options: .displayInline, preferredElementSize: .medium, children: [details, flag, delete])
+            var children: [UIMenuElement] = [actions, complete]
+            let destinations = store.lists.filter { $0.allowsContentModifications && $0.calendarIdentifier != item.calendar.calendarIdentifier }
+            if !destinations.isEmpty {
+                children.append(UIMenu(title: String(localized: "Move to List"), image: UIImage(systemName: "folder"),
+                                       children: destinations.map { list in
+                    UIAction(title: list.title) { [weak self] _ in
+                        do { try self?.store.moveReminders([id], to: list.calendarIdentifier) }
+                        catch { self?.presentReminderError(error) }
+                    }
+                }))
+            }
+            return UIMenu(children: children + [copy])
+        }
+    }
+
     func tableView(_ tableView: UITableView,
                    leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard !tableView.isEditing, let reminder = item(at: indexPath) else { return nil }
@@ -1554,10 +1601,7 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
             [weak self] _, _, reply in
             guard let self else { reply(false); return }
             do {
-                var details = detailsStore.details(for: id)
-                details.isFlagged.toggle()
-                try detailsStore.save(details, id: id)
-                ReminderChangeNotifications.committed(.edited)
+                try toggleFlag(id)
                 reply(true)
                 render()
             } catch {
@@ -1588,4 +1632,38 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
         }
         return UISwipeActionsConfiguration(actions: [delete])
     }
+}
+
+extension UIViewController {
+    func shareList(_ list: EKCalendar, reminders: [EKReminder]) {
+        let rows = ReminderStore.shared.reminderOrder.sorted(reminders).compactMap { item -> String? in
+            guard let title = item.title, !title.isEmpty else { return nil }
+            return "• " + title
+        }
+        let body = ([list.title] + rows).joined(separator: "\n")
+        let activity = UIActivityViewController(activityItems: [body], applicationActivities: nil)
+        activity.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItems?.last
+        present(activity, animated: true)
+    }
+
+    func confirmListDeletion(_ list: EKCalendar, didDelete: @escaping () -> Void = {}) {
+        let name = list.title
+        let alert = UIAlertController(title: String(localized: "Delete \(name)?"),
+                                      message: String(localized: "This will delete the list and all its reminders."),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            Task {
+                do {
+                    try await ReminderStore.shared.deleteLists([list.calendarIdentifier])
+                    didDelete()
+                } catch {
+                    self.presentReminderError(error)
+                }
+            }
+        })
+        present(alert, animated: true)
+    }
+
 }

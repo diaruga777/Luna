@@ -81,7 +81,8 @@ final class ReminderGroupEditor: UITableViewController {
 
     private func save() {
         do {
-            let ids = lists.map(\.calendarIdentifier).filter(selected.contains)
+            let available = lists.map(\.calendarIdentifier).filter(selected.contains)
+            let ids = original?.retainingOrder(of: available) ?? available
             try ReminderGroups.save(name: name.text ?? "", listIDs: ids, editing: original?.id)
             dismiss(animated: true)
         } catch { presentReminderError(error) }

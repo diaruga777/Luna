@@ -62,7 +62,7 @@ enum ReminderSmartLists {
         return try JSONDecoder().decode([ReminderSmartList].self, from: data)
     }
 
-    private static func write(_ lists: [ReminderSmartList]) throws {
+    static func write(_ lists: [ReminderSmartList]) throws {
         UserDefaults.standard.set(try JSONEncoder().encode(lists), forKey: key)
         ReminderChangeNotifications.committed(.smartListChanged)
     }

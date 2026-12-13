@@ -20,6 +20,7 @@ final class RemindersHomeViewController: UITableViewController {
         var rows: [Row]
     }
 
+    private let rowDrag = ReminderRowDrag()
     private let store = ReminderStore.shared
     private lazy var csvImporter = ReminderCSVImporter(presenter: self) { [weak self] id in self?.open(.list(id)) }
     private var sections: [Section] = []
@@ -35,6 +36,9 @@ final class RemindersHomeViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        rowDrag.install(on: tableView)
+        rowDrag.identifier = { [weak self] path in self?.rowID(path) }
+        rowDrag.move = { [weak self] from, to in self?.moveRow(from, to) ?? false }
         tableView.backgroundColor = RemindersStyle.paper
         navigationItem.largeTitleDisplayMode = .never
 
@@ -161,7 +165,7 @@ final class RemindersHomeViewController: UITableViewController {
         Task {
             do { try await store.requireAccess() }
             catch ReminderProblem.permission {}
-            catch { presentReminderError(error) }
+            catch { self.presentReminderError(error) }
             reload()
         }
     }
@@ -212,6 +216,96 @@ final class RemindersHomeViewController: UITableViewController {
 
     private func editGroup(_ group: ReminderGroup?) {
         present(UINavigationController(rootViewController: ReminderGroupEditor(group: group)), animated: true)
+    }
+
+    private func rowID(_ path: IndexPath) -> String? {
+        guard sections.indices.contains(path.section), sections[path.section].rows.indices.contains(path.row) else { return nil }
+        switch sections[path.section].rows[path.row] {
+        case .list(let list, _): return list.calendarIdentifier
+        case .scope(.smart(let list), _): return list.id
+        default: return nil
+        }
+    }
+
+    private func moveRow(_ source: IndexPath, _ target: IndexPath) -> Bool {
+        var rows = sections[source.section].rows
+        rows.insert(rows.remove(at: source.row), at: target.row)
+        let ids = rows.compactMap { row -> String? in
+            if case .list(let list, _) = row { return list.calendarIdentifier }
+            return nil
+        }
+        do {
+            switch rows.first {
+            case .group(let group):
+                try ReminderGroups.save(name: group.name, listIDs: ids, editing: group.id)
+            case .scope:
+                try ReminderSmartLists.write(rows.compactMap {
+                    if case .scope(.smart(let list), _) = $0 { return list }
+                    return nil
+                })
+            default:
+                store.setListOrder(ids)
+            }
+            sections[source.section].rows = rows
+            tableView.moveRow(at: source, to: target)
+            return true
+        } catch {
+            presentReminderError(error)
+            return false
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath,
+                            point: CGPoint) -> UIContextMenuConfiguration? {
+        let row = sections[indexPath.section].rows[indexPath.row]
+        guard rowID(indexPath) != nil else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            switch row {
+            case .scope(.smart(let smart), _):
+                return UIMenu(children: [UIAction(title: String(localized: "Edit Smart List"), image: UIImage(systemName: "pencil")) {
+                    [weak self] _ in
+                    let editor = ReminderSmartListEditor(list: smart) { _ in }
+                    self?.present(UINavigationController(rootViewController: editor), animated: true)
+                }])
+            case .list(let list, _): return listMenu(list)
+            default: return nil
+            }
+        }
+    }
+
+    private func listMenu(_ list: EKCalendar) -> UIMenu {
+        let id = list.calendarIdentifier
+        var actions = [UIAction(title: String(localized: "Share List"), image: UIImage(systemName: "square.and.arrow.up")) {
+            [weak self] _ in
+            Task { [weak self] in
+                guard let self else { return }
+                do { self.shareList(list, reminders: try await self.store.incompleteReminders(in: list)) }
+                catch { self.presentReminderError(error) }
+            }
+        }]
+        if list.allowsContentModifications {
+            actions.insert(UIAction(title: String(localized: "New Reminder"), image: UIImage(systemName: "plus.circle")) {
+                [weak self] _ in self?.quickReminder(listID: id)
+            }, at: 0)
+            if store.defaultList?.calendarIdentifier != id {
+                actions.append(UIAction(title: String(localized: "Use as Default List"), image: UIImage(systemName: "tray")) {
+                    [weak self] _ in self?.store.setDefaultList(id)
+                })
+            }
+        }
+        if !list.isImmutable {
+            actions.insert(UIAction(title: String(localized: "Edit List"), image: UIImage(systemName: "info.circle")) {
+                [weak self] _ in
+                let editor = ReminderListEditorViewController(list: list) { _ in }
+                self?.present(UINavigationController(rootViewController: editor), animated: true)
+            }, at: 0)
+            actions.append(UIAction(title: String(localized: "Delete List"), image: UIImage(systemName: "trash"),
+                                    attributes: .destructive) { [weak self] _ in
+                self?.confirmListDeletion(list)
+            })
+        }
+        return UIMenu(children: actions)
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
@@ -365,5 +459,54 @@ private final class ReminderOverviewTile: UIButton {
 
     override var isHighlighted: Bool {
         didSet { alpha = isHighlighted ? 0.62 : 1 }
+    }
+}
+
+/// Local single-row moves only. Recheck the source after any EventKit refresh during a drag.
+final class ReminderRowDrag: NSObject, UITableViewDragDelegate, UITableViewDropDelegate {
+    var identifier: (IndexPath) -> String? = { _ in nil }
+    var permits: (IndexPath, IndexPath) -> Bool = { _, _ in true }
+    var move: (IndexPath, IndexPath) -> Bool = { _, _ in false }
+
+    func install(on table: UITableView) {
+        table.dragInteractionEnabled = true
+        table.dragDelegate = self
+        table.dropDelegate = self
+    }
+
+    func tableView(_ tableView: UITableView, itemsForBeginning session: UIDragSession,
+                   at indexPath: IndexPath) -> [UIDragItem] {
+        guard !tableView.isEditing, let id = identifier(indexPath) else { return [] }
+        let item = UIDragItem(itemProvider: NSItemProvider())
+        item.localObject = id
+        session.localContext = indexPath
+        return [item]
+    }
+
+    func tableView(_ tableView: UITableView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool {
+        true
+    }
+
+    private func paths(_ table: UITableView, _ session: UIDropSession, _ destination: IndexPath?) -> (IndexPath, IndexPath)? {
+        guard !table.isEditing, table.hasActiveDrag, session.items.count == 1,
+              let source = session.localDragSession?.localContext as? IndexPath,
+              let id = session.items.first?.localObject as? String, identifier(source) == id,
+              let destination, source.section == destination.section else { return nil }
+        let last = table.numberOfRows(inSection: source.section) - 1
+        let target = IndexPath(row: min(destination.row, last), section: source.section)
+        guard identifier(target) != nil, permits(source, target) else { return nil }
+        return (source, target)
+    }
+
+    func tableView(_ tableView: UITableView, dropSessionDidUpdate session: UIDropSession,
+                   withDestinationIndexPath destinationIndexPath: IndexPath?) -> UITableViewDropProposal {
+        guard paths(tableView, session, destinationIndexPath) != nil else { return .init(operation: .forbidden) }
+        return .init(operation: .move, intent: .insertAtDestinationIndexPath)
+    }
+
+    func tableView(_ tableView: UITableView, performDropWith coordinator: UITableViewDropCoordinator) {
+        guard let (source, target) = paths(tableView, coordinator.session, coordinator.destinationIndexPath),
+              let item = coordinator.items.first, source == target || move(source, target) else { return }
+        coordinator.drop(item.dragItem, toRowAt: target)
     }
 }

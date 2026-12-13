@@ -48,6 +48,59 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(result.finalLine, "too many")
     }
 
+    func testBlockedVaultFolderFailsBeforeLaunchAndOnlyANewCommandCanRun() async throws {
+        let release = DispatchSemaphore(value: 0)
+        let access = CompanionFileAccess(timeout: 0.1) { _ in
+            release.wait()
+            release.signal()
+            return []
+        }
+        defer { release.signal() }
+        let fixture = try await Fixture(access: access)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let manifest = Command.Manifest(script: "echo ran >> runs; ls", arguments: [], inputs: [], outputs: [])
+        let id = UUID()
+        _ = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let blocked = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(blocked.state, .failed)
+        XCTAssertTrue(blocked.message?.contains("permission prompt") == true)
+        XCTAssertNil(blocked.exitCode)
+        release.signal()
+        try await eventually { access.statusMessage == nil }
+        let duplicate = try await fixture.control(.submit(id), on: peer)
+        XCTAssertEqual(duplicate.job?.state, .failed)
+        let marker = fixture.root.appendingPathComponent("runs")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+        let retry = UUID()
+        _ = try await fixture.control(.reserveAutomatic(retry, manifest), on: peer)
+        _ = try await fixture.control(.submit(retry), on: peer)
+        let done = try await finished(retry, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded)
+        XCTAssertTrue(done.console.contains("runs"))
+        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "ran\n")
+    }
+
+    func testDeniedVaultFolderDoesNotBlockPrivateBashOrLoseSettingsAdvice() async throws {
+        let access = CompanionFileAccess { _ in throw CocoaError(.fileReadNoPermission) }
+        let fixture = try await Fixture(access: access)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let manifest = Command.Manifest(script: "ls", arguments: [], inputs: [], outputs: [])
+        let id = UUID()
+        _ = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let denied = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(denied.state, .failed)
+        XCTAssertTrue(denied.message?.contains("Files and Folders") == true)
+        let paths = try await fixture.control(.paths(prefix: "~/", offset: 0), on: peer)
+        XCTAssertTrue(paths.error?.contains("Files and Folders") == true)
+        let bash = try await submit(manifest, fixture: fixture, on: peer)
+        let done = try await finished(bash, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded)
+    }
+
     func testAutomaticBashMovesRelativeFileAndCollectsItFromVault() async throws {
         var commands = CompanionCommandRegistry()
         commands.register("m", parse: { $0 }) { _, _ in .init(text: "Wrong name") }
@@ -440,12 +493,12 @@ final class CommandTests: XCTestCase {
         let generation = UUID()
         let route: VaultPeerAddress
 
-        init(registry: CompanionCommandRegistry = .init()) async throws {
+        init(registry: CompanionCommandRegistry = .init(), access: CompanionFileAccess = .shared) async throws {
             root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             mac = LunaVaultGoTransport(configuration: .init(stateDirectory: root.appendingPathComponent("mac")))
             phone = LunaVaultGoTransport(configuration: .init(stateDirectory: root.appendingPathComponent("phone")))
-            service = CompanionCommandService(root: root.appendingPathComponent("jobs"), registry: registry)
+            service = CompanionCommandService(root: root.appendingPathComponent("jobs"), registry: registry, access: access)
             listener = try await mac.listen(bindAddress: "127.0.0.1:0")
             let addresses = await listener.announcedAddresses
             route = try XCTUnwrap(addresses.compactMap(VaultPeerAddress.init(syncthingURL:)).first)

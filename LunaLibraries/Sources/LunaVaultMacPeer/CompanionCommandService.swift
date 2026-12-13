@@ -54,7 +54,10 @@ public actor CompanionCommandService {
 
     private let registry: CompanionCommandRegistry
 
-    public init(root: URL, registry: CompanionCommandRegistry = .init()) {
+    private let access: CompanionFileAccess
+
+    public init(root: URL, registry: CompanionCommandRegistry = .init(), access: CompanionFileAccess = .shared) {
+        self.access = access
         self.root = root
         self.registry = registry
     }
@@ -188,7 +191,9 @@ public actor CompanionCommandService {
             let files = try CompanionCommandFiles(url(key))
             return Command.block(try range(files.openFile("logs/console.txt"), offset: offset, size: record.snapshot.consoleSize))
         case .paths(let prefix, let offset):
-            reply.paths = try await Task.detached(priority: .utility) { try await Self.paths(prefix, offset: offset) }.value
+            reply.paths = try await Task.detached(priority: .utility) { [access] in
+                try await Self.paths(prefix, offset: offset, access: access)
+            }.value
         case .terminalStart(let id, let cols, let rows):
             let key = key(id)
             reply.terminal = try startTerminal(key, cols: cols, rows: rows, paired: paired)
@@ -326,6 +331,20 @@ public actor CompanionCommandService {
                        paired: @escaping @Sendable () -> Bool, directory: URL?) async {
         defer { uploads[key] = nil }
         var record = initial
+        if let directory {
+            // A permission prompt can stall chdir or the first directory read.
+            // Only the read may outlive the deadline, never a deferred launch.
+            do {
+                try await access.checkDirectory(directory)
+            } catch {
+                guard !Task.isCancelled, paired(), !shuttingDown,
+                      (try? load(key).snapshot.state) == .uploading else { return }
+                record.snapshot.state = .failed
+                record.snapshot.message = error.localizedDescription
+                try? save(record, key: key)
+                return
+            }
+        }
         do {
             let files = try CompanionCommandFiles(url(key))
             for input in record.manifest.inputs {
@@ -651,7 +670,7 @@ public actor CompanionCommandService {
         }
     }
 
-    private static func paths(_ prefix: String, offset: Int) async throws -> Command.PathPage {
+    private static func paths(_ prefix: String, offset: Int, access: CompanionFileAccess) async throws -> Command.PathPage {
         guard prefix.utf8.count <= 1024, !prefix.utf8.contains(0), (0...10_000).contains(offset),
               prefix.hasPrefix("/") || prefix.hasPrefix("~") else {
             throw Command.Failure("Enter an absolute path or a path starting with ~.")
@@ -662,8 +681,10 @@ public actor CompanionCommandService {
         let needle = isDirectoryPrefix ? "" : (path as NSString).lastPathComponent
         guard directory.hasPrefix("/") else { throw Command.Failure("Enter a path starting with / or ~/.") }
         let root = URL(fileURLWithPath: directory, isDirectory: true)
-        try await CompanionFileAccess.shared.checkDirectory(root)
-        let names = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
+        let entries: [URL]
+        do { entries = try await access.contents(of: root) }
+        catch { throw Command.Failure(error.localizedDescription) }
+        let names = entries
             .filter { url in
                 let name = url.lastPathComponent
                 guard needle.hasPrefix(".") || !name.hasPrefix(".") else { return false }

@@ -12,8 +12,19 @@
 	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_PREFIX).vault.keychain</string>
 	<key>LunaVaultDatabaseName</key>
 	<string>vault.sqlite</string>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+	</array>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Luna Vault uses on-device speech recognition so you can search for spoken words in your files.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the pairing code on your Mac.</string>
 	<key>NSBonjourServices</key>

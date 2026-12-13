@@ -607,13 +607,12 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
 
     private func updateInlineControls() {
         guard let edit = inlineEdit else { return }
-        inlineEditor.updateAlertSymbols(hasTime: edit.due != nil, hasLocation: edit.location != nil,
-                                      hasTags: !edit.tags.isEmpty, isFlagged: edit.isFlagged)
-        inlineEditor.timeButton.accessibilityValue = edit.due?.label
-        inlineEditor.locationButton.accessibilityValue = edit.location?.place.address
-        inlineEditor.tagsButton.accessibilityValue = edit.tags.isEmpty ? nil : edit.tags.joined(separator: ", ")
+        inlineEditor.updateTools(for: edit)
         inlineEditor.timeButton.menu = UIMenu(children: [
-            UIDeferredMenuElement.uncached { [weak self] reply in reply(self?.inlineTimeActions() ?? []) }
+            UIDeferredMenuElement.uncached { [weak self, weak edit] reply in
+                guard let self, let edit, inlineEdit === edit else { return reply([]) }
+                reply(inlineTimeActions(for: edit))
+            }
         ])
         inlineEditor.locationButton.menu = inlineLocationMenu(for: edit)
         inlineEditor.locationButton.configuration?.showsActivityIndicator = currentLocation.isRequesting
@@ -634,8 +633,22 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         ])
     }
 
-    private func inlineTimeActions() -> [UIMenuElement] {
-        guard let edit = inlineEdit else { return [] }
+    private func scheduleDetails(_ reminder: EKReminder, due: ReminderDue?, annotations: ReminderDetails) -> [String] {
+        guard let due else { return [] }
+        var details: [String] = []
+        if reminder.hasRecurrenceRules { details.append(ReminderRepeat(rules: reminder.recurrenceRules).title) }
+        if due.includesTime {
+            if case let .minutesBefore(minutes) = ReminderEarlyAlert(reminder: reminder) {
+                let duration = Duration.seconds(Double(minutes) * 60)
+                    .formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated))
+                details.append(String(localized: "\(duration) before"))
+            }
+            if annotations.alarmID != nil { details.append(String(localized: "Urgent Alarm")) }
+        }
+        return details
+    }
+
+    func inlineTimeActions(for edit: InlineReminderEdit) -> [UIMenuElement] {
         let calendar = Calendar.current
         let now = Date.now
         let today = calendar.startOfDay(for: now)
@@ -650,13 +663,23 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             }),
             (String(localized: "In 1 Hour"), "clock", ReminderDue(date: now.addingTimeInterval(3600), includesTime: true))
         ]
-        let actions = choices.map { label, symbol, due in
-            UIAction(title: label, image: UIImage(systemName: symbol), state: edit.due == due ? .on : .off) { [weak self, weak edit] _ in
+        // Weekend can coincide with today or tomorrow. Check just the first match.
+        let selected = choices.firstIndex { $0.2 == edit.due }
+        let schedule = scheduleDetails(edit.reminder, due: edit.due, annotations: edit.originalDetails)
+        let subtitle = schedule.isEmpty ? nil : schedule.joined(separator: " · ")
+        var actions = choices.enumerated().map { index, choice in
+            let (label, symbol, due) = choice
+            return UIAction(title: label, subtitle: index == selected ? subtitle : nil,
+                            image: UIImage(systemName: symbol), state: index == selected ? .on : .off) { [weak self, weak edit] _ in
                 guard let self, let edit, inlineEdit === edit else { return }
                 edit.due = due
                 updateInlineControls()
                 renderDraftOrder()
             }
+        }
+        if selected == nil, let due = edit.due {
+            actions.insert(UIAction(title: due.label, subtitle: subtitle, image: UIImage(systemName: "calendar"),
+                                    state: .on) { [weak self] _ in self?.showInlineDetails() }, at: 0)
         }
         return [UIMenu(options: .displayInline, children: actions), inlineCustomAction()]
     }
@@ -667,7 +690,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         }
     }
 
-    private func inlineLocationMenu(for edit: InlineReminderEdit) -> UIMenu {
+    func inlineLocationMenu(for edit: InlineReminderEdit) -> UIMenu {
         let none = UIAction(title: String(localized: "None"), image: UIImage(systemName: "location.slash"),
                             state: edit.location == nil ? .on : .off) { [weak self, weak edit] _ in
             guard let self, let edit, inlineEdit === edit else { return }
@@ -684,16 +707,19 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         })
         var choices: [UIMenuElement] = [none, current]
         if let location = edit.location {
-            let name = location.place.address == current.title ? String(localized: "Saved Location") : location.place.address
-            choices.append(UIMenu(title: name, image: UIImage(systemName: "mappin"),
-                                  options: .singleSelection, children: ReminderProximity.allCases.map { proximity in
-                UIAction(title: proximity.title, state: location.proximity == proximity ? .on : .off) { [weak self, weak edit] _ in
+            for proximity in ReminderProximity.allCases {
+                var choice = location
+                choice.proximity = proximity
+                let selected = proximity == location.proximity
+                guard selected || location.place.coordinate != nil else { continue }
+                choices.append(UIAction(title: choice.label, image: UIImage(systemName: "mappin"),
+                                        state: selected ? .on : .off) { [weak self, weak edit] _ in
                     guard let self, let edit, inlineEdit === edit else { return }
                     cancelInlineLocationRequest()
                     edit.location?.proximity = proximity
                     updateInlineControls()
-                }
-            }))
+                })
+            }
         }
         return UIMenu(children: [UIMenu(options: .displayInline, children: choices), inlineCustomAction()])
     }
@@ -719,7 +745,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         afterLocationRequest = nil
     }
 
-    private func inlineTagsMenu(for edit: InlineReminderEdit) -> UIMenu {
+    func inlineTagsMenu(for edit: InlineReminderEdit) -> UIMenu {
         let tags = ReminderDetails.tags(from: (edit.tags + all.flatMap {
             detailsStore.details(for: $0.calendarItemIdentifier).tags
         }).joined(separator: ",")).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -1490,26 +1516,32 @@ extension RemindersViewController: UITableViewDelegate, UISearchResultsUpdating,
     }
 
     private func configureReminderCell(_ cell: ReminderCell, reminder: EKReminder, id: String) {
-        var details: [String] = []
-        if let due = ReminderDue(reminder.dueDateComponents) { details.append(due.label) }
-        if let place = reminder.alarms?.compactMap({ $0.structuredLocation?.title }).first { details.append(place) }
-        if scope.listID == nil, let list = reminder.calendar { details.append(list.title) }
-        if let notes = reminder.notes, !notes.isEmpty { details.append(notes) }
         let annotations = detailsStore.details(for: id)
-        if reminder.hasRecurrenceRules { details.append(ReminderRepeat(rules: reminder.recurrenceRules).title) }
-        if annotations.alarmID != nil { details.append(String(localized: "Urgent Alarm")) }
+        let due = ReminderDue(reminder.dueDateComponents)
+        var details = [due?.label].compactMap { $0 }
+        details += scheduleDetails(reminder, due: due, annotations: annotations)
+        if reminder.priority > 0 {
+            let priority = ReminderEditorViewController.priorityName(reminder.priority)
+            details.append(String(localized: "\(priority) priority"))
+        }
+        if scope.listID == nil, let list = reminder.calendar { details.append(list.title) }
         for tag in annotations.tags { details.append("#" + tag) }
         if !annotations.steps.isEmpty {
             let done = annotations.steps.filter(\.isComplete).count
             let total = annotations.steps.count
             details.append(String(localized: "\(done)/\(total) subtasks"))
         }
+        if let host = reminder.url?.host { details.append(host) }
+        if let notes = reminder.notes?.split(whereSeparator: \.isNewline).first {
+            details.append(notes.count > 120 ? String(notes.prefix(120)) + "…" : String(notes))
+        }
         let canEdit = reminder.calendar.allowsContentModifications && !table.isEditing
         let edit: (() -> Void)? = canEdit ? { [weak self] in
             guard let self, let current = rowsByID[id] else { return }
             beginInlineEditing(current)
         } : nil
-        cell.configure(title: reminder.title ?? "", details: details, completed: pendingCompletions[id]?.completed ?? reminder.isCompleted,
+        cell.configure(title: reminder.title ?? "", location: ReminderLocation(reminder: reminder),
+                       details: details, completed: pendingCompletions[id]?.completed ?? reminder.isCompleted,
                        canComplete: canEdit, flagged: annotations.isFlagged, edit: edit) {
             [weak self] in self?.toggleCompletion(id)
         }

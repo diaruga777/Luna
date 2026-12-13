@@ -38,11 +38,11 @@ enum ReminderEarlyAlert: Equatable {
 
 struct ReminderPlace: Equatable {
     let address: String
-    let coordinate: CLLocationCoordinate2D
+    let coordinate: CLLocationCoordinate2D?
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.address == rhs.address && lhs.coordinate.latitude == rhs.coordinate.latitude
-            && lhs.coordinate.longitude == rhs.coordinate.longitude
+        lhs.address == rhs.address && lhs.coordinate?.latitude == rhs.coordinate?.latitude
+            && lhs.coordinate?.longitude == rhs.coordinate?.longitude
     }
 }
 
@@ -54,10 +54,10 @@ struct ReminderLocation: Equatable {
     }
 
     init?(reminder: EKReminder?) {
-        guard let alarm = reminder?.alarms?.first(where: { $0.structuredLocation?.geoLocation != nil }),
-              let location = alarm.structuredLocation, let point = location.geoLocation else { return nil }
+        guard let alarm = reminder?.alarms?.first(where: { $0.structuredLocation != nil }),
+              let location = alarm.structuredLocation else { return nil }
         let name = location.title ?? String(localized: "Selected Location")
-        self.init(place: ReminderPlace(address: name, coordinate: point.coordinate),
+        self.init(place: ReminderPlace(address: name, coordinate: location.geoLocation?.coordinate),
                   proximity: alarm.proximity == .leave ? .leaving : .arriving, radius: location.radius)
     }
 
@@ -65,11 +65,15 @@ struct ReminderLocation: Equatable {
     var proximity: ReminderProximity
     var radius: Double
 
+    var label: String {
+        String(localized: "\(proximity.title): \(place.address)")
+    }
+
     func alarm() throws -> EKAlarm {
-        guard CLLocationCoordinate2DIsValid(place.coordinate) else { throw ReminderProblem.placeNotFound }
+        guard let coordinate = place.coordinate, CLLocationCoordinate2DIsValid(coordinate) else { throw ReminderProblem.placeNotFound }
         guard radius.isFinite, radius >= 0 else { throw ReminderProblem.invalidRadius }
         let structured = EKStructuredLocation(title: place.address)
-        structured.geoLocation = CLLocation(latitude: place.coordinate.latitude, longitude: place.coordinate.longitude)
+        structured.geoLocation = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         structured.radius = radius
         let alarm = EKAlarm()
         alarm.structuredLocation = structured

@@ -4,6 +4,8 @@ final class ReminderCell: UITableViewCell {
     private let marker = UIButton(type: .system)
     private let heading = UILabel()
     private let subtitle = UILabel()
+    private let locationLabel = UILabel()
+    private let locationBadge = UIView()
     private let flag = UIImageView(image: UIImage(systemName: "flag.fill"))
     private let row = UIStackView()
     private lazy var rowBottom = row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6)
@@ -32,10 +34,30 @@ final class ReminderCell: UITableViewCell {
         subtitle.font = .preferredFont(forTextStyle: .footnote)
         subtitle.adjustsFontForContentSizeCategory = true
         subtitle.textColor = .secondaryLabel
-        subtitle.numberOfLines = 2
+        subtitle.numberOfLines = 0
+
+        let pin = UIImageView(image: UIImage(systemName: "mappin.circle.fill"))
+        pin.tintColor = .systemRed
+        pin.setContentCompressionResistancePriority(.required, for: .horizontal)
+        locationLabel.font = .preferredFont(forTextStyle: .subheadline)
+        locationLabel.adjustsFontForContentSizeCategory = true
+        locationLabel.numberOfLines = 0
+        locationBadge.backgroundColor = .tertiarySystemFill
+        locationBadge.layer.cornerRadius = 10
+        let badgeContent = UIStackView(arrangedSubviews: [pin, locationLabel])
+        badgeContent.alignment = .center
+        badgeContent.spacing = 5
+        badgeContent.translatesAutoresizingMaskIntoConstraints = false
+        locationBadge.addSubview(badgeContent)
+        NSLayoutConstraint.activate([
+            badgeContent.topAnchor.constraint(equalTo: locationBadge.topAnchor, constant: 4),
+            badgeContent.bottomAnchor.constraint(equalTo: locationBadge.bottomAnchor, constant: -4),
+            badgeContent.leadingAnchor.constraint(equalTo: locationBadge.leadingAnchor, constant: 6),
+            badgeContent.trailingAnchor.constraint(equalTo: locationBadge.trailingAnchor, constant: -9)
+        ])
         rowTap.delegate = self
         addGestureRecognizer(rowTap)
-        let labels = UIStackView(arrangedSubviews: [heading, subtitle])
+        let labels = UIStackView(arrangedSubviews: [heading, locationBadge, subtitle])
         labels.axis = .vertical
         labels.alignment = .leading
         labels.spacing = 4
@@ -55,11 +77,13 @@ final class ReminderCell: UITableViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(style:reuseIdentifier:)") }
 
-    func configure(title: String, details: [String], completed: Bool, canComplete: Bool,
+    func configure(title: String, location: ReminderLocation?, details: [String], completed: Bool, canComplete: Bool,
                    flagged: Bool, edit: (() -> Void)?, complete: @escaping () -> Void) {
         self.complete = complete
         self.edit = edit
         heading.text = title
+        locationBadge.isHidden = location == nil
+        locationLabel.text = location?.label
         subtitle.text = details.joined(separator: " · ")
         subtitle.isHidden = details.isEmpty
         flag.isHidden = !flagged

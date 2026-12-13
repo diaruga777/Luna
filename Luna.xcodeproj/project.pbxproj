@@ -160,6 +160,8 @@
 		F93AB620C2214228B585BCF9 /* LunaWriterReadAlong in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5700000000000000000017 /* LunaWriterReadAlong */; };
 		FA88FCCD56494F558A0E73CA /* CompanionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C0B597EA884658B6B5D613 /* CompanionController.swift */; };
 		FB950E259D3BCCE8086784D0 /* KeyboardShortcutsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9902E4E5BD4291F7145229C2 /* KeyboardShortcutsController.swift */; };
+		F10C825E0000000000000200 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000100 /* PrivacyInfo.xcprivacy */; };
+		F10C825E0000000000000201 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F10C825E0000000000000101 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -507,6 +509,8 @@
 		FD1D29675F1E44E6894AA4F2 /* CompanionSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionSessions.swift; sourceTree = "<group>"; };
 		FF703AF04B63ED294953F60F /* LunaVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LunaVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		QZ00000000000000000001 /* Luna.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Luna.xcconfig; path = Config/Luna.xcconfig; sourceTree = "<group>"; };
+		F10C825E0000000000000100 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		F10C825E0000000000000101 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -1073,6 +1077,7 @@
 		C9AB4EE4BCCB87307D89635E /* LunaVault */ = {
 			isa = PBXGroup;
 			children = (
+				F10C825E0000000000000100 /* PrivacyInfo.xcprivacy */,
 				3670A2349CD6A977F25C66DB /* VaultAppDelegate.swift */,
 				9F7E05E6C537E303DA866814 /* VaultSceneDelegate.swift */,
 				1B638042DC5E8AB780EF892E /* KindWiring+Vault.swift */,
@@ -1112,6 +1117,7 @@
 		FD2843812F73AFFCF36C5886 /* LunaVaultShare */ = {
 			isa = PBXGroup;
 			children = (
+				F10C825E0000000000000101 /* PrivacyInfo.xcprivacy */,
 				746380049BFBCA632316E778 /* VaultShareViewController.swift */,
 				F10C825E0000000000000003 /* VaultIncomingQueue.swift */,
 			);
@@ -1879,6 +1885,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F10C825E0000000000000200 /* PrivacyInfo.xcprivacy in Resources */,
 				5033112B389C4715AB4C2BA1 /* ShellLicenses in Resources */,
 				5A80AAAB158C791FD6810795 /* Assets.xcassets in Resources */,
 				1C57142196686F86702DD62A /* Localizable.strings in Resources */,
@@ -1896,6 +1903,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F10C825E0000000000000201 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

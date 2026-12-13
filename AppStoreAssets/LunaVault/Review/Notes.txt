@@ -1,8 +1,14 @@
-No account, sign-in or purchase is required. The attached recording shows the built-in demo on a fresh installation.
+No account, sign-in or purchase is required. You can test local features and the built-in demo without installing the Mac companion.
 
 1. On Connect to Your Mac, tap Try Demo. This creates a temporary sample Mac on the device. No pairing code or network access is needed.
 2. Open Projects and preview Field Notes.txt. Return to Browse and search for Reading List. Mac Files shows sample read-only locations.
 3. Open Terminal, then Open Terminal. Tap in the terminal, type ls and press Return. Run ls Projects to see the two documents. The demo uses a local Bash-compatible interpreter. It does not run commands on a remote computer.
 4. For local use outside the demo, choose Not Now on the initial connection screen. You can work with files and run local scripts without pairing.
 
-Live pairing and remote execution require Luna Mac. Open Luna Mac on a Mac, choose a test folder and copy its pairing code. On the same Wi-Fi network, paste the code into Vault, tap Connect, allow local network access and approve the request on the Mac. Open Vault Folder to check the shared files. Run pwd in Terminal to verify remote Bash execution. Mac Files browsing is read-only outside the shared folder. Bash commands run with the Mac user’s permissions.
+To test live pairing, use a test account on an Apple silicon Mac running macOS 15 or later. The private Luna-Mac.zip attachment contains the companion app (Luna Vault.app, shown as Luna Mac). It is Apple Development signed and has not been notarized. If your environment blocks it, the local demo remains available.
+
+1. Unzip and open the Mac app. On iOS, exit the demo through Settings > Exit Demo. On a fresh install, stay on Connect to Your Mac.
+2. Connect both devices to the same Wi-Fi network. Choose Copy Pairing Code on the Mac, paste it into Vault and tap Connect. Allow local network access. If the code expires, choose Show Pairing Code and copy the new code.
+3. Verify the device name on the Mac and choose Allow. This grants file access and command execution as the Mac user to devices sharing that pairing through iCloud Keychain.
+4. Choose Folder on the Mac, select a test folder and add a text file. Open Vault Folder on iOS and preview it. Mac Files browsing outside the shared folder is read-only.
+5. In Terminal, choose Run Bash Script and run pwd to check the result. Choose Forget Connection on the Mac when finished.

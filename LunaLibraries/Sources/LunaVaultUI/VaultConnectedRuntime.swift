@@ -92,6 +92,9 @@ public actor VaultConnectedRuntime: VaultPresentationProviding {
                 local.networkMode = peer.networkMode
                 local.lastConnectedAt = local.lastConnectedAt ?? peer.lastConnectedAt
                 try store.savePeer(local)
+                if existing?.networkMode != peer.networkMode {
+                    await session.applyNetworkMode(peer.networkMode)
+                }
             }
         } else if existing != nil { try store.removePeer() }
         if changesIdentity {

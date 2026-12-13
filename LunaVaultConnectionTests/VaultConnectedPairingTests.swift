@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import os
 import LunaVaultBEP
 import LunaVaultStore
 import LunaVaultSync
@@ -630,6 +631,60 @@ final class VaultConnectedPairingTests: XCTestCase {
         XCTAssertNil(try store.peer())
     }
 
+    func testTailnetHostnameAndLegacyNumericRoutesSurviveSharedCredentials() async throws {
+        let mac = try DeviceID(bytes: Data(repeating: 8, count: 32))
+        let host = VaultPeerAddress.tailscale(host: "mac.example.ts.net", port: 49200)
+        let ip = VaultPeerAddress.tailscale(host: "100.64.1.2", port: 49200)
+        let lan = VaultPeerAddress.tcp(host: "mac.local", port: 49200)
+        let resolver = VaultAddressResolver(lookup: nil, isOnCellular: { false })
+        for addresses in [[host], [host, ip, lan]] {
+            let peer = VaultPeerRecord(deviceID: mac, name: "Mac", networkMode: .tailscaleOnly,
+                                       manualAddresses: addresses, lastConnectedAt: Date())
+            let data = try JSONEncoder().encode(LunaMacCredentials.Pairing(peer: peer))
+            var pairing = try JSONDecoder().decode(LunaMacCredentials.Pairing.self, from: data)
+            let routes = try await resolver.addresses(for: pairing.peer())
+            XCTAssertEqual(routes, addresses.filter { $0 != lan })
+            if addresses.contains(ip) {
+                pairing.tailscaleAddresses = nil
+                let legacy = try await resolver.addresses(for: pairing.peer())
+                XCTAssertEqual(legacy, [ip])
+            }
+        }
+    }
+
+    func testSharedRestrictionRetiresAnExistingLANConnection() async throws {
+        let mac = try VaultDemoMac(temporaryDirectory: directory)
+        let store = try VaultFolderStore(rootURL: mac.phoneRoot)
+        var peer = VaultPeerRecord(deviceID: mac.macID, name: "Mac", manualAddresses: [VaultDemoMac.address],
+                                   folderID: VaultDemoMac.folderID, lastConnectedAt: Date())
+        try store.savePeer(peer)
+        peer.networkMode = .irohOnly
+        let change = VaultSharedConnection(revision: "new", localID: mac.phoneID, dialer: mac, lookup: nil, peer: peer)
+        let enabled = OSAllocatedUnfairLock(initialState: false)
+        let runtime = try VaultConnectedRuntime(store: store, dialer: mac, lookup: nil, localID: mac.phoneID,
+            restoreShared: { enabled.withLock { $0 } ? change : nil })
+        await runtime.reconnect()
+        let before = await runtime.connectionStatus()
+        XCTAssertEqual(before, .connected)
+        enabled.withLock { $0 = true }
+        try await runtime.prepareConnection()
+        let after = await runtime.connectionStatus()
+        XCTAssertEqual(after, .offline)
+        XCTAssertEqual(try store.peer()?.networkMode, .irohOnly)
+    }
+
+    func testRemoteWiFiDefersExtraLANProbesWithoutDroppingRoutes() async throws {
+        let lan = (1...24).map { VaultPeerAddress.tcp(host: "192.168.1." + String($0), port: 49200) }
+        let direct = VaultPeerAddress.iroh(endpoint: String(repeating: "a", count: 64))
+        let tail = VaultPeerAddress.tailscale(host: "mac.example.ts.net", port: 49200)
+        let peer = VaultPeerRecord(deviceID: try DeviceID(bytes: Data(repeating: 2, count: 32)),
+            name: "Mac", manualAddresses: lan + [direct, tail])
+        let resolver = VaultAddressResolver(lookup: nil, isOnCellular: { false })
+        let routes = try await resolver.addresses(for: peer)
+        XCTAssertEqual(Array(routes.prefix(3)), [lan[0], direct, tail])
+        XCTAssertEqual(Array(routes.dropFirst(3)), Array(lan.dropFirst()))
+    }
+
     func testExplicitRoutesSurviveCredentialRestoreAndExcludeOtherAdvertisedRoutes() async throws {
         let mac = try DeviceID(bytes: Data(repeating: 8, count: 32))
         let lan = VaultPeerAddress.tcp(host: "192.168.1.5", port: 49200)
@@ -836,7 +891,9 @@ final class VaultConnectedPairingTests: XCTestCase {
         let store = try VaultFolderStore(rootURL: directory.appendingPathComponent("Phone"))
         let remote = VaultPeerAddress.iroh(endpoint: String(repeating: "a", count: 64))
         try store.savePeer(VaultPeerRecord(deviceID: mac.code.deviceID, name: "Mac",
-            manualAddresses: mac.code.addresses + [remote], folderID: "vault", lastConnectedAt: Date()))
+            manualAddresses: mac.code.addresses + (1...24).map {
+                .tcp(host: "192.168.1." + String($0), port: 49200)
+            } + [remote], folderID: "vault", lastConnectedAt: Date()))
         let session = VaultSyncSession(store: store, dialer: dialer, lookup: nil, localDevice: try transport.identity())
         async let foreground: Void = session.start()
         async let locations = session.browseMac(VaultMacBrowseRequest(.locations))
@@ -1251,6 +1308,7 @@ private actor DelayedDialer: VaultPeerDialing {
     init(transport: LunaVaultGoTransport) { self.transport = transport }
     func dial(_ address: VaultPeerAddress, expecting device: DeviceID) async throws -> any BEPByteStream {
         calls += 1
+        guard case .tcp("127.0.0.1", _) = address else { throw VaultTransportError.notSupported }
         try await Task.sleep(for: .milliseconds(100))
         return try await transport.dial(address, expecting: device)
     }

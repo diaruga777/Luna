@@ -16,6 +16,7 @@ public struct LunaMacCredentials: Codable, Sendable {
         public var addresses: [String]
         // Older clients can decode the original address list and ignore this field.
         public var irohAddresses: [String]?
+        public var tailscaleAddresses: [String]?
         public var folderID: String
         public var folderLabel: String
         public var verifiedAt: Date
@@ -35,12 +36,22 @@ public struct LunaMacCredentials: Codable, Sendable {
                 default: return address.description
                 }
             }
+            tailscaleAddresses = peer.manualAddresses.compactMap {
+                if case .tailscale = $0 { return $0.description }
+                return nil
+            }
             irohAddresses = peer.manualAddresses.filter(\.isIroh).map(\.description)
             folderID = peer.folderID; folderLabel = peer.folderLabel; verifiedAt = verified
         }
         public func peer() throws -> VaultPeerRecord {
+            // Keep the legacy TCP list readable, but recover the type of MagicDNS
+            // names only when the credential explicitly identifies them as tailnet routes.
+            let typed = Set((tailscaleAddresses ?? []).compactMap(VaultPeerAddress.init(syncthingURL:)))
             let parsed = try addresses.map { value -> VaultPeerAddress in
                 guard let address = VaultPeerAddress(syncthingURL: value) else { throw LunaMacCredentialError.invalid }
+                if case let .tcp(host, port) = address, typed.contains(.tailscale(host: host, port: port)) {
+                    return .tailscale(host: host, port: port)
+                }
                 return address
             }
             let remote = (irohAddresses ?? []).compactMap(VaultPeerAddress.init(syncthingURL:))

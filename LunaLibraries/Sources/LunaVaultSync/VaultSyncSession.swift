@@ -84,6 +84,7 @@ public actor VaultSyncSession: BEPConnectionDelegate {
     private var startTask: Task<Void, Error>?
     private var startGeneration: UInt64 = 0
     private var connection: BEPConnection?
+    private var activeAddress: VaultPeerAddress?
     private var state: VaultSyncSessionState = .idle
     private var receivedInitialIndex = false
     private var offeredFolders: [VaultRemoteFolder] = []
@@ -136,6 +137,12 @@ public actor VaultSyncSession: BEPConnectionDelegate {
         try await task.value
     }
 
+    /// A dial in progress may still have candidates from the previous mode.
+    public func applyNetworkMode(_ mode: VaultNetworkMode) async {
+        guard startTask != nil || activeAddress.map({ !mode.allows($0) }) == true else { return }
+        await stop(reason: "Mac connection preference changed")
+    }
+
     private func openConnection(forceLookup: Bool) async throws {
         try Task.checkCancellation()
         await closeConnection(reason: "Reconnect")
@@ -167,6 +174,7 @@ public actor VaultSyncSession: BEPConnectionDelegate {
                 let candidate = BEPConnection(stream: stream, peerDevice: peer.deviceID,
                                               localHello: hello, delegate: self)
                 announcedClients.removeAll()
+                activeAddress = address
                 connection = candidate
                 await setState(peer.isFolderAccepted ? .syncing : .awaitingFolder)
                 let hello = try await candidate.start()
@@ -179,7 +187,20 @@ public actor VaultSyncSession: BEPConnectionDelegate {
                     // The Mac may send a LAN-only hello while its Iroh listener restarts.
                     let replacesIroh = routes.contains(where: \.isIroh)
                     let manual = current.manualAddresses.filter { !replacesIroh || !$0.isIroh }
-                    current.manualAddresses = (routes + manual).filter { seen.insert($0).inserted }.prefix(24).map { $0 }
+                    let combined = (routes + manual).filter { seen.insert($0).inserted }
+                    // Reserve space for remote routes before truncating old LAN hints.
+                    let remote = combined.filter {
+                        if case .tailscale = $0.classifyingTailscaleIP { return true }
+                        return $0.isIroh
+                    }
+                    let reserved = Set(remote.sorted { $0.isIroh && !$1.isIroh }.prefix(24))
+                    var remaining = 24 - reserved.count
+                    current.manualAddresses = combined.filter {
+                        if reserved.contains($0) { return true }
+                        guard remaining > 0 else { return false }
+                        remaining -= 1
+                        return true
+                    }
                     try store.savePeer(current)
                     let hasIroh = current.manualAddresses.contains(where: \.isIroh)
                     Self.log.notice("Saved Mac routes with direct Iroh available: \(hasIroh, privacy: .public)")
@@ -193,9 +214,13 @@ public actor VaultSyncSession: BEPConnectionDelegate {
                 }
                 // A successful write is not an acknowledgement from the Mac.
                 // The first accepted index below establishes connection readiness.
+                await resolver.succeeded(address, for: peer.deviceID)
+                try Task.checkCancellation()
                 Self.log.notice("Mac handshake completed over \(route, privacy: .public)")
                 return
             } catch {
+                try Task.checkCancellation()
+                await resolver.failed(address, for: peer.deviceID)
                 try Task.checkCancellation()
                 Self.log.notice("Mac connection failed over \(route, privacy: .public): \(String(describing: error), privacy: .private)")
                 if let transportError = error as? VaultTransportError, transportError == .localNetworkDenied, addresses.count == 1 {
@@ -605,6 +630,7 @@ public actor VaultSyncSession: BEPConnectionDelegate {
     public func connection(_ connection: BEPConnection, didCloseWith error: Error?) async {
         guard self.connection === connection else { return }
         self.connection = nil
+        activeAddress = nil
         receivedInitialIndex = false
         servedBlockOffsets.removeAll()
         sentBytes.removeAll()
@@ -625,6 +651,7 @@ public actor VaultSyncSession: BEPConnectionDelegate {
     private func closeConnection(reason: String) async {
         let old = connection
         connection = nil
+        activeAddress = nil
         receivedInitialIndex = false
         servedBlockOffsets.removeAll()
         sentBytes.removeAll()

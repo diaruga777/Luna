@@ -1,19 +1,27 @@
 # Luna Music listing artwork
 
-Generated with the built-in image generator. The lead cover is m0. Each grid is split left to right, top to bottom.
+Original generated covers and fictional interview portraits. The grids run left to right, top to bottom. The lead interview uses the show cover in Now Playing and the notification.
 
-## Clair de lune (m0)
+## Classical music
 
-Square full bleed classical album cover for Claude Debussy's Clair de lune. A luminous enormous pale apricot full moon reflecting in an ultramarine lake in a mountain valley, a tiny ivory sailboat on rippled water beneath the moon, inky navy pines silhouetted at edges, layers of misty cobalt distant mountains receding into a dreamy violet sky. Exquisite Japanese woodblock meets vintage European travel print, tactile paper grain, poetic and luxurious. Crisp striking graphic silhouette, vivid saturated blue and coral. Set the word "DEBUSSY" in beautifully spaced refined cream serif capitals at top, with "Clair de lune" in smaller elegant italic serif below, both against dark sky, ample safe margins. No other words, logos, borders or mockup. Album cover itself, 1:1.
+The lead jacket (m0) pairs gold-lit piano keys and midnight blue shadows with ivory type for Claude Debussy’s Clair de lune from Suite bergamasque.
 
-## Classical albums (m1–m9)
+| Cover | Instrument | Composer | Work |
+| --- | --- | --- | --- |
+| m1 | Red violin | Antonio Vivaldi | Spring, RV 269, from The Four Seasons |
+| m2 | Amber cello | Johann Sebastian Bach | Prelude from Cello Suite No. 1, BWV 1007 |
+| m3 | Lavender piano | Erik Satie | Gymnopédie No. 1 |
+| m4 | Monochrome keys | Frédéric Chopin | Nocturne in E-flat major, Op. 9 No. 2 |
+| m5 | Gold trumpet | Georges Bizet | Habanera from Carmen |
+| m6 | Cello on turquoise | Camille Saint-Saëns | The Swan from The Carnival of the Animals |
+| m7 | Violin scroll | Wolfgang Amadeus Mozart | Eine kleine Nachtmusik, K. 525 |
+| m8 | French horn | Antonín Dvořák | Largo from Symphony No. 9, From the New World |
+| m9 | Ivory piano | Maurice Ravel | Pavane pour une infante défunte |
 
-Generate a square texture atlas for a music app, exactly 3 columns by 3 rows, 9 square full bleed classical record covers touching each other edge to edge. Absolutely no gutters, margins, frames, mockups, spacing or corner rounding. Each square contains a DIFFERENT artwork and only ONE word in clear large typography, the composer's surname. Varied art directions, vivid contrasts, beautiful editorial graphic design in each. Row 1: "VIVALDI" red poppies in sunny spring meadow oil painting, "BACH" black and gold modernist cello cut paper, "SATIE" lavender minimalist architecture pink stairs and arch. Row 2: "CHOPIN" black and white grand piano photograph, "BIZET" bold scarlet flamenco dress on black poster, "SAINT-SAËNS" elegant white swan on turquoise water. Row 3: "MOZART" cobalt and white playful rococo porcelain patterns, "DVOŘÁK" ochre desert mesas vintage screenprint, "RAVEL" art deco gold peacock feathers on dark jade. Strict equal 3x3 square grid.
+## Podcast shows
 
-## Podcast shows (p0–p8)
+Each square has distinct typography and a single strong image. After the Cut uses a warm studio portrait. Past Tense features a classical bust, Cold Trail a fingerprint, Test Bench headphones, Match Point a tennis ball, Rest Days waves, Money Talk a banknote collage, Odd Orbit an astronaut and The Pass a restaurant kitchen.
 
-Generate a square texture atlas for a podcast app. Exactly 3 columns by 3 rows of touching edge-to-edge full bleed SQUARE podcast cover designs. NO margins, NO gutters, NO frames, NO mockups or corner rounding, straight grid. Nine professionally art-directed, highly contrasting, distinct fun podcast brands with clear large unique typography readable at small sizes. Only words per tile are the exact show title. Row 1 left "Odd Orbit" retro cartoon orange astronaut floating among stars against purple, center "Crumb Theory" huge playful burgundy letters with a croissant on butter yellow, right "Understory Radio" white condensed lettering over deep emerald fern macro photography. Row 2 left "The Last Carriage" teal noir mystery night train, center "Bench Talk" pink bold type on red with a tennis ball, right "Deep Blue Dispatch" aqua vintage whale illustration. Row 3 left "Clay Days" terracotta pottery cartoon on warm peach, center "Frame by Frame" black and yellow graphic cinema clapperboard, right "Side Quest Club" cute pixel art game controller on bright mint. Strict equal 3x3 grid.
+## After the Cut
 
-## Odd Orbit episodes (e0–e8)
-
-Square 3x3 texture atlas. Nine exactly equal square episode illustrations for the same fictional astronomy podcast, touching edge to edge with NO borders, gutters, margins, text, lettering, symbols, labels or numbers. Vintage space age science comic art, dramatic simple silhouettes, bold screenprinted textures. Brightly colored, great contrast against starry space backgrounds. Each of 9 tiles has one large central subject, a different color scheme. Top row from left: dazzling orange Saturn with thin bright rings, enormous glowing cyan comet streaking across a violet sky, blood red planet Mars with tiny rover. Middle: vibrant pink and blue spiral galaxy, a silver satellite with solar panels against deep blue, orange eclipse in black sky. Bottom: green aurora over icy mountains, a playful retro red rocket, a yellow sun with flares. Strict 3x3 grid.
+The episode grid shows fictional actors and filmmakers in conversation against red, teal and amber studio backgrounds. The guests in order are Liv Vale, Ed Nolan, Nia Beck, Tom Lyle, Kit Lane, Evan Park, Ruth York, Mal Reed and June Moss.

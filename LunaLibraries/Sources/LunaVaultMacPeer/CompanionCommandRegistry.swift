@@ -71,15 +71,23 @@ public struct CompanionCommandRegistry: Sendable {
         }
     }
 
-    func prepare(_ command: String) throws -> Invocation {
-        guard command.utf8.count <= 4096, !command.utf8.contains(0) else {
-            throw VaultMacCommand.Failure("The Mac command is too long or invalid.")
-        }
-        let parts = command.split(whereSeparator: \.isWhitespace)
-        guard let name = parts.first, let handler = handlers[String(name)] else {
+    func prepare(_ command: String, arguments: [String] = []) throws -> Invocation {
+        guard let invocation = try prepareIfRegistered(command, arguments: arguments) else {
             throw VaultMacCommand.Failure("Unknown Mac command.")
         }
-        return try handler(parts.dropFirst().map(String.init))
+        return invocation
+    }
+
+    /// Only an unknown first word allows Bash fallback. A registered handler
+    /// owns the input even if its arguments fail validation.
+    func prepareIfRegistered(_ command: String, arguments: [String] = []) throws -> Invocation? {
+        let parts = command.split(whereSeparator: \.isWhitespace)
+        guard let name = parts.first, let handler = handlers[String(name)] else { return nil }
+        guard command.utf8.count + arguments.reduce(0, { $0 + 1 + $1.utf8.count }) <= 4096,
+              !command.utf8.contains(0), !arguments.contains(where: { $0.utf8.contains(0) }) else {
+            throw VaultMacCommand.Failure("The Mac command is too long or invalid.")
+        }
+        return try handler(parts.dropFirst().map(String.init) + arguments)
     }
 }
 #endif

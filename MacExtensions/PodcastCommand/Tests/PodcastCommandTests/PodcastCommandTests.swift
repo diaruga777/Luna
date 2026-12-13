@@ -37,7 +37,7 @@ final class PodcastCommandTests: XCTestCase {
         let service = CompanionPodcasts.shared
         var registry = CompanionCommandRegistry()
         PodcastCommand.register(in: &registry, audio: audio)
-        let invoke = try registry.prepare("podcast https://youtu.be/dQw4w9WgXcQ")
+        let invoke = try XCTUnwrap(registry.prepareIfRegistered("podcast https://youtu.be/dQw4w9WgXcQ"))
         let job = UUID()
         let download = Task { try await invoke(.init(id: job, root: root, report: { _ in })) }
         defer { download.cancel() }

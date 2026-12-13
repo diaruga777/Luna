@@ -7,6 +7,100 @@ import XCTest
 final class CommandTests: XCTestCase {
     private typealias Command = VaultMacCommand
 
+    func testAutomaticCommandPrefersRegisteredNameAndKeepsValidationErrors() async throws {
+        var commands = CompanionCommandRegistry()
+        commands.register("echo", parse: { words in
+            guard words.count == 1 else { throw Command.Failure("Expected one argument.") }
+            return words[0]
+        }) { word, _ in .init(text: "Registered " + word) }
+        let fixture = try await Fixture(registry: commands)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+
+        for manifest in [
+            Command.Manifest(script: "  echo\thello\n", arguments: [], inputs: [], outputs: []),
+            Command.Manifest(script: "echo", arguments: ["hello"], inputs: [], outputs: [])
+        ] {
+            let id = UUID()
+            let reserve = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+            XCTAssertNil(reserve.error)
+            let conflict = try await fixture.control(.reserve(id, manifest), on: peer)
+            XCTAssertNotNil(conflict.error)
+            _ = try await fixture.control(.submit(id), on: peer)
+            let done = try await finished(id, fixture: fixture, on: peer)
+            XCTAssertEqual(done.state, .succeeded)
+            XCTAssertEqual(done.resultText, "Registered hello")
+            XCTAssertEqual(done.console, "")
+            let duplicate = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+            XCTAssertEqual(duplicate.job?.state, .succeeded)
+        }
+
+        let invalid = Command.Manifest(script: "echo too many", arguments: [], inputs: [], outputs: [])
+        let rejected = try await fixture.control(.reserveAutomatic(UUID(), invalid), on: peer)
+        XCTAssertEqual(rejected.error, "Expected one argument.")
+        let withOutput = Command.Manifest(script: "echo hello", arguments: [], inputs: [], outputs: ["out"])
+        let unsupported = try await fixture.control(.reserveAutomatic(UUID(), withOutput), on: peer)
+        XCTAssertNotNil(unsupported.error)
+
+        // The explicit Bash composer bypasses the registry even for the same name.
+        let bash = try await submit(invalid, fixture: fixture, on: peer)
+        let result = try await finished(bash, fixture: fixture, on: peer)
+        XCTAssertEqual(result.finalLine, "too many")
+    }
+
+    func testAutomaticBashMovesRelativeFileAndCollectsItFromVault() async throws {
+        var commands = CompanionCommandRegistry()
+        commands.register("m", parse: { $0 }) { _, _ in .init(text: "Wrong name") }
+        let fixture = try await Fixture(registry: commands)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        for path in ["some/path", "other/path"] {
+            try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent(path),
+                                                    withIntermediateDirectories: true)
+        }
+        let contents = Data("move me".utf8)
+        let source = fixture.root.appendingPathComponent("some/path/file")
+        try contents.write(to: source)
+        let manifest = Command.Manifest(script: """
+            mv some/path/file other/path/filename || exit 1
+            printf '%s' "$1" > "$LUNA_RESULT_TEXT"
+            echo other/path/filename
+            """, arguments: ["moved one"], inputs: [], outputs: [])
+        let id = UUID()
+        let reserve = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        XCTAssertNil(reserve.error)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let done = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded, done.console)
+        XCTAssertEqual(done.resultText, "moved one")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try Data(contentsOf: fixture.root.appendingPathComponent("other/path/filename")), contents)
+        let artifact = try XCTUnwrap(done.artifacts.first)
+        let bytes = try await fixture.read(artifact, job: id, on: peer)
+        XCTAssertEqual(bytes, contents)
+    }
+
+    func testAutomaticScriptWithFileSlotsKeepsPrivateWorkspace() async throws {
+        let fixture = try await Fixture()
+        let data = Data("input".utf8)
+        let input = Command.Input(id: UUID(), path: "in", size: Int64(data.count), digest: SHA256Digest.hash(data))
+        let peer = try await fixture.connect(CommandTestInputs(files: [input.id: data]))
+        defer { peer.phone.stream.close() }
+        let manifest = Command.Manifest(script: """
+            test -f ./script.bash || exit 1
+            cp "$LUNA_INPUT_1" "$LUNA_OUTPUT_1"
+            """, arguments: [], inputs: [input], outputs: ["out"])
+        let id = UUID()
+        let reserve = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        XCTAssertNil(reserve.error)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let done = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded, done.console)
+        let artifact = try XCTUnwrap(done.artifacts.first)
+        let bytes = try await fixture.read(artifact, job: id, on: peer)
+        XCTAssertEqual(bytes, data)
+    }
+
     func testNamedCommandRejectsShellInputAndCannotBecomeShellJob() async throws {
         var commands = CompanionCommandRegistry()
         commands.register("echo", parse: { $0 }) { arguments, _ in
@@ -119,6 +213,7 @@ final class CommandTests: XCTestCase {
         first.delegate.startServing(first.mac)
         let probe = try await fixture.control(.probe, on: first)
         XCTAssertEqual(probe.generation, fixture.generation)
+        XCTAssertEqual(probe.supportsAutomaticCommands, true)
         let reserve = try await fixture.control(.reserve(job, manifest), on: first)
         XCTAssertEqual(reserve.job?.state, .uploading)
         let altered = Command.Manifest(script: "exit", arguments: [], inputs: [], outputs: [])

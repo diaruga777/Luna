@@ -13,7 +13,7 @@ enum CompanionCommandArtifacts {
         var limited = false
     }
 
-    static func collect(files: CompanionCommandFiles, manifest: Command.Manifest,
+    static func collect(files: CompanionCommandFiles, manifest: Command.Manifest, cwd: URL,
                         finalLine: String, available: Int64) -> Collection {
         var result = Collection()
         var remaining = available
@@ -53,7 +53,6 @@ enum CompanionCommandArtifacts {
             catch { result.missing.append(path); result.limited = true }
         }
 
-        let cwd = files.url.appendingPathComponent("work", isDirectory: true)
         for path in candidates(in: finalLine).prefix(32) {
             guard !Task.isCancelled, let url = fileURL(path, cwd: cwd),
                   let input = try? openCandidate(url, files: files) else { continue }

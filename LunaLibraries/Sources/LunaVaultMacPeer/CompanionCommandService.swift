@@ -14,8 +14,14 @@ public actor CompanionCommandService {
         var manifest: Command.Manifest
         var snapshot: Command.Snapshot
         var deleted = false
+        var automatic: Bool?
         var namedCommand: Bool?
         var locations: [UUID: CompanionCommandRegistry.Location]?
+
+        var mode: Mode {
+            if automatic == true { return .automatic }
+            return namedCommand == true ? .named : .bash
+        }
     }
 
     private struct Run {
@@ -61,7 +67,9 @@ public actor CompanionCommandService {
             let request = try Command.Request(wire: wire)
             if case .probe = request.operation {
                 sweep()
-                var reply = Command.Reply(); reply.generation = generation
+                var reply = Command.Reply()
+                reply.generation = generation
+                reply.supportsAutomaticCommands = true
                 return .success(try JSONEncoder().encode(reply))
             }
             guard request.generation == generation else { throw Command.Failure("The Mac connection has changed.") }
@@ -85,11 +93,11 @@ public actor CompanionCommandService {
         case .probe: break
         case .reserve(let id, let manifest):
             reply.job = try reserve(key(id), manifest: manifest)
+        case .reserveAutomatic(let id, let manifest):
+            reply.job = try reserve(key(id), manifest: manifest, mode: .automatic, vaultRoot: vaultRoot)
         case .reserveNamed(let id, let command):
-            guard vaultRoot != nil else { throw Command.Failure("Select a folder in Luna Mac first.") }
-            _ = try registry.prepare(command)
             let manifest = Command.Manifest(script: command, arguments: [], inputs: [], outputs: [])
-            reply.job = try reserve(key(id), manifest: manifest, named: true)
+            reply.job = try reserve(key(id), manifest: manifest, mode: .named, vaultRoot: vaultRoot)
         case .submit(let id):
             let key = key(id)
             let record = try load(key)
@@ -103,7 +111,12 @@ public actor CompanionCommandService {
                     reply.job = try load(key).snapshot
                     break
                 }
-                uploads[key] = Task { await self.stage(key, record: record, connection: connection, authorized: authorized, paired: paired) }
+                let directory = record.automatic == true && record.manifest.inputs.isEmpty && record.manifest.outputs.isEmpty
+                    ? vaultRoot : nil
+                uploads[key] = Task {
+                    await self.stage(key, record: record, connection: connection, authorized: authorized,
+                                     paired: paired, directory: directory)
+                }
             }
             reply.job = snapshot(key, from: record)
         case .status(let id):
@@ -212,12 +225,29 @@ public actor CompanionCommandService {
         return data
     }
 
-    private func reserve(_ key: Key, manifest: Command.Manifest, named: Bool = false) throws -> Command.Snapshot {
+    private enum Mode { case bash, named, automatic }
+
+    private func reserve(_ key: Key, manifest: Command.Manifest, mode: Mode = .bash,
+                         vaultRoot: URL? = nil) throws -> Command.Snapshot {
         try manifest.validate()
         if FileManager.default.fileExists(atPath: url(key).appendingPathComponent("job.json").path) {
             let existing = try load(key)
-            guard existing.manifest == manifest, (existing.namedCommand == true) == named else { throw Command.Failure("This command ID already has different inputs.") }
+            guard existing.manifest == manifest, existing.mode == mode else {
+                throw Command.Failure("This command ID already has different inputs.")
+            }
             return snapshot(key, from: existing)
+        }
+        var named = false
+        if mode != .bash {
+            named = try registry.prepareIfRegistered(manifest.script, arguments: manifest.arguments) != nil
+            if named {
+                guard vaultRoot != nil else { throw Command.Failure("Select a folder in Luna Mac first.") }
+                guard manifest.inputs.isEmpty, manifest.outputs.isEmpty else {
+                    throw Command.Failure("Remove input files and output paths to run this Mac command.")
+                }
+            } else if mode == .named {
+                throw Command.Failure("Unknown Mac command.")
+            }
         }
         sweep()
         let entries = directories(generationURL(key.generation))
@@ -230,14 +260,15 @@ public actor CompanionCommandService {
         }
         try makeDirectory(url(key).deletingLastPathComponent())
         try makeDirectory(url(key))
-        let record = Record(manifest: manifest, snapshot: .init(id: key.id), namedCommand: named ? true : nil)
+        let record = Record(manifest: manifest, snapshot: .init(id: key.id),
+                            automatic: mode == .automatic ? true : nil, namedCommand: named ? true : nil)
         try save(record, key: key)
         return record.snapshot
     }
 
     private func startNamed(_ key: Key, record initial: Record, vaultRoot: URL,
                             paired: @escaping @Sendable () -> Bool) throws {
-        let command = try registry.prepare(initial.manifest.script)
+        let command = try registry.prepare(initial.manifest.script, arguments: initial.manifest.arguments)
         var record = initial
         record.snapshot.state = .running
         try save(record, key: key)
@@ -292,7 +323,7 @@ public actor CompanionCommandService {
 
     private func stage(_ key: Key, record initial: Record, connection: BEPConnection,
                        authorized: @escaping @Sendable () -> Bool,
-                       paired: @escaping @Sendable () -> Bool) async {
+                       paired: @escaping @Sendable () -> Bool, directory: URL?) async {
         defer { uploads[key] = nil }
         var record = initial
         do {
@@ -301,7 +332,7 @@ public actor CompanionCommandService {
                 try await receive(input, key: key, files: files, connection: connection, authorized: authorized)
             }
             for path in record.manifest.outputs { try files.parent(of: "work/outputs/" + path, create: true) { _, _ in } }
-            // Even jobs with no attachments have a private launch directory.
+            // Keep the script and managed files private regardless of the launch directory.
             let script = try files.openFile("work/script.bash", flags: O_CREAT | O_TRUNC | O_WRONLY, createParent: true)
             try script.write(contentsOf: Data(record.manifest.script.utf8))
             try script.close()
@@ -311,7 +342,7 @@ public actor CompanionCommandService {
             record.snapshot.state = .accepted
             record.snapshot.message = nil
             try save(record, key: key)
-            start(key, record: record, files: files, paired: paired)
+            start(key, record: record, files: files, paired: paired, directory: directory)
         } catch {
             guard var current = try? load(key), current.snapshot.state == .uploading,
                   paired(), !(error is CancellationError) else { return }
@@ -372,24 +403,25 @@ public actor CompanionCommandService {
     }
 
     private func start(_ key: Key, record initial: Record, files: CompanionCommandFiles,
-                       paired: @escaping @Sendable () -> Bool) {
+                       paired: @escaping @Sendable () -> Bool, directory: URL?) {
         var record = initial
         do {
             guard paired() else { throw Command.Failure("The Mac connection has changed.") }
-            let cwd = files.url.appendingPathComponent("work", isDirectory: true)
-            var bindings = ["LUNA_RESULT_TEXT": cwd.appendingPathComponent("result.txt").path]
+            let workspace = files.url.appendingPathComponent("work", isDirectory: true)
+            let cwd = directory ?? workspace
+            var bindings = ["LUNA_RESULT_TEXT": workspace.appendingPathComponent("result.txt").path]
             for (slot, input) in record.manifest.inputs.enumerated() {
-                bindings["LUNA_INPUT_\(slot + 1)"] = cwd.appendingPathComponent("inputs/" + input.path).path
+                bindings["LUNA_INPUT_\(slot + 1)"] = workspace.appendingPathComponent("inputs/" + input.path).path
             }
             for (slot, output) in record.manifest.outputs.enumerated() {
-                bindings["LUNA_OUTPUT_\(slot + 1)"] = cwd.appendingPathComponent("outputs/" + output).path
+                bindings["LUNA_OUTPUT_\(slot + 1)"] = workspace.appendingPathComponent("outputs/" + output).path
             }
             let console = try CompanionCommandConsole(files: files)
             // The durable claim precedes spawning. Recovery never retries a
             // claim whose shell may already have performed a side effect.
             record.snapshot.state = .running
             try save(record, key: key)
-            let process = try CompanionCommandProcess.command(script: cwd.appendingPathComponent("script.bash"),
+            let process = try CompanionCommandProcess.command(script: workspace.appendingPathComponent("script.bash"),
                 arguments: record.manifest.arguments, cwd: cwd, bindings: bindings)
             runs[key] = Run(process: process, console: console)
             if !paired() { stop(key, reason: .cancelled) }
@@ -409,7 +441,7 @@ public actor CompanionCommandService {
                 }
                 let exit = await process.drain { console.append(stream: $0, data: $1) }
                 watchdog.cancel()
-                await self.finish(key, manifest: manifest, files: files, exit: exit)
+                await self.finish(key, manifest: manifest, files: files, cwd: cwd, exit: exit)
             }
         } catch {
             record.snapshot.state = .failed
@@ -426,7 +458,7 @@ public actor CompanionCommandService {
     }
 
     private func finish(_ key: Key, manifest: Command.Manifest, files: CompanionCommandFiles,
-                        exit: CompanionCommandProcess.Exit) async {
+                        cwd: URL, exit: CompanionCommandProcess.Exit) async {
         defer {
             runs[key] = nil
             for name in ["work", "incoming"] { try? FileManager.default.removeItem(at: files.url.appendingPathComponent(name)) }
@@ -440,7 +472,7 @@ public actor CompanionCommandService {
         let last = record.snapshot.finalLine
         let available = min(Command.fileLimit, freeSpace())
         let collectionTask = Task.detached(priority: .utility) {
-            CompanionCommandArtifacts.collect(files: files, manifest: manifest, finalLine: last, available: available)
+            CompanionCommandArtifacts.collect(files: files, manifest: manifest, cwd: cwd, finalLine: last, available: available)
         }
         let collection = await withTaskCancellationHandler {
             await collectionTask.value

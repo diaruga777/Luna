@@ -1,0 +1,8 @@
+No account, sign-in or purchase is required. The attached recording shows the built-in demo on a fresh installation.
+
+1. On Connect to Your Mac, tap Try Demo. This creates a temporary sample Mac on the device. No pairing code or network access is needed.
+2. Open Projects and preview Field Notes.txt. Return to Browse and search for Reading List. Mac Files shows sample read-only locations.
+3. Open Terminal, then Open Terminal. Tap in the terminal, type ls and press Return. Run ls Projects to see the two documents. The demo uses a local Bash-compatible interpreter. It does not run commands on a remote computer.
+4. For local use outside the demo, choose Not Now on the initial connection screen. You can work with files and run local scripts without pairing.
+
+Live pairing and remote execution require Luna Mac. Open Luna Mac on a Mac, choose a test folder and copy its pairing code. On the same Wi-Fi network, paste the code into Vault, tap Connect, allow local network access and approve the request on the Mac. Open Vault Folder to check the shared files. Run pwd in Terminal to verify remote Bash execution. Mac Files browsing is read-only outside the shared folder. Bash commands run with the Mac user’s permissions.

@@ -1,0 +1,6 @@
+{
+  "promotionalText": "Left a file on your Mac? Find it from your iPhone, keep a copy for the flight or run a Bash script while you’re away.",
+  "description": "Luna Vault brings your Mac’s files and terminal to your iPhone and iPad. Pair with Luna Mac to reach your computer, or work with local files and a Bash-compatible shell on your device. No Luna account required.\n\nFind a file by a phrase you remember. Vault searches file names and the contents of supported documents in your shared folder. Import files and folders, keep local copies for offline use and check on transfers.\n\nNeed something outside that folder? Browse the rest of your Mac in read-only mode, wherever Luna Mac has permission. Preview a document or stream a video without downloading the whole file first.\n\nOpen a terminal, run a Bash script with arguments and files, or use Shortcuts to repeat a task. Come back to your command history to check the result.\n\nRemote access requires Luna Mac running on a reachable Mac. Approve the pairing on your Mac and only run commands you trust. You can try Vault with sample files before connecting.",
+  "keywords": "terminal,remote,shell,search,sync,offline,documents,transfer,shortcuts,script,folder,preview",
+  "supportUrl": "https://luna-site-bm6.pages.dev/support/vault/"
+}

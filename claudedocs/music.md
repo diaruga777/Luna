@@ -176,8 +176,16 @@ widget use the family App Group for a small, separate music state snapshot.
 
 The UI uses native UIKit navigation search, sheets, controls and iOS 26 Liquid
 Glass for floating playback controls. The mini player grows from 56 points to fit
-Dynamic Type and opens the selected surface's full-screen player with
-UIKit's interactive zoom transition; artwork changes use a brief dissolve.
+Dynamic Type. When switching libraries the outgoing circular button shrinks into
+the shifting bar and the other button emerges on the opposite side. Playback
+still takes priority over browsing when choosing the bar's contents.
+
+Both players use PlayerTransition for presentation, the close button and
+interactive dismissal. A single artwork view travels between the two sizes as
+the player rounds into the bar. Drag down over the expanded player or a queue
+at its top to dismiss. Dragging the compact header restores the large artwork.
+The music player no longer has a separate Podcasts button. External queue
+changes still replace the presented player.
 List typography, artwork sizes, collection headers and search typography follow
 the supplied Apple Music references while retaining Dynamic Type.
 
@@ -191,7 +199,7 @@ queue header to restore artwork. Shuffle and repeat have filled selected states,
 VoiceOver values, and a distinct repeat-one symbol. Queue rows retain reordering;
 long-press a row to remove it. The top grabber is also an accessible close button.
 Transitions honor Reduce Motion (queue switches immediately and the full-screen
-player uses the system's standard modal presentation). Apple Music's private UI,
+player fades in place). Apple Music's private UI,
 catalog lyrics, Sing, AutoMix and download-management interfaces are not
 available through this implementation. iOS supplies its standard Now Playing
 controls on the Lock Screen, Control Center and CarPlay from the same MediaPlayer

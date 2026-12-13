@@ -705,6 +705,23 @@ final class MusicForegroundTests: XCTestCase {
         }
     }
 
+    func testDownwardDragDismissesBothPlayers() {
+        dismissRootSearch()
+        for surface in ["music", "podcasts"] {
+            if surface == "podcasts" { app.buttons["media.library.podcasts"].tap() }
+            for queue in [true, false] {
+                app.buttons["Open Now Playing"].tap()
+                let toggle = app.buttons["\(surface).playback.queueButton"]
+                XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+                if toggle.isSelected != queue { toggle.tap() }
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.35))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.82))
+                start.press(forDuration: 0.05, thenDragTo: end)
+                XCTAssertTrue(toggle.waitForNonExistence(timeout: 4))
+            }
+        }
+    }
+
     func testPlayerQueueKeepsControlsVisibleAndShowsPlaybackModes() {
         app.open(URL(string: "lunamusic://queue")!)
         XCTAssertTrue(app.otherElements["music.playback.queue"].waitForExistence(timeout: 5))
@@ -712,7 +729,7 @@ final class MusicForegroundTests: XCTestCase {
         let play = app.buttons["Play"]
         let volume = app.otherElements["music.playback.volume"]
         XCTAssertTrue(queueButton.isHittable)
-        XCTAssertTrue(app.buttons["Switch to Podcasts"].exists)
+        XCTAssertFalse(app.buttons["media.playback.switchQueue"].exists)
         XCTAssertTrue(play.isHittable)
         let playbackFrame = play.frame
         let shuffle = app.buttons["Shuffle"]

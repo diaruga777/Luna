@@ -71,9 +71,12 @@ import LunaMusicCore
         container.dismiss(animated: false) {
             let destination: UIViewController
             if MediaPlaybackCoordinator.shared.active == .podcasts {
-                destination = UINavigationController(rootViewController: PodcastPlayerViewController(showQueue: queue))
-            } else { destination = MusicPlayerViewController(showQueue: queue) }
-            destination.modalPresentationStyle = .fullScreen
+                destination = PodcastPlayerViewController(showQueue: queue).playerContainer()
+            } else {
+                let music = MusicPlayerViewController(showQueue: queue)
+                music.playerTransition.configure(music)
+                destination = music
+            }
             presenter.present(destination, animated: false)
         }
         return true

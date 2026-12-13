@@ -78,7 +78,7 @@ extension Notification.Name {
             guard let self else { completeSwitch(); return }
             // Avoid a crossfade gap between the outgoing and incoming keyboard
             // owners. UIKit installs the new navigation search on the next turn.
-            self.replaceStack(destination, animated: animated && !keepsSearchFocus) { [weak self] in
+            self.replaceStack(destination, animated: animated) { [weak self] in
                 guard let self, let owner = self.topViewController else { completeSwitch(); return }
                 owner.loadViewIfNeeded()
                 let incomingRootSearch = self.visibleRootSearch
@@ -133,9 +133,58 @@ extension Notification.Name {
         let root: UIViewController = destination == .music ? music : podcasts
         // Replacing the root avoids a misleading Back button between surfaces.
         let update = { self.setViewControllers(stack.isEmpty ? [root] : stack, animated: false) }
-        if animated && !UIAccessibility.isReduceMotionEnabled {
-            UIView.transition(with: view, duration: 0.25, options: [.transitionCrossDissolve, .allowAnimatedContent], animations: update, completion: { _ in completion() })
-        } else { update(); completion() }
+        guard animated, !UIAccessibility.isReduceMotionEnabled, view.window != nil,
+              let old = topViewController as? MusicScreenViewController,
+              let contents = old.mini.contentView.snapshotView(afterScreenUpdates: false),
+              let pill = old.libraryPill.snapshotView(afterScreenUpdates: false) else {
+            update()
+            completion()
+            return
+        }
+        let oldFrame = old.mini.convert(old.mini.bounds, to: view)
+        pill.frame = old.libraryPill.convert(old.libraryPill.bounds, to: view)
+        // Capture the library separately so the glass and both icons never
+        // participate in the navigation crossfade.
+        old.playerBar.alpha = 0
+        let library = view.snapshotView(afterScreenUpdates: true)
+        old.playerBar.alpha = 1
+        update()
+        view.layoutIfNeeded()
+        guard let next = topViewController as? MusicScreenViewController else { completion(); return }
+        next.view.layoutIfNeeded()
+        let bar = next.mini
+        let bubble = next.libraryPill
+        let target = bar.convert(bar.bounds, to: view)
+        let offset = CGAffineTransform(translationX: oldFrame.midX - target.midX, y: oldFrame.midY - target.midY)
+        let direction: CGFloat = destination == .music ? -1 : 1
+        bar.transform = offset
+        bar.contentView.alpha = 0
+        contents.frame = oldFrame
+        bubble.transform = CGAffineTransform(translationX: 64 * direction, y: 0).scaledBy(x: 0.45, y: 0.45)
+        bubble.alpha = 0
+        if let library { view.addSubview(library) }
+        view.addSubview(contents)
+        view.addSubview(pill)
+        UIView.animateKeyframes(withDuration: 0.52, delay: 0) {
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.65) {
+                library?.alpha = 0
+                pill.transform = CGAffineTransform(translationX: -64 * direction, y: 0).scaledBy(x: 0.45, y: 0.45)
+                pill.alpha = 0
+                contents.alpha = 0
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 1) {
+                bar.transform = .identity
+                contents.frame = target
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.7) {
+                bar.contentView.alpha = 1
+                bubble.transform = .identity
+                bubble.alpha = 1
+            }
+        } completion: { _ in
+            [library, contents, pill].forEach { $0?.removeFromSuperview() }
+            completion()
+        }
     }
 
     public func showPodcasts(animated: Bool = true) {
@@ -161,15 +210,14 @@ extension Notification.Name {
     public func showMusicQueue() {
         route(to: .music) {
             let player = MusicPlayerViewController(showQueue: true)
-            player.modalPresentationStyle = .fullScreen
+            player.playerTransition.configure(player)
             self.present(player, animated: true)
         }
     }
 
     public func showPodcastQueue() {
         route(to: .podcasts) {
-            let player = UINavigationController(rootViewController: PodcastPlayerViewController(showQueue: true))
-            player.modalPresentationStyle = .fullScreen
+            let player = PodcastPlayerViewController(showQueue: true).playerContainer()
             self.present(player, animated: true)
         }
     }

@@ -8,8 +8,7 @@ import LunaMusicCore
 extension MusicScreenViewController {
     func presentPodcastPlayer(queue: Bool? = nil) {
         view.endEditing(true)
-        let controller = UINavigationController(rootViewController: PodcastPlayerViewController(showQueue: queue))
-        controller.modalPresentationStyle = .fullScreen
+        let controller = PodcastPlayerViewController(showQueue: queue).playerContainer()
         present(controller, animated: true)
     }
 }
@@ -49,7 +48,15 @@ extension MusicScreenViewController {
     private var queueProgress: CGFloat
     private var panStart: CGFloat = 0
     private var animator: UIViewPropertyAnimator?
+    let playerTransition = PlayerTransition()
     private lazy var queuePan = UIPanGestureRecognizer(target: self, action: #selector(panQueue(_:)))
+
+    func playerContainer() -> UINavigationController {
+        let container = UINavigationController(rootViewController: self)
+        container.setNavigationBarHidden(true, animated: false)
+        playerTransition.configure(container)
+        return container
+    }
 
     init(showQueue: Bool? = nil, player: PodcastPlaybackController = .shared, library: PodcastLibraryController = .shared) {
         self.player = player; self.library = library
@@ -84,7 +91,6 @@ extension MusicScreenViewController {
         close.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold), forImageIn: .normal)
         close.accessibilityLabel = "Close Now Playing"
         close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        close.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(panDismiss(_:))))
         titleLabel.font = MusicStyle.font(24, weight: .semibold)
         showLabel.font = MusicStyle.font(24); dateLabel.font = MusicStyle.font(18)
         for label in [dateLabel, elapsed, remaining] {
@@ -167,6 +173,7 @@ extension MusicScreenViewController {
         queueMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         queueMask.locations = [0, 0.9, 1]
         queuePan.delegate = self; stage.addGestureRecognizer(queuePan)
+        playerTransition.install(on: self, artwork: artwork, table: queue.table, queuePan: queuePan)
         stage.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Show Queue", actionHandler: { [weak self] _ in self?.setQueue(true); return true }), UIAccessibilityCustomAction(name: "Show Artwork", actionHandler: { [weak self] _ in self?.setQueue(false); return true })]
         player.objectWillChange.sink { [weak self] _ in DispatchQueue.main.async { self?.refresh() } }.store(in: &subscriptions)
         PodcastDownloads.shared.objectWillChange.throttle(for: .milliseconds(250), scheduler: DispatchQueue.main, latest: true).sink { [weak self] in
@@ -183,7 +190,9 @@ extension MusicScreenViewController {
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        navigationController?.setNavigationBarHidden(false, animated: animated)
+        if !isBeingDismissed && navigationController?.isBeingDismissed != true {
+            navigationController?.setNavigationBarHidden(false, animated: animated)
+        }
     }
     private func open(_ controller: UIViewController) { navigationController?.pushViewController(controller, animated: true) }
 
@@ -297,9 +306,6 @@ extension MusicScreenViewController {
         case .cancelled, .failed: setQueue(showsQueue)
         default: break
         }
-    }
-    @objc private func panDismiss(_ pan: UIPanGestureRecognizer) {
-        if pan.state == .ended, pan.translation(in: view).y > 50 || pan.velocity(in: view).y > 500 { dismiss(animated: true) }
     }
     private func updateScrubbingTime() {
         let position = Double(slider.value)

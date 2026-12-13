@@ -105,7 +105,8 @@ internal enum MusicListFilter {
 public class MusicScreenViewController: UIViewController {
     let table = UITableView(frame: .zero, style: .plain)
     let mini = MusicMiniPlayer()
-    private let playerBar = UIStackView()
+    let playerBar = UIStackView()
+    var libraryPill: UIButton { musicPill.isHidden ? podcastPill : musicPill }
     private let musicPill = UIButton(type: .system)
     private let podcastPill = UIButton(type: .system)
     var notificationTokens: [NSObjectProtocol] = []
@@ -211,10 +212,7 @@ public class MusicScreenViewController: UIViewController {
         if mini.surface == .podcasts { presentPodcastPlayer(queue: queue); return }
         view.endEditing(true)
         let controller = MusicPlayerViewController(showQueue: queue)
-        controller.modalPresentationStyle = .fullScreen
-        if !UIAccessibility.isReduceMotionEnabled {
-            controller.preferredTransition = .zoom(options: nil) { [weak self] _ in self?.mini }
-        }
+        controller.playerTransition.configure(controller)
         present(controller, animated: true)
     }
     func songMenu(_ item: MusicSong, downloadedOnly: Bool = false) -> UIMenu {
@@ -314,6 +312,7 @@ internal final class MusicMiniPlayer: UIVisualEffectView {
             background = glass
         } else { background = UIBlurEffect(style: .systemChromeMaterial) }
         super.init(effect: effect ?? background)
+        layer.cornerCurve = .continuous
         layer.cornerRadius = 30
         clipsToBounds = true
         titleLabel.font = MusicStyle.font(17, weight: .semibold)

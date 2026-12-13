@@ -45,6 +45,7 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
     private var queueProgress: CGFloat
     private var panStart: CGFloat = 0
     private var animator: UIViewPropertyAnimator?
+    let playerTransition = PlayerTransition()
     private lazy var queuePan = UIPanGestureRecognizer(target: self, action: #selector(panQueue(_:)))
 
     init(showQueue: Bool? = nil) {
@@ -160,9 +161,9 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
         queueButton.accessibilityIdentifier = "music.playback.queueButton"
         view.addSubview(queueButton)
         queueSwitch = MediaPlayerQueueSwitch(owner: self, surface: .music, showsQueue: { [weak self] in self?.showsQueue ?? false })
-        view.addSubview(queueSwitch.button)
         queuePan.delegate = self
         stage.addGestureRecognizer(queuePan)
+        playerTransition.install(on: self, artwork: art, table: table, queuePan: queuePan)
         stage.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Show Queue", actionHandler: { [weak self] _ in
             self?.setQueue(true); return true
         })]
@@ -217,7 +218,6 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
         volumeHigh.frame = CGRect(x: left + width - 22, y: bottom - 96, width: 22, height: 18)
         route.frame = CGRect(x: left + width / 2 - 24, y: bottom - 66, width: 48, height: 44)
         queueButton.frame = CGRect(x: left + width * 0.84 - 22, y: bottom - 66, width: 44, height: 44)
-        queueSwitch.button.frame = CGRect(x: left - 8, y: bottom - 66, width: width * 0.38, height: 44)
         outputLabel.frame = CGRect(x: left, y: bottom - 22, width: width, height: 24)
         layoutStage()
     }

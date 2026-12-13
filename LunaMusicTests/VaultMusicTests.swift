@@ -589,12 +589,14 @@ final class VaultMusicTests: XCTestCase {
         XCTAssertEqual(podcasts.position, 75, accuracy: 0.2)
         try await until { abs(podcasts.player.currentTime().seconds - 75) < 0.2 }
 
+        XCTAssertNil(coordinator.playingSurface)
         XCTAssertTrue(coordinator.canSwitch)
         podcasts.receiveRemoteSkip(.backward)
         XCTAssertEqual(podcasts.position, 60, accuracy: 0.2)
         try await until { abs(podcasts.player.currentTime().seconds - 60) < 0.2 }
         podcasts.receiveRemoteSkip(.forward)
         try await until { coordinator.active == .music && music.isPlaying && music.fileSession.isActive }
+        XCTAssertEqual(coordinator.playingSurface, .music)
         XCTAssertEqual(podcasts.position, 60, accuracy: 0.2)
         XCTAssertEqual(music.nowPlaying?.persistentID, first.persistentID)
         XCTAssertGreaterThanOrEqual(music.playbackTime, 11.8)
@@ -603,6 +605,7 @@ final class VaultMusicTests: XCTestCase {
         try await until { music.playbackTime < 0.2 }
         coordinator.skip(.forward)
         try await until { coordinator.active == .podcasts && podcasts.isPlaying && podcasts.session.isActive }
+        XCTAssertEqual(coordinator.playingSurface, .podcasts)
         XCTAssertLessThan(music.playbackTime, 0.2)
         XCTAssertEqual(music.nowPlaying?.persistentID, first.persistentID)
         XCTAssertEqual(podcasts.currentEpisode?.id, episode.id)
@@ -776,13 +779,13 @@ private actor FakeMusicServer {
         let previous = coordinator.active
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let host = UIViewController(); window.rootViewController = host; window.makeKeyAndVisible()
+        MusicPlaybackController.shared.willPlay?()
+        let host = MediaLibraryNavigationController(); window.rootViewController = host; window.makeKeyAndVisible()
         defer {
             window.isHidden = true
             if previous == .music { MusicPlaybackController.shared.willPlay?() }
             else { PodcastPlaybackController.shared.willPlay?() }
         }
-        MusicPlaybackController.shared.willPlay?()
         let music = MusicPlayerViewController(showQueue: true)
         let presented = expectation(description: "Music player presented")
         host.present(music, animated: false) { presented.fulfill() }
@@ -798,12 +801,14 @@ private actor FakeMusicServer {
                !navigation.isBeingPresented { break }
             try await Task.sleep(for: .milliseconds(50))
         }
+        XCTAssertEqual(host.surface, .podcasts)
         XCTAssertEqual(((host.presentedViewController as? UINavigationController)?.topViewController as? PodcastPlayerViewController)?.showsQueue, true)
         MusicPlaybackController.shared.willPlay?()
         for _ in 0..<40 {
             if host.presentedViewController is MusicPlayerViewController { break }
             try await Task.sleep(for: .milliseconds(50))
         }
+        XCTAssertEqual(host.surface, .music)
         XCTAssertTrue(host.presentedViewController is MusicPlayerViewController)
         XCTAssertEqual(host.presentedViewController?.view.accessibilityIdentifier, "music.playback.queue")
         host.dismiss(animated: false)
@@ -2633,6 +2638,39 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
 }
 
 @MainActor final class MediaLibraryNavigationTests: XCTestCase {
+    func testLibraryAndMiniPlayerFollowPlaybackInBothDirections() async throws {
+        let coordinator = MediaPlaybackCoordinator.shared
+        coordinator.install()
+        let previous = coordinator.active
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        MusicPlaybackController.shared.willPlay?()
+        let navigation = MediaLibraryNavigationController()
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previousWindow?.makeKeyAndVisible()
+            if previous == .podcasts { PodcastPlaybackController.shared.willPlay?() }
+        }
+        let detail = MusicScreenViewController()
+        navigation.pushViewController(detail, animated: false)
+        PodcastPlaybackController.shared.willPlay?()
+        for _ in 0..<40 where navigation.surface != .podcasts {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(navigation.topViewController === navigation.podcasts)
+        let browser = try XCTUnwrap(navigation.podcasts.children.first as? PodcastBrowserViewController)
+        XCTAssertEqual(browser.mini.surface, .podcasts)
+        MusicPlaybackController.shared.willPlay?()
+        for _ in 0..<40 where navigation.surface != .music {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(navigation.topViewController === detail)
+        XCTAssertEqual(detail.mini.surface, .music)
+    }
+
     func testSwitchingKeepsBothStacksWithoutChangingActiveAudio() {
         let navigation = MediaLibraryNavigationController()
         navigation.loadViewIfNeeded()

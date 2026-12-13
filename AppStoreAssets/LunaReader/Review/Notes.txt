@@ -1,0 +1,10 @@
+Build 135 removes all video-related features, in caution of what was cited in the earlier review under Guideline 2.5.19.
+
+Luna Reader is a read-later app for web articles, documents and newsletters. No Luna account is required. Saved text is stored locally. Optional integrations use the services the user configures.
+
+1. Open a textual website in Safari, choose Share, and select Luna Reader. Open the save in Luna Reader. Its text stays available after the device goes offline.
+2. Try the scrolling reader and the word-at-a-time reader from the reader controls. Open a local PDF or EPUB in Luna Reader to test document import.
+3. To test newsletter import, open Settings → Email & Sending and connect a mailbox you control. Send yourself an original sample newsletter and follow the in-app import setup. This is an optional way to import text besides websites and documents.
+4. Settings → Plugins allows for users to customize importing and extend reading to their own compatible reader devices. There are two included destinations, Kindle and Xteink. Kindle delivery needs a configured Kindle email address and an approved sender. Xteink delivery needs compatible hardware with the supported receiver and uses Bluetooth or local Wi-Fi. Hardware and a configured account are optional for the reading walkthrough.
+
+The attached ZIP contains an original sample EPUB and HTML article for offline testing. Unzip it and open the EPUB in Luna Reader from Files.

@@ -1,0 +1,5 @@
+No Luna account is required. Podcasts work without music library access. Switch to Podcasts, search for a public show, follow it and play an episode. Use the bell to manage new episode alerts. Long-press an alert to queue the episode.
+
+For music, grant Media & Apple Music access on a device with songs and a playlist. Search for a song from the playlist and start it. Open the player to inspect the upcoming songs. For queue switching, first start one episode and one song so both queues have content. Use the in-app switch, or send Back then Forward in quick succession with compatible headphones. The default gesture is configurable in iOS Settings under Apps → Luna Music.
+
+Luna Reader integration is optional. With Luna Reader installed and an article saved, open Luna Reader from the podcast library to add a readout to the queue.

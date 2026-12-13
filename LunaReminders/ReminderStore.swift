@@ -314,6 +314,33 @@ final class ReminderStore {
         return calendar
     }
 
+    func importReminders(_ batch: ReminderImport, newListName: String? = nil,
+                         existingListID: String? = nil, notify: Bool = true) throws -> EKCalendar {
+        let calendar: EKCalendar
+        if let existingListID {
+            calendar = try list(id: existingListID)
+            guard calendar.allowsContentModifications else { throw ReminderProblem.readOnly }
+        } else {
+            calendar = try newList()
+            let name = newListName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            calendar.title = name.isEmpty ? String(localized: "Imported Reminders") : name
+            calendar.cgColor = RemindersStyle.deepTeal.cgColor
+        }
+        try commit {
+            if existingListID == nil { try eventStore.saveCalendar(calendar, commit: false) }
+            for item in batch.items {
+                let reminder = EKReminder(eventStore: eventStore)
+                reminder.calendar = calendar
+                reminder.title = item.title
+                reminder.dueDateComponents = item.due?.components
+                applyTimeAlarms(due: item.due, repeats: false, earlyOffsets: [], to: reminder)
+                try eventStore.save(reminder, commit: false)
+            }
+        }
+        ReminderChangeNotifications.committed(existingListID == nil ? .listCreated : .created, notify: notify)
+        return calendar
+    }
+
     func createList(from template: ReminderListTemplate, name: String) throws -> EKCalendar {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw ReminderProblem.emptyListName }

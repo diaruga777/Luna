@@ -144,7 +144,13 @@ public enum VaultMacCommand {
         public let id: UUID
         public let ended: Bool
 
-        public init(id: UUID, ended: Bool) { self.id = id; self.ended = ended }
+        public let message: String?
+
+        public init(id: UUID, ended: Bool, message: String? = nil) {
+            self.id = id
+            self.ended = ended
+            self.message = message
+        }
     }
 
     public struct PathPage: Codable, Sendable {
@@ -157,6 +163,9 @@ public enum VaultMacCommand {
     public enum Operation: Codable, Sendable {
         case probe
         case reserve(UUID, Manifest)
+        // A separate operation keeps older companions from silently executing
+        // a registered command as a script.
+        case reserveAutomatic(UUID, Manifest)
         case reserveNamed(UUID, String)
         case submit(UUID)
         case status(UUID)
@@ -200,6 +209,7 @@ public enum VaultMacCommand {
 
     public struct Reply: Codable, Sendable {
         public var generation: UUID?
+        public var supportsAutomaticCommands: Bool?
         public var job: Snapshot?
         public var jobs: [Snapshot]?
         public var terminal: Terminal?

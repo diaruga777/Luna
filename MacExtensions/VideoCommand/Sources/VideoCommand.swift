@@ -1,10 +1,28 @@
-#if os(macOS)
+import MediaTools
+import LunaVaultMacPeer
 import Darwin
 import Foundation
 import LunaMusicFiles
 import LunaVaultBEP
 
-enum CompanionVideoDownload {
+public enum VideoCommand {
+    public static func register(in registry: inout CompanionCommandRegistry) {
+        registry.register("download", parse: { arguments in
+            guard arguments.count == 1, let url = source(arguments[0]) else {
+                throw VaultMacCommand.Failure("This download link is unsupported or invalid.")
+            }
+            return url
+        }) { url, context in
+            guard let tools = await MediaTools.detect() else {
+                throw MusicFileError("Install yt-dlp and ffmpeg on Luna Mac.")
+            }
+            let path = try await save(url, job: context.id, root: context.root, tools: tools) {
+                try await MediaTools.run($0)
+            }
+            return .init(text: path)
+        }
+    }
+
     private static let providers = [
         "youtube.com", "youtu.be", "youtube-nocookie.com",
         "instagram.com", "instagr.am", "tiktok.com", "facebook.com", "fb.watch", "fb.com",
@@ -25,8 +43,8 @@ enum CompanionVideoDownload {
         return url
     }
 
-    static func save(_ url: URL, job: UUID, root: URL, tools: CompanionYouTubeAudio.Toolchain,
-                     run: @Sendable (CompanionYouTubeAudio.Command) async throws -> Data) async throws -> String {
+    static func save(_ url: URL, job: UUID, root: URL, tools: MediaTools.Toolchain,
+                     run: @Sendable (MediaTools.Command) async throws -> Data) async throws -> String {
         let root = root.resolvingSymlinksInPath()
         let files = try CompanionCommandFiles(root)
         let stagingName = ".download-" + job.uuidString
@@ -68,16 +86,4 @@ enum CompanionVideoDownload {
         try files.publish(relative, as: destination)
         return destination
     }
-
-    static func exceedsStorage(in directory: URL) -> Bool {
-        let capacity = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
-        if let capacity, capacity < 512 * 1024 * 1024 { return true }
-        let keys: Set<URLResourceKey> = [.fileSizeKey]
-        let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
-        let size = entries.reduce(Int64(0)) {
-            $0 + Int64((try? $1.resourceValues(forKeys: keys).fileSize) ?? 0)
-        }
-        return size > 2 * VaultMacCommand.fileLimit
-    }
 }
-#endif

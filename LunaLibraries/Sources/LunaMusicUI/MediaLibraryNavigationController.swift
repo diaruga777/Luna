@@ -1,11 +1,12 @@
 import UIKit
+import Combine
 import LunaMusicCore
 
 extension Notification.Name {
     static let lunaMusicSearchQueryChanged = Notification.Name("LunaMusic.searchQueryChanged")
 }
 
-/// Browsing is independent of the active audio queue. Each surface keeps its
+/// Playback switches libraries, but browsing never switches playback. Each surface keeps its
 /// navigation stack and scroll position; the root search text is shared.
 @MainActor public final class MediaLibraryNavigationController: UINavigationController {
     public let music = MusicLibraryViewController()
@@ -15,8 +16,23 @@ extension Notification.Name {
     private var podcastStack: [UIViewController] = []
     private var searchObserver: NSObjectProtocol?
 
+    private var playbackSubscription: AnyCancellable?
+
     public init() {
         super.init(rootViewController: music)
+        // Ignore provisional activations until a switch succeeds or rolls back.
+        // Only follow changes so manual browsing and explicit routes still work.
+        let playback = MediaPlaybackCoordinator.shared
+        playbackSubscription = playback.$active.combineLatest(playback.$switching)
+            .compactMap { surface, switching in switching ? nil : surface }
+            .prepend(playback.active)
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] destination in
+                guard !playback.switching, playback.active == destination else { return }
+                self?.select(destination, animated: false)
+            }
         searchObserver = NotificationCenter.default.addObserver(forName: .lunaMusicSearchQueryChanged, object: nil, queue: .main) { [weak self] notification in
             guard let query = notification.userInfo?["query"] as? String,
                   let source = notification.userInfo?["source"] as? String else { return }

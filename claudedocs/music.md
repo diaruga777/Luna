@@ -100,14 +100,18 @@ Both the app and Mac companion must be updated for the music service.
 
 The Music Library root lists Playlists, Artists, Albums and Songs. The floating
 player bar switches libraries: Music stays on the left and Podcasts on the right.
-The selected surface expands to show its own artwork, title and playback controls;
-the other remains a 56-point circular icon button, centered beside the player even
+When playback switches queues, including from headphones or a shortcut, the
+library follows once the switch succeeds. Returning to the app during playback
+also selects the playing library unless an explicit route takes precedence.
+The mini player keeps the playing or loading item's artwork, title and controls
+while you browse either library. When paused it shows the library you're browsing.
+The other library remains a 56-point circular icon button, centered beside the player even
 when larger text makes the bar taller. Switching preserves each library's navigation
 stack and scroll position, and does not start or interrupt audio. The search text stays
 synchronized across both libraries as it changes, and each surface shows its own matches.
 If search is focused, focus transfers to the destination's visible search field;
 switching with the keyboard dismissed leaves it dismissed.
-Play explicitly resumes that surface's queue. There is no tab bar or separate
+Play resumes the queue shown in the mini player. There is no tab bar or separate
 Downloaded music root destination.
 **Downloaded** is a checked filter in the root search menu and every music list's
 filter/sort menu, including playlist options and Add Music. It combines with search,

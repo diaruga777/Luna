@@ -30,7 +30,7 @@ final class CompanionCommandTerminal: @unchecked Sendable {
     }
 
     func descriptor() -> VaultMacCommand.Terminal {
-        lock.withLock { .init(id: id, ended: ended) }
+        lock.withLock { .init(id: id, ended: ended, message: process.waitingHint) }
     }
 
     func read(offset: Int64) throws -> Data {

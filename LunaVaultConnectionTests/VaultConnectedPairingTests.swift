@@ -103,7 +103,7 @@ final class VaultConnectedPairingTests: XCTestCase {
             files=("$LUNA_INPUT_1")
             tr a-z A-Z < "${files[0]}" > "$LUNA_OUTPUT_1"
             echo "$1" > "$LUNA_RESULT_TEXT"
-            """, arguments: ["Success"], names: ["notes.txt"], paths: [], outputs: ["report.txt"])
+            """, arguments: ["Success"], names: ["notes.txt"], paths: [], outputs: ["report.txt"], preferMacCommand: true)
         try await client.stage(.init(url: nil, data: Data("test".utf8)), slot: 0, in: id)
         try await client.follow(id, waitForCompletion: true, collect: true)
         let result = try await client.result(id, timedOut: false, problem: nil)
@@ -157,6 +157,20 @@ final class VaultConnectedPairingTests: XCTestCase {
         XCTAssertEqual(result.snapshot.state, .succeeded)
         let receivedScript = await peer.script
         XCTAssertEqual(receivedScript, script)
+
+        let automatic = try await client.create(script: "echo hello", arguments: ["world"], names: [],
+                                                paths: [], outputs: [], preferMacCommand: true)
+        do {
+            try await client.follow(automatic, waitForCompletion: true, collect: true)
+            XCTFail("An older Mac must not receive a Bash reservation for an automatic job.")
+        } catch let error as VaultMacCommand.Failure {
+            XCTAssertEqual(error.message, "Update Luna Mac to use Run Command.")
+        }
+        await peer.enableAutomaticCommands()
+        let resumed = try VaultMacCommandClient(runtime: runtime, shell: VaultShellBridge.shell, historyDirectory: directory)
+        try await resumed.follow(automatic, waitForCompletion: true, collect: true)
+        let manifest = await peer.automatic
+        XCTAssertEqual(manifest, .init(script: "echo hello", arguments: ["world"], inputs: [], outputs: []))
 
         let connection = try await client.connection()
         let terminal = UUID()
@@ -1317,7 +1331,11 @@ private actor DelayedDialer: VaultPeerDialing {
 private actor RecordingCommandPeer: BEPConnectionDelegate {
     let generation = UUID()
     private(set) var script: String?
+    private(set) var automatic: VaultMacCommand.Manifest?
     private(set) var input: String?
+    private var supportsAutomaticCommands: Bool?
+
+    func enableAutomaticCommands() { supportsAutomaticCommands = true }
 
     func connection(_ connection: BEPConnection, didReceive clusterConfig: BEPClusterConfig) async {}
     func connection(_ connection: BEPConnection, didReceive index: BEPIndex) async {}
@@ -1329,7 +1347,8 @@ private actor RecordingCommandPeer: BEPConnectionDelegate {
         var reply = VaultMacCommand.Reply()
         reply.generation = generation
         switch request.operation {
-        case .probe: break
+        case .probe: reply.supportsAutomaticCommands = supportsAutomaticCommands
+        case .reserveAutomatic(_, let manifest): automatic = manifest
         case .reserve(_, let manifest): script = manifest.script
         case .submit(let id):
             var job = VaultMacCommand.Snapshot(id: id)

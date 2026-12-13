@@ -37,14 +37,15 @@ final class CompanionController: @unchecked Sendable {
         return code.addresses.isEmpty ? nil : code.text
     }
     var statusText: String { CompanionFileAccess.shared.statusMessage ?? lock.withLock { status } }
-    init() {
+    init(registry: CompanionCommandRegistry) {
         stateURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Luna Vault", isDirectory: true)
         folderURL = UserDefaults.standard.url(forKey: "LunaVaultCompanion.folder")
             ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Luna Vault")
         let trusted = UserDefaults.standard.string(forKey: "LunaVaultCompanion.trustedDevice").flatMap { try? DeviceID(string: $0) }
         account = CompanionAccountGate(trustedDevice: trusted)
-        commands = CompanionCommandService(root: stateURL.appendingPathComponent("Command Jobs", isDirectory: true))
+        commands = CompanionCommandService(root: stateURL.appendingPathComponent("Command Jobs", isDirectory: true),
+            registry: registry)
         let saved = UserDefaults.standard.dictionary(forKey: Self.commandPairingKey)
         let generation = saved?["device"] as? String == trusted?.description
             ? (saved?["generation"] as? String).flatMap(UUID.init(uuidString:)) : nil

@@ -12,4 +12,9 @@
 <key>NSBonjourServices</key>
 	<array><string>_luna-vault._tcp</string></array>
 	<key>NSLocalNetworkUsageDescription</key><string>Luna Mac connects to Luna Vault and Luna Music on your paired iPhone.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Allow Luna Mac to browse files and run commands from your paired devices in your Desktop folder.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Allow Luna Mac to browse files and run commands from your paired devices in your Documents folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Allow Luna Mac to browse files and run commands from your paired devices in your Downloads folder.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>Allow Luna Mac to browse files and run commands from your paired devices on network drives.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Allow Luna Mac to browse files and run commands from your paired devices on removable drives.</string>
 </dict></plist>

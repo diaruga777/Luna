@@ -1,6 +1,8 @@
 import SwiftUI
 import CoreImage.CIFilterBuiltins
 import LunaVaultBEP
+import LunaVaultMacPeer
+import UniformTypeIdentifiers
 
 @MainActor final class CompanionPresentation: ObservableObject {
     struct Snapshot: Equatable {
@@ -23,10 +25,9 @@ struct CompanionView: View {
     var revealFolder: () -> Void
     var forgetConnection: () -> Void
     var openPrivacy: () -> Void
-    var checkYouTubeAudio: () async -> Bool
-    @State private var checkingAudio = false
-    @State private var audioCheckResult: String?
+    let settings: AnyView?
     @State private var copied = false
+    @State private var showingAccess = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var state: CompanionPresentation.Snapshot { model.snapshot }
     private var sharesFolder: Bool { state.clients.contains(.vault) || state.clients.contains(.music) }
@@ -51,6 +52,17 @@ struct CompanionView: View {
             .padding(.bottom, 8)
 
             Form {
+                Section {
+                    LabeledContent {
+                        Button("Check Folder Access…") { showingAccess = true }
+                    } label: {
+                        Label("Remote Commands", systemImage: "terminal")
+                    }
+                    if let issue = state.accessIssue {
+                        Text(issue).foregroundStyle(.secondary).textSelection(.enabled)
+                        Button("Open Files and Folders…", action: openPrivacy)
+                    }
+                }
                 if !state.paired {
                     Section("Pair a Device") {
                         VStack(spacing: 12) {
@@ -67,12 +79,6 @@ struct CompanionView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                    }
-                }
-                if let issue = state.accessIssue {
-                    Section("Folder Access") {
-                        Text(issue).foregroundStyle(.secondary).textSelection(.enabled)
-                        Button("Open Privacy & Security…", action: openPrivacy)
                     }
                 }
                 if !state.clients.isEmpty {
@@ -97,20 +103,7 @@ struct CompanionView: View {
                         Button("Choose Folder…", action: chooseFolder)
                     }
                 }
-                Section("Settings") {
-                    DisclosureGroup("Audio") {
-                        Button(checkingAudio ? "Checking…" : "Check for YouTube Audio") {
-                            checkingAudio = true
-                            Task { @MainActor in
-                                let available = await checkYouTubeAudio()
-                                audioCheckResult = available ? "YouTube audio is available." : "YouTube audio isn’t available."
-                                checkingAudio = false
-                            }
-                        }
-                        .disabled(checkingAudio)
-                        if let audioCheckResult { Text(audioCheckResult).foregroundStyle(.secondary) }
-                    }
-                }
+                settings
                 if state.paired {
                     Section("Connection") {
                         DisclosureGroup("Pairing Code") {
@@ -123,6 +116,9 @@ struct CompanionView: View {
             .formStyle(.grouped)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: $showingAccess) {
+            CommandFolderAccessView(sharedFolder: state.paired ? state.folder : nil, openPrivacy: openPrivacy)
+        }
     }
 
     private var copyButton: some View {
@@ -147,6 +143,95 @@ struct CompanionView: View {
     }
     private func symbol(_ client: LunaMacClient) -> String {
         switch client { case .vault: "externaldrive"; case .music: "music.note" }
+    }
+}
+
+private struct CommandFolderAccessView: View {
+    @Environment(\.dismiss) private var dismiss
+    let openPrivacy: () -> Void
+    @State private var folders: [URL]
+    @State private var results: [URL: Result<Void, Error>] = [:]
+    @State private var checking: URL?
+    @State private var task: Task<Void, Never>?
+    @State private var choosing = false
+    // An optional folder being off limits shouldn't flag the whole connection.
+    @State private var access = CompanionFileAccess()
+
+    init(sharedFolder: String?, openPrivacy: @escaping () -> Void) {
+        self.openPrivacy = openPrivacy
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var urls = ["Documents", "Desktop", "Downloads"].map { home.appendingPathComponent($0, isDirectory: true) }
+        if let sharedFolder, !sharedFolder.isEmpty {
+            let url = URL(fileURLWithPath: sharedFolder, isDirectory: true)
+            if !urls.contains(url) { urls.insert(url, at: 0) }
+        }
+        _folders = State(initialValue: urls)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Folder Access").font(.title2.bold())
+            Text("Check the folders you use before you leave your Mac. macOS may ask for permission. Paired devices can run commands with the access you allow.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            List(folders, id: \.self) { folder in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Label((folder.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder")
+                            .lineLimit(1).truncationMode(.middle).help(folder.path)
+                        Spacer()
+                        if checking == folder {
+                            ProgressView().controlSize(.small)
+                        } else if case .success = results[folder] {
+                            Label("Readable", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
+                        Button("Check") { check([folder]) }
+                            .buttonStyle(.bordered)
+                            .disabled(checking != nil)
+                            .accessibilityLabel("Check \(folder.lastPathComponent)")
+                    }
+                    if case .failure(let error) = results[folder] {
+                        Text(error.localizedDescription).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .listStyle(.bordered)
+            HStack {
+                Button("Add Folder…") { choosing = true }
+                Button("Check All") { check(folders) }
+                Spacer()
+                Button("Files and Folders…", action: openPrivacy)
+            }
+            .disabled(checking != nil)
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 480, height: 420)
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result, !folders.contains(url) { folders.append(url) }
+        }
+        .onDisappear { task?.cancel() }
+    }
+
+    private func check(_ urls: [URL]) {
+        task = Task {
+            defer { checking = nil }
+            for url in urls {
+                guard !Task.isCancelled else { return }
+                checking = url
+                results[url] = nil
+                do {
+                    try await access.checkDirectory(url)
+                    results[url] = .success(())
+                } catch {
+                    results[url] = .failure(error)
+                }
+            }
+        }
     }
 }
 

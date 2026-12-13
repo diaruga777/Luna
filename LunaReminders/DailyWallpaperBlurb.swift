@@ -20,14 +20,13 @@ enum DailyWallpaperBlurb {
     }
 
     enum Problem: LocalizedError {
-        case unavailable, missingCSV, invalidCSV, csvTooLarge
+        case unavailable, missingCSV, invalidCSV
 
         var errorDescription: String? {
             switch self {
             case .unavailable: return String(localized: "Couldn’t load today’s wallpaper text. Try again later.")
             case .missingCSV: return String(localized: "Choose a CSV file in Daily Word.")
             case .invalidCSV: return String(localized: "Choose a UTF-8 CSV with one text entry per row. Put quotes around entries with commas or line breaks.")
-            case .csvTooLarge: return String(localized: "Choose a CSV file smaller than 1 MB.")
             }
         }
     }
@@ -163,50 +162,17 @@ enum DailyWallpaperBlurb {
     }
 
     static func importCSV(from url: URL) throws {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        let limit = 1_000_000
-        let data = try file.read(upToCount: limit + 1) ?? Data()
-        guard data.count <= limit else { throw Problem.csvTooLarge }
-        guard let input = String(data: data, encoding: .utf8) else { throw Problem.invalidCSV }
-        let entries = try parseCSV(input)
+        let entries = try parseCSV(WallpaperCSV.read(url))
         let saved = CSV(name: url.lastPathComponent, rows: entries, firstDay: civilDay(.now))
         try FileManager.default.createDirectory(at: ReminderWallpaperPhoto.folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(saved).write(to: csvFile, options: .atomic)
     }
 
     nonisolated static func parseCSV(_ input: String) throws -> [String] {
-        enum Field { case start, plain, quoted, afterQuote }
-        var state = Field.start
-        var rows: [String] = []
-        var field = ""
-        func finishRow() {
-            let entry = field.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !entry.isEmpty { rows.append(entry) }
-            field = ""
-            state = .start
-        }
-
-        for character in input.drop(while: { $0 == "\u{FEFF}" }) {
-            switch (state, character) {
-            case (.start, "\""): state = .quoted
-            case (.quoted, "\""): state = .afterQuote
-            case (.afterQuote, "\""):
-                field.append(character)
-                state = .quoted
-            case (.quoted, _): field.append(character.isNewline ? "\n" : character)
-            case (_, _) where character.isNewline: finishRow()
-            case (_, ","), (_, "\""), (.afterQuote, _): throw Problem.invalidCSV
-            default:
-                field.append(character)
-                state = .plain
-            }
-        }
-        guard state != .quoted else { throw Problem.invalidCSV }
-        finishRow()
-        guard !rows.isEmpty else { throw Problem.invalidCSV }
-        return rows
+        let rows = try WallpaperCSV.rows(input)
+        guard rows.allSatisfy({ $0.count == 1 }) else { throw Problem.invalidCSV }
+        let entries = rows.compactMap(\.first).filter { !$0.isEmpty }
+        guard !entries.isEmpty else { throw Problem.invalidCSV }
+        return entries
     }
 }

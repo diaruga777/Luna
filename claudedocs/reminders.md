@@ -57,6 +57,32 @@ Reminders’ list symbols and emoji are unavailable through EventKit. To match
 a list’s icon, choose its symbol or emoji in **Edit List**. Luna saves that
 choice locally and shows it in the overview, list menus, and saved templates.
 
+### Import reminders from CSV
+
+In **Reminders → More → Import CSV**, choose a UTF-8 CSV or text file up to
+1 MB. Review the reminders, edit the suggested list name if you like, and tap
+**Import**. To add reminders to a writable list, open it first and choose
+**Options → Import CSV**.
+
+One title per line works without a header. You can also put several titles
+on a line, separated by commas. Quote titles that contain commas or line
+breaks and double any quotation marks inside them. Empty cells are skipped.
+A first row containing only `Title` is an optional header.
+
+For due dates, start with `Title,Due`. Use a date for an all-day reminder
+or add a 24-hour local time for an alert. Leave the second cell empty to
+skip the date.
+
+```csv
+Title,Due
+Book flights,2027-03-01
+Call Alex,2027-03-02 09:30
+"Pack shoes, socks and a jacket",
+```
+
+A malformed date stops the import before anything is saved. Only titles and
+due dates are imported.
+
 ## Calendar
 
 Tap **Calendar** and allow full Calendar access to browse and edit events
@@ -232,6 +258,13 @@ alerts. Expand the action for priority, flag, link, images, section, tags,
 and notes. **Edit Reminder** shows the input for the selected detail.
 Existing shortcuts can still use their saved alert fields and edit several
 details in one step.
+
+**Import Reminders** creates a list from **Text** or a **List** of titles.
+Text splits at each comma by default. Change **Separator** to any nonempty
+string, or choose **List** to keep each item intact. Blank titles are skipped.
+**New List Name** defaults to “Imported Reminders”. Choosing **Add to Existing
+List** takes precedence over the name and leaves the list’s name unchanged.
+The result is the destination list, ready for the next action.
 
 **Create Reminder List** puts the list name and type inline. It can also add
 the new list to a Luna group and open the list when the shortcut runs.

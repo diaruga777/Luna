@@ -7,14 +7,165 @@ import XCTest
 final class CommandTests: XCTestCase {
     private typealias Command = VaultMacCommand
 
-    func testNamedCommandRejectsShellInputAndCannotBecomeShellJob() async throws {
+    func testAutomaticCommandPrefersRegisteredNameAndKeepsValidationErrors() async throws {
+        var commands = CompanionCommandRegistry()
+        commands.register("echo", parse: { words in
+            guard words.count == 1 else { throw Command.Failure("Expected one argument.") }
+            return words[0]
+        }) { word, _ in .init(text: "Registered " + word) }
+        let fixture = try await Fixture(registry: commands)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+
+        for manifest in [
+            Command.Manifest(script: "  echo\thello\n", arguments: [], inputs: [], outputs: []),
+            Command.Manifest(script: "echo", arguments: ["hello"], inputs: [], outputs: [])
+        ] {
+            let id = UUID()
+            let reserve = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+            XCTAssertNil(reserve.error)
+            let conflict = try await fixture.control(.reserve(id, manifest), on: peer)
+            XCTAssertNotNil(conflict.error)
+            _ = try await fixture.control(.submit(id), on: peer)
+            let done = try await finished(id, fixture: fixture, on: peer)
+            XCTAssertEqual(done.state, .succeeded)
+            XCTAssertEqual(done.resultText, "Registered hello")
+            XCTAssertEqual(done.console, "")
+            let duplicate = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+            XCTAssertEqual(duplicate.job?.state, .succeeded)
+        }
+
+        let invalid = Command.Manifest(script: "echo too many", arguments: [], inputs: [], outputs: [])
+        let rejected = try await fixture.control(.reserveAutomatic(UUID(), invalid), on: peer)
+        XCTAssertEqual(rejected.error, "Expected one argument.")
+        let withOutput = Command.Manifest(script: "echo hello", arguments: [], inputs: [], outputs: ["out"])
+        let unsupported = try await fixture.control(.reserveAutomatic(UUID(), withOutput), on: peer)
+        XCTAssertNotNil(unsupported.error)
+
+        // The explicit Bash composer bypasses the registry even for the same name.
+        let bash = try await submit(invalid, fixture: fixture, on: peer)
+        let result = try await finished(bash, fixture: fixture, on: peer)
+        XCTAssertEqual(result.finalLine, "too many")
+    }
+
+    func testBlockedVaultFolderFailsBeforeLaunchAndOnlyANewCommandCanRun() async throws {
+        let release = DispatchSemaphore(value: 0)
+        let access = CompanionFileAccess(timeout: 0.1) { _ in
+            release.wait()
+            release.signal()
+            return []
+        }
+        defer { release.signal() }
+        let fixture = try await Fixture(access: access)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let manifest = Command.Manifest(script: "echo ran >> runs; ls", arguments: [], inputs: [], outputs: [])
+        let id = UUID()
+        _ = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let blocked = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(blocked.state, .failed)
+        XCTAssertTrue(blocked.message?.contains("permission prompt") == true)
+        XCTAssertNil(blocked.exitCode)
+        release.signal()
+        try await eventually { access.statusMessage == nil }
+        let duplicate = try await fixture.control(.submit(id), on: peer)
+        XCTAssertEqual(duplicate.job?.state, .failed)
+        let marker = fixture.root.appendingPathComponent("runs")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+        let retry = UUID()
+        _ = try await fixture.control(.reserveAutomatic(retry, manifest), on: peer)
+        _ = try await fixture.control(.submit(retry), on: peer)
+        let done = try await finished(retry, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded)
+        XCTAssertTrue(done.console.contains("runs"))
+        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "ran\n")
+    }
+
+    func testDeniedVaultFolderDoesNotBlockPrivateBashOrLoseSettingsAdvice() async throws {
+        let access = CompanionFileAccess { _ in throw CocoaError(.fileReadNoPermission) }
+        let fixture = try await Fixture(access: access)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let manifest = Command.Manifest(script: "ls", arguments: [], inputs: [], outputs: [])
+        let id = UUID()
+        _ = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let denied = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(denied.state, .failed)
+        XCTAssertTrue(denied.message?.contains("Files and Folders") == true)
+        let paths = try await fixture.control(.paths(prefix: "~/", offset: 0), on: peer)
+        XCTAssertTrue(paths.error?.contains("Files and Folders") == true)
+        let bash = try await submit(manifest, fixture: fixture, on: peer)
+        let done = try await finished(bash, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded)
+    }
+
+    func testAutomaticBashMovesRelativeFileAndCollectsItFromVault() async throws {
+        var commands = CompanionCommandRegistry()
+        commands.register("m", parse: { $0 }) { _, _ in .init(text: "Wrong name") }
+        let fixture = try await Fixture(registry: commands)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        for path in ["some/path", "other/path"] {
+            try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent(path),
+                                                    withIntermediateDirectories: true)
+        }
+        let contents = Data("move me".utf8)
+        let source = fixture.root.appendingPathComponent("some/path/file")
+        try contents.write(to: source)
+        let manifest = Command.Manifest(script: """
+            mv some/path/file other/path/filename || exit 1
+            printf '%s' "$1" > "$LUNA_RESULT_TEXT"
+            echo other/path/filename
+            """, arguments: ["moved one"], inputs: [], outputs: [])
+        let id = UUID()
+        let reserve = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        XCTAssertNil(reserve.error)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let done = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded, done.console)
+        XCTAssertEqual(done.resultText, "moved one")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try Data(contentsOf: fixture.root.appendingPathComponent("other/path/filename")), contents)
+        let artifact = try XCTUnwrap(done.artifacts.first)
+        let bytes = try await fixture.read(artifact, job: id, on: peer)
+        XCTAssertEqual(bytes, contents)
+    }
+
+    func testAutomaticScriptWithFileSlotsKeepsPrivateWorkspace() async throws {
         let fixture = try await Fixture()
+        let data = Data("input".utf8)
+        let input = Command.Input(id: UUID(), path: "in", size: Int64(data.count), digest: SHA256Digest.hash(data))
+        let peer = try await fixture.connect(CommandTestInputs(files: [input.id: data]))
+        defer { peer.phone.stream.close() }
+        let manifest = Command.Manifest(script: """
+            test -f ./script.bash || exit 1
+            cp "$LUNA_INPUT_1" "$LUNA_OUTPUT_1"
+            """, arguments: [], inputs: [input], outputs: ["out"])
+        let id = UUID()
+        let reserve = try await fixture.control(.reserveAutomatic(id, manifest), on: peer)
+        XCTAssertNil(reserve.error)
+        _ = try await fixture.control(.submit(id), on: peer)
+        let done = try await finished(id, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded, done.console)
+        let artifact = try XCTUnwrap(done.artifacts.first)
+        let bytes = try await fixture.read(artifact, job: id, on: peer)
+        XCTAssertEqual(bytes, data)
+    }
+
+    func testNamedCommandRejectsShellInputAndCannotBecomeShellJob() async throws {
+        var commands = CompanionCommandRegistry()
+        commands.register("echo", parse: { $0 }) { arguments, _ in
+            .init(text: arguments.joined(separator: " "))
+        }
+        let fixture = try await Fixture(registry: commands)
         let peer = try await fixture.connect(CommandTestInputs(files: [:]))
         defer { peer.phone.stream.close() }
         let job = UUID()
         let unknown = try await fixture.control(.reserveNamed(job, "printf test"), on: peer)
         XCTAssertEqual(unknown.error, "Unknown Mac command.")
-        let text = "podcast https://youtu.be/dQw4w9WgXcQ?si=example"
+        let text = "echo example"
         let reserved = try await fixture.control(.reserveNamed(job, text), on: peer)
         XCTAssertEqual(reserved.job?.state, .uploading)
         let bash = Command.Manifest(script: text, arguments: [], inputs: [], outputs: [])
@@ -22,6 +173,62 @@ final class CommandTests: XCTestCase {
         XCTAssertNotNil(conflict.error)
         let cancelled = try await fixture.control(.cancel(job), on: peer)
         XCTAssertEqual(cancelled.job?.state, .cancelled)
+    }
+
+    func testDefaultRegistryRejectsAllNames() throws {
+        let empty = CompanionCommandRegistry()
+        for input in ["", "echo", "echo test"] {
+            XCTAssertThrowsError(try empty.prepare(input))
+        }
+        var registry = CompanionCommandRegistry()
+        registry.register("echo", parse: { $0 }) { _, _ in .init() }
+        XCTAssertThrowsError(try registry.prepare("echo x\0"))
+        XCTAssertThrowsError(try registry.prepare("echo " + String(repeating: "x", count: 4092)))
+        XCTAssertNoThrow(try registry.prepare("echo " + String(repeating: "x", count: 4091)))
+    }
+
+    func testRegisteredCommandReportsProgressAndReturnsVersionedFile() async throws {
+        var commands = CompanionCommandRegistry()
+        commands.register("write", parse: { args in
+            guard args.count == 1 else { throw Command.Failure("Expected one word.") }
+            return args[0]
+        }) { word, context in
+            await context.report("Writing…")
+            try await Task.sleep(for: .milliseconds(500))
+            let bytes = Data(word.utf8)
+            let path = "result.txt"
+            try bytes.write(to: context.root.appendingPathComponent(path))
+            let handle = try CompanionCommandFiles(context.root).openFile(path)
+            defer { try? handle.close() }
+            let stamp = try CompanionCommandFiles.stamp(CompanionCommandFiles.info(handle.fileDescriptor))
+            let artifact = Command.Artifact(id: context.id, name: path,
+                size: Int64(bytes.count), digest: SHA256Digest.hash(bytes))
+            return .init(text: "Done", files: [.init(artifact: artifact, path: path, stamp: stamp)])
+        }
+        let fixture = try await Fixture(registry: commands)
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let job = UUID()
+        let invalid = try await fixture.control(.reserveNamed(job, "write"), on: peer)
+        XCTAssertEqual(invalid.error, "Expected one word.")
+        let reserved = try await fixture.control(.reserveNamed(job, "write hello"), on: peer)
+        XCTAssertNil(reserved.error)
+        _ = try await fixture.control(.submit(job), on: peer)
+        try await eventually {
+            try await fixture.control(.status(job), on: peer).job?.message == "Writing…"
+        }
+        let done = try await finished(job, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded)
+        XCTAssertEqual(done.resultText, "Done")
+        let file = try XCTUnwrap(done.artifacts.first)
+        XCTAssertTrue(file.available)
+        let contents = try await fixture.read(file, job: job, on: peer)
+        XCTAssertEqual(contents, Data("hello".utf8))
+        try Data("other".utf8).write(to: fixture.root.appendingPathComponent(file.name), options: .atomic)
+        let updated = try await fixture.control(.status(job), on: peer)
+        XCTAssertEqual(updated.job?.artifacts.first?.available, false)
+        let read = try await fixture.control(.artifact(job: job, artifact: file.id, offset: 0), on: peer)
+        XCTAssertNotNil(read.error)
     }
 
     func testApprovedJobResumesBlocksAndLaunchesOnceAcrossReconnect() async throws {
@@ -59,6 +266,7 @@ final class CommandTests: XCTestCase {
         first.delegate.startServing(first.mac)
         let probe = try await fixture.control(.probe, on: first)
         XCTAssertEqual(probe.generation, fixture.generation)
+        XCTAssertEqual(probe.supportsAutomaticCommands, true)
         let reserve = try await fixture.control(.reserve(job, manifest), on: first)
         XCTAssertEqual(reserve.job?.state, .uploading)
         let altered = Command.Manifest(script: "exit", arguments: [], inputs: [], outputs: [])
@@ -142,6 +350,35 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(outcome.exitCode, 21)
         XCTAssertEqual(outcome.finalLine, "last message")
         XCTAssertEqual(outcome.resultText, "")
+    }
+
+    func testQuietCommandOffersTransientHelpWithoutChangingOutputOrStoppingJob() async throws {
+        let fixture = try await Fixture()
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let id = UUID(), owner = UUID()
+        _ = try await fixture.control(.terminalStart(id: id, cols: 80, rows: 24), on: peer)
+        _ = try await fixture.control(.terminalAttach(id: id, controller: owner), on: peer)
+        let input = Data("sleep 30\n".utf8).base64EncodedString()
+        _ = try await fixture.control(.terminalWrite(id: id, controller: owner, encoded: input), on: peer)
+        let job = try await submit(.init(script: "sleep 10; echo ready", arguments: [], inputs: [], outputs: []),
+                                   fixture: fixture, on: peer)
+        let initial = try await fixture.control(.terminalStatus(id), on: peer)
+        XCTAssertNil(initial.terminal?.message)
+        try await eventually {
+            try await fixture.control(.terminalStatus(id), on: peer).terminal?.message?.contains("permission prompt") == true
+        }
+        let quiet = try await fixture.control(.status(job), on: peer)
+        XCTAssertEqual(quiet.job?.state, .running)
+        XCTAssertTrue(quiet.job?.message?.contains("permission prompt") == true)
+        _ = try await fixture.control(.terminalWrite(id: id, controller: owner, encoded: "Aw=="), on: peer)
+        let resumed = try await fixture.control(.terminalStatus(id), on: peer)
+        XCTAssertNil(resumed.terminal?.message)
+        let done = try await finished(job, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded)
+        XCTAssertEqual(done.console, "ready\n")
+        XCTAssertNil(done.message)
+        await fixture.service.shutdown()
     }
 
     func testTerminalResizeReplayOwnershipAndInterrupt() async throws {
@@ -285,12 +522,12 @@ final class CommandTests: XCTestCase {
         let generation = UUID()
         let route: VaultPeerAddress
 
-        init() async throws {
+        init(registry: CompanionCommandRegistry = .init(), access: CompanionFileAccess = .shared) async throws {
             root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             mac = LunaVaultGoTransport(configuration: .init(stateDirectory: root.appendingPathComponent("mac")))
             phone = LunaVaultGoTransport(configuration: .init(stateDirectory: root.appendingPathComponent("phone")))
-            service = CompanionCommandService(root: root.appendingPathComponent("jobs"))
+            service = CompanionCommandService(root: root.appendingPathComponent("jobs"), registry: registry, access: access)
             listener = try await mac.listen(bindAddress: "127.0.0.1:0")
             let addresses = await listener.announcedAddresses
             route = try XCTUnwrap(addresses.compactMap(VaultPeerAddress.init(syncthingURL:)).first)

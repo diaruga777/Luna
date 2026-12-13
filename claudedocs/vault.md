@@ -82,9 +82,16 @@ See [the pairing repair](vault-pairing-repair.md) for test commands.
 
 ## Terminal and commands
 
+Before working remotely, open **Check Folder Access** in Luna Mac and check
+the folders you plan to use. Approve any prompts on the Mac. See
+[Prepare folder access](vault-mac-companion.md#prepare-folder-access).
+If Run Command fails its initial folder check, run it again after approval.
+If a running command suggests checking the Mac, it can still finish. Wait for
+the result or cancel it before trying again.
+
 Open the **Terminal** tab to start an interactive shell, run a Bash script,
 or reopen a command from Vault or Shortcuts. Tap **Open Terminal** to type
-commands. Tap **Run Command** to add arguments, attach files, and keep the
+commands. Tap **Run Bash Script** to add arguments, attach files, and keep the
 result in your command history.
 
 In demo mode or without a pairing, Vault includes a Bash-compatible shell
@@ -107,8 +114,22 @@ Use **Insert Example** in the script editor for commands such as `pwd` and
 `"$LUNA_OUTPUT_1"` for the first declared output. Write a short text result
 to `"$LUNA_RESULT_TEXT"`. Output paths are relative, and can include folders.
 
-In Shortcuts, **Run Command** returns the exit status, console, and any
-output files. **Get Command Result** can collect files after a run finishes.
+In Shortcuts, **Run Command** checks the first word against the paired Mac’s
+registered commands. Names are case-sensitive. A match runs that command, even
+if Bash has a command with the same name. Invalid arguments return an error.
+You can put arguments after the name or add them in **Arguments**. File inputs
+and declared output paths are for Bash.
+
+If no name matches, Luna Mac runs the original text in Bash. With no file
+inputs or declared outputs, relative paths start in Luna Mac’s shared folder
+when one is selected. For example, `mv some/path/file other/path/filename`
+moves a file between existing folders there. Jobs with file slots start in
+their private workspace. Use absolute paths to address other Mac files.
+Update both Vault and Luna Mac for this behavior. Unpaired and demo runs
+continue to use the local shell.
+
+**Run Command** returns the exit status, console, and any output files.
+**Get Command Result** can collect files after a run finishes.
 **Open Command** opens the job in Vault. **Get Command Files** passes the
 collected files to a later action. The wait defaults to 30 seconds and can
 be set from 1 to 120 seconds. Commands can keep running after the action
@@ -116,17 +137,11 @@ returns.
 
 ### Luna Mac named commands
 
-Enter these in **Send Mac Command** in Vault or Shortcuts on a paired device.
-Luna Mac needs `yt-dlp` and `ffmpeg` installed through Homebrew. Each command
-accepts one HTTP or HTTPS link. Source availability depends on yt-dlp and the
-publisher.
-
-- `download <url>` saves a complete video with audio when available. It accepts
-  video page links and direct media links. Vault can browse the completed file
-  in **Downloads** inside the Mac's shared folder. The command result gives
-  its relative path.
-- `podcast <YouTube URL>` saves an MP3 into **Podcasts** in the shared folder.
-  Luna Music discovers and queues it when the Mac marks it ready.
+**Send Mac Command** in Vault and Shortcuts sends up to 4 KB of text to
+the paired Mac. Its command registry determines which names and arguments it
+accepts. An unknown name returns an error. Vault can display progress, collect
+result text and retrieve available output files. See [the Mac companion
+guide](vault-mac-companion.md#mac-commands) for registration and file handling.
 
 ### Command implementation
 
@@ -224,8 +239,6 @@ cannot reuse it. File browsing already starts from the durable local mirror.
 
 `VaultVisualFlowTests.testMacStorageCacheSurvivesReopenAndFailureButDoesNotCrossPeers`
 checks reopening, refresh failure and peer isolation using private fixture defaults.
-`YouTubePodcastTests` checks capability restoration, explicit false results,
-backgrounding, refresh failure and peer changes without a live Mac.
 
 Cache validation (2026-11-02): all 17 `VaultVisualFlowTests` passed on the final
 committed detached revision, including saved measurements surviving controller

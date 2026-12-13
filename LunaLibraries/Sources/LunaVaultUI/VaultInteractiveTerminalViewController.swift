@@ -21,6 +21,7 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
     private var size = (cols: 80, rows: 24)
     private var sentSize: (cols: Int, rows: Int)?
     private var attached = false
+    private var waitingHint: String?
     private var openedTicket = false
     private static let ticketKey = "LunaVault.TerminalTicket.v1"
 
@@ -145,12 +146,15 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                     let block = try await client.bytes(.terminalRead(id: id, offset: offset), on: connection)
                     guard !Task.isCancelled else { return }
                     if !block.isEmpty {
+                        updateWaitingHint(nil)
                         terminal.feed(byteArray: Array(block)[...])
                         offset += Int64(block.count)
                         continue
                     }
                     if idlePolls % 8 == 0 {
                         remote = try await client.control(.terminalStatus(id), on: connection).terminal
+                        guard !Task.isCancelled else { return }
+                        updateWaitingHint(remote?.message)
                     }
                     if remote?.ended != false {
                         attached = false
@@ -160,7 +164,8 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                     }
                     if !attached {
                         attached = true
-                        setStatus(nil)
+                        setStatus(remote?.message)
+                        waitingHint = remote?.message
                         sendSize()
                     }
                     idlePolls += 1
@@ -199,6 +204,12 @@ final class VaultInteractiveTerminalViewController: UIViewController, TerminalVi
                 }
             } catch { showVaultCommandError(error, title: "Terminal") }
         }
+    }
+
+    private func updateWaitingHint(_ hint: String?) {
+        guard attached, status.text == waitingHint, hint != waitingHint else { return }
+        setStatus(hint)
+        waitingHint = hint
     }
 
     private func setStatus(_ text: String?) {

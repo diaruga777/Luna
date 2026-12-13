@@ -27,7 +27,7 @@ public final class CompanionFileAccess: @unchecked Sendable {
         return issues.sorted { $0.key < $1.key }.first?.value
     }
     public static func waitingMessage(_ path: String) -> String {
-        "Folder access is taking too long: \(path). Luna Mac may be waiting for a macOS permission prompt. On your Mac, allow folder access in the prompt, or open System Settings → Privacy & Security → Files and Folders or Full Disk Access. Then retry in Luna."
+        "Luna Mac is still waiting for \(path). Check your Mac for a macOS permission prompt, then try again."
     }
     public func checkDirectory(_ url: URL) async throws { _ = try await contents(of: url) }
     /// Check each directory before a recursive scanner descends into another
@@ -42,7 +42,7 @@ public final class CompanionFileAccess: @unchecked Sendable {
             }
         }
     }
-    private func contents(of url: URL) async throws -> [URL] {
+    func contents(of url: URL) async throws -> [URL] {
         let path = url.standardizedFileURL.path
         let result: [URL] = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[URL], Error>) in
             lock.lock()
@@ -70,7 +70,7 @@ public final class CompanionFileAccess: @unchecked Sendable {
             DispatchQueue.global(qos: .userInitiated).async { [self] in
                 let result = Result { try readDirectory(url) }.mapError { error -> Error in
                     if Self.isPermissionError(error) {
-                        return AccessError("macOS denied Luna Mac access to \(path). Allow access in System Settings → Privacy & Security → Files and Folders or Full Disk Access, then retry in Luna.")
+                        return AccessError("macOS denied Luna Mac access to \(path). Allow access in System Settings → Privacy & Security → Files and Folders, then try again.")
                     }
                     return error
                 }

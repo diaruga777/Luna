@@ -69,6 +69,51 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertEqual(updated.notes, "New notes")
     }
 
+    func testImportRemindersCreatesThenAppendsWithTextOrList() async throws {
+        _ = try SimulatorReminderFixture()
+        let store = ReminderStore.shared
+        let intent = ImportLunaRemindersIntent()
+        intent.text = "One, , Two"
+        intent.notify = false
+        let result = try await intent.perform()
+        let destination = try XCTUnwrap(result.value)
+        defer { try? store.deleteList(destination.id, knownReminderIDs: []) }
+        XCTAssertFalse(destination.name.isEmpty)
+
+        intent.list = destination
+        intent.name = "Ignored"
+        intent.text = "Three, four || Five"
+        intent.separator = "||"
+        let appended = try await intent.perform()
+        XCTAssertEqual(appended.value?.id, destination.id)
+        XCTAssertEqual(appended.value?.name, destination.name)
+
+        intent.source = .list
+        intent.titles = ["Six, seven", " ", "Eight || Nine"]
+        let fromList = try await intent.perform()
+        XCTAssertEqual(fromList.value?.id, destination.id)
+        let reminders = try await store.reminders(in: store.list(id: destination.id))
+        XCTAssertEqual(reminders.compactMap(\.title).sorted(),
+                       ["One", "Two", "Three, four", "Five", "Six, seven", "Eight || Nine"].sorted())
+    }
+
+    func testImportRemindersRejectsEmptyInputBeforeCreatingList() async throws {
+        _ = try SimulatorReminderFixture()
+        let intent = ImportLunaRemindersIntent()
+        intent.name = UUID().uuidString
+        intent.text = " , , "
+        do {
+            _ = try await intent.perform()
+            XCTFail("Expected empty input to fail")
+        } catch ReminderImport.Problem.empty {}
+        XCTAssertFalse(ReminderStore.shared.lists.contains { $0.title == intent.name })
+        intent.text = "One"
+        let result = try await intent.perform()
+        let destination = try XCTUnwrap(result.value)
+        defer { try? ReminderStore.shared.deleteList(destination.id, knownReminderIDs: []) }
+        XCTAssertEqual(destination.name, intent.name)
+    }
+
     func testCreateReminderListAssignsParentGroupAndReturnsList() async throws {
         _ = try SimulatorReminderFixture()
         let group = try ReminderGroups.save(name: "Shortcut QA", listIDs: [])

@@ -82,6 +82,13 @@ See [the pairing repair](vault-pairing-repair.md) for test commands.
 
 ## Terminal and commands
 
+Before working remotely, open **Check Folder Access** in Luna Mac and check
+the folders you plan to use. Approve any prompts on the Mac. See
+[Prepare folder access](vault-mac-companion.md#prepare-folder-access).
+If Run Command fails its initial folder check, run it again after approval.
+If a running command suggests checking the Mac, it can still finish. Wait for
+the result or cancel it before trying again.
+
 Open the **Terminal** tab to start an interactive shell, run a Bash script,
 or reopen a command from Vault or Shortcuts. Tap **Open Terminal** to type
 commands. Tap **Run Bash Script** to add arguments, attach files, and keep the

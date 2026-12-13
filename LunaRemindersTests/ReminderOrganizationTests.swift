@@ -4,6 +4,12 @@ import XCTest
 
 @MainActor
 final class ReminderOrganizationTests: XCTestCase {
+    func testGroupEditsPreserveDraggedOrderAndAppendNewMembers() {
+        let group = ReminderGroup(id: "group", name: "Trip", listIDs: ["c", "a", "b"])
+        XCTAssertEqual(group.retainingOrder(of: ["a", "b", "c"]), ["c", "a", "b"])
+        XCTAssertEqual(group.retainingOrder(of: ["b", "d", "c"]), ["c", "b", "d"])
+    }
+
     func testListGroupSectionAndTemplateActions() async throws {
         _ = try SimulatorReminderFixture()
         let store = ReminderStore.shared

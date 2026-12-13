@@ -4,6 +4,12 @@ struct ReminderGroup: Codable, Identifiable, Equatable {
     let id: String
     var name: String
     var listIDs: [String]
+
+    func retainingOrder(of selected: [String]) -> [String] {
+        let retained = Set(selected)
+        let existing = Set(listIDs)
+        return listIDs.filter(retained.contains) + selected.filter { !existing.contains($0) }
+    }
 }
 
 @MainActor

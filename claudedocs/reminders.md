@@ -13,8 +13,20 @@ chosen type. **Wallpaper** previews and styles the Lock Screen, while
 ## Reminders
 
 The overview shows Today, Scheduled, All, Flagged, Urgent, and Completed
-as cards, followed by your lists and groups. Lists follow the order EventKit
-returns. Tap the floating add button or blank space to start typing in a row
+as cards, followed by your lists and groups. Long press a list or reminder
+for actions, or drag it to reorder. Lists start in EventKit order and can move
+within My Lists or their group. Smart lists move within Smart Lists.
+
+Reminder moves stay within the current section or grocery aisle and never
+cross the completed boundary. Due Soon, Then Newest keeps today and overdue,
+the next 24 hours, and later items separate. Due Date keeps the same due time
+together, and Priority keeps each priority together. Title and Newest First
+provide the starting order within each completion state. Luna saves moves
+locally per sort mode. Wallpaper, widgets and Quick Show Reminders use the
+same moves when using that mode. New reminders start in their usual sort
+position.
+
+Tap the floating add button or blank space to start typing in a row
 placed according to the list’s sort order. The list scrolls to the draft as it
 opens. Tap anywhere on a reminder row outside its completion button to expand
 it and edit in place.
@@ -250,7 +262,8 @@ appear on the calendar when space allows.
 **Quick Show Reminders** opens an interactive checklist in Shortcuts with up
 to 50 incomplete reminders. Pick a list or leave the picker blank to use your
 default list. Tap a circle to complete a reminder and tap it again within
-four seconds to undo.
+four seconds to undo. Tap the up arrow to move a reminder above the one
+before it in the same rank. Shortcuts snippets use intent buttons for moves.
 
 **Create Reminder** puts the title, list, and alert in one line. Choose a
 time, an all-day date, an arrival or departure, or **Custom** for combined

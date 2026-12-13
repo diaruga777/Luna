@@ -54,7 +54,8 @@ struct QuickRemindersSnippetIntent: SnippetIntent {
         let pending = SetQuickReminderCompletionIntent.pending.filter {
             $0.value.listID == listID && $0.value.expires > now
         }
-        var visible = store.reminderOrder.sorted(incomplete, now: now).filter {
+        let order = store.reminderOrder
+        var visible = order.sorted(incomplete, now: now).filter {
             pending[$0.calendarItemIdentifier] == nil
         }
         for (id, completion) in pending.sorted(by: { $0.value.position < $1.value.position }) {
@@ -64,9 +65,49 @@ struct QuickRemindersSnippetIntent: SnippetIntent {
         }
         return visible.prefix(50).enumerated().map { position, reminder in
             let id = reminder.calendarItemIdentifier
+            let above = position > 0 ? visible[position - 1] : nil
+            let previousID = above.flatMap { other in
+                pending[id] == nil && pending[other.calendarItemIdentifier] == nil && order.canMove(reminder, beside: other, now: now)
+                    ? other.calendarItemIdentifier : nil
+            }
             return .init(id: id, title: reminder.title ?? "", listID: listID, position: position,
-                         undoToken: pending[id]?.token, canComplete: list.allowsContentModifications)
+                         undoToken: pending[id]?.token, canComplete: list.allowsContentModifications, previousID: previousID)
         }
+    }
+}
+
+struct MoveQuickReminderUpIntent: AppIntent {
+    static let title: LocalizedStringResource = "Move Reminder Up"
+    static let isDiscoverable = false
+
+    @Parameter(title: "List Identifier") var listID: String
+    @Parameter(title: "Reminder Identifier") var reminderID: String
+    @Parameter(title: "Previous Reminder") var previousID: String
+    @Parameter(title: "Notify", default: true) var notify: Bool
+
+    init() {}
+
+    init(row: QuickRemindersSnippet.Row, previousID: String, notify: Bool) {
+        listID = row.listID
+        reminderID = row.id
+        self.previousID = previousID
+        self.notify = notify
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let store = ReminderStore.shared
+        try await store.requireAccess()
+        let all = try await store.reminders()
+        let order = store.reminderOrder
+        let now = Date.now
+        let items = order.sorted(all.filter { !$0.isCompleted && $0.calendar.calendarIdentifier == listID }, now: now)
+        guard let index = items.firstIndex(where: { $0.calendarItemIdentifier == reminderID }), index > 0,
+              items[index - 1].calendarItemIdentifier == previousID,
+              order.move(reminderID, to: previousID, in: all, now: now) else { return .result() }
+        ReminderChangeNotifications.committed(.sortOrderChanged, notify: notify)
+        QuickRemindersSnippetIntent.reload()
+        return .result()
     }
 }
 
@@ -146,6 +187,7 @@ struct QuickRemindersSnippet: View {
         let position: Int
         let undoToken: String?
         let canComplete: Bool
+        var previousID: String? = nil
 
         var completed: Bool { undoToken != nil }
     }
@@ -161,15 +203,28 @@ struct QuickRemindersSnippet: View {
                     .padding(.vertical, 14)
             }
             ForEach(rows) { row in
-                Toggle(isOn: row.completed, intent: SetQuickReminderCompletionIntent(row: row, notify: notify)) {
-                    Text(verbatim: row.title)
-                        .font(.body)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Toggle(isOn: row.completed, intent: SetQuickReminderCompletionIntent(row: row, notify: notify)) {
+                        Text(verbatim: row.title)
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .toggleStyle(QuickReminderToggleStyle())
+                    .disabled(!row.canComplete)
+                    .accessibilityLabel(row.completed ? Text("Undo completion") : Text("Mark Complete"))
+                    .accessibilityValue(Text(verbatim: row.title))
+                    Spacer(minLength: 0)
+                    if let previousID = row.previousID {
+                        Button(intent: MoveQuickReminderUpIntent(row: row, previousID: previousID, notify: notify)) {
+                            Image(systemName: "arrow.up")
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Move Up"))
+                        .accessibilityValue(Text(verbatim: row.title))
+                    }
                 }
-                .toggleStyle(QuickReminderToggleStyle())
-                .disabled(!row.canComplete)
-                .accessibilityLabel(row.completed ? Text("Undo completion") : Text("Mark Complete"))
-                .accessibilityValue(Text(verbatim: row.title))
                 .padding(.vertical, 6)
                 .transition(.identity)
             }

@@ -31,7 +31,16 @@ final class ReminderStore {
     }
 
     var lists: [EKCalendar] {
-        eventStore.calendars(for: .reminder)
+        let lists = eventStore.calendars(for: .reminder)
+        guard let ids = preferences.stringArray(forKey: "reminders.listOrder") else { return lists }
+        let byID = Dictionary(uniqueKeysWithValues: lists.map { ($0.calendarIdentifier, $0) })
+        let known = Set(ids)
+        return ids.compactMap { byID[$0] } + lists.filter { !known.contains($0.calendarIdentifier) }
+    }
+
+    func setListOrder(_ ids: [String]) {
+        preferences.set(ids, forKey: "reminders.listOrder")
+        ReminderChangeNotifications.committed(.sortOrderChanged)
     }
 
     var defaultList: EKCalendar? {

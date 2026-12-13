@@ -84,7 +84,7 @@ See [the pairing repair](vault-pairing-repair.md) for test commands.
 
 Open the **Terminal** tab to start an interactive shell, run a Bash script,
 or reopen a command from Vault or Shortcuts. Tap **Open Terminal** to type
-commands. Tap **Run Command** to add arguments, attach files, and keep the
+commands. Tap **Run Bash Script** to add arguments, attach files, and keep the
 result in your command history.
 
 In demo mode or without a pairing, Vault includes a Bash-compatible shell
@@ -107,8 +107,22 @@ Use **Insert Example** in the script editor for commands such as `pwd` and
 `"$LUNA_OUTPUT_1"` for the first declared output. Write a short text result
 to `"$LUNA_RESULT_TEXT"`. Output paths are relative, and can include folders.
 
-In Shortcuts, **Run Command** returns the exit status, console, and any
-output files. **Get Command Result** can collect files after a run finishes.
+In Shortcuts, **Run Command** checks the first word against the paired Mac’s
+registered commands. Names are case-sensitive. A match runs that command, even
+if Bash has a command with the same name. Invalid arguments return an error.
+You can put arguments after the name or add them in **Arguments**. File inputs
+and declared output paths are for Bash.
+
+If no name matches, Luna Mac runs the original text in Bash. With no file
+inputs or declared outputs, relative paths start in Luna Mac’s shared folder
+when one is selected. For example, `mv some/path/file other/path/filename`
+moves a file between existing folders there. Jobs with file slots start in
+their private workspace. Use absolute paths to address other Mac files.
+Update both Vault and Luna Mac for this behavior. Unpaired and demo runs
+continue to use the local shell.
+
+**Run Command** returns the exit status, console, and any output files.
+**Get Command Result** can collect files after a run finishes.
 **Open Command** opens the job in Vault. **Get Command Files** passes the
 collected files to a later action. The wait defaults to 30 seconds and can
 be set from 1 to 120 seconds. Commands can keep running after the action

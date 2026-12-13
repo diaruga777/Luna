@@ -28,8 +28,10 @@ certificate, pairing and files. Install one at a time.
 
 ## Commands
 
-Install `yt-dlp` and `ffmpeg` through Homebrew on the Mac. In Vault or Shortcuts,
-use **Send Mac Command** with one link.
+Install `yt-dlp` and `ffmpeg` through Homebrew on the Mac. In Shortcuts,
+**Run Command** checks these names before using Bash. For example,
+`podcast https://youtu.be/dQw4w9WgXcQ` saves the audio to Podcasts.
+**Send Mac Command** in Vault or Shortcuts accepts registered commands only.
 
 - `podcast <YouTube URL>` saves an MP3 in **Podcasts**. Music can read
   available bytes while it grows. The job result points to that same file.

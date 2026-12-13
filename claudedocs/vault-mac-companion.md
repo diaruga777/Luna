@@ -78,13 +78,17 @@ See [music.md](music.md) for the phone's transfer behavior.
 
 ## Mac commands
 
-From Vault, open **Send Mac Command** in Commands or use the same action in
-Shortcuts. Luna Mac validates the command and returns a job result and any output
-files. The separate **Run Bash Script** action continues to handle shell scripts.
+In Shortcuts, **Run Command** asks Luna Mac to check its registry before
+launching Bash. Only an unknown name selects Bash. A registered command’s
+validation or execution error stays with that command. **Send Mac Command**
+in Vault and Shortcuts rejects unknown names. **Run Bash Script** in Vault
+always uses Bash.
 
 The standard app starts with an empty `CompanionCommandRegistry`. Only
 handlers registered in the app entry point can run. There is no runtime
-plugin search. Unrecognized commands fail without invoking the shell.
+plugin search. The Mac advertises automatic routing in the command probe.
+It records the selected handler type at reservation, so reconnecting and
+submitting the same job cannot switch it between Bash and a Mac command.
 
 To add a handler, link a Swift package in your own app target, register it
 before calling `LunaVaultCompanionApp.run(commands:settings:)`, and pass
@@ -100,8 +104,9 @@ commands.register("count", parse: { $0 }) { words, context in
 ```
 
 The registry splits the string at whitespace. The first token is the
-case-sensitive name. The parser receives the remaining tokens and should
-validate them without side effects. Both reservation and submission parse
+case-sensitive name. The parser receives the remaining tokens followed by
+each Shortcuts argument as a separate value. It should validate them without
+side effects. Both reservation and submission parse
 the input so a pending job cannot bypass validation after a restart.
 A handler receives a job ID, the shared folder and a progress callback.
 It should check task cancellation before publishing files. Each result file

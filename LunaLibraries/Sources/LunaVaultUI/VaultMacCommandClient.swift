@@ -17,6 +17,7 @@ public actor VaultMacCommandClient {
     public struct Connection: Codable, Equatable, Sendable {
         public let mac: DeviceID
         public let generation: UUID
+        var supportsAutomaticCommands: Bool?
         var isLocal: Bool { mac == VaultMacCommandClient.localMac }
     }
 
@@ -37,6 +38,13 @@ public actor VaultMacCommandClient {
         var snapshot: Command.Snapshot
         var offered = false
         var namedCommand: Bool?
+        var preferMacCommand: Bool?
+
+        func reservation(_ manifest: Command.Manifest) -> Command.Operation {
+            if namedCommand == true { return .reserveNamed(snapshot.id, script) }
+            if preferMacCommand == true { return .reserveAutomatic(snapshot.id, manifest) }
+            return .reserve(snapshot.id, manifest)
+        }
 
         var manifest: Command.Manifest? {
             let inputs = slots.compactMap(\.input)
@@ -99,7 +107,7 @@ public actor VaultMacCommandClient {
     /// Persist a stable ID and the expected slots before copying a provider's
     /// files or opening a network connection. Each completed slot is durable.
     public func create(script: String, arguments: [String], names: [String],
-                       paths: [String], outputs: [String]) async throws -> UUID {
+                       paths: [String], outputs: [String], preferMacCommand: Bool = false) async throws -> UUID {
         let mac = try await commandDestination()
         let id = UUID()
         guard paths.isEmpty || paths.count == names.count else {
@@ -114,9 +122,9 @@ public actor VaultMacCommandClient {
             inputs: slots.map { .init(id: $0.id, path: $0.path, size: 0, digest: Data(repeating: 0, count: 32)) },
             outputs: outputs)
         try validation.validate()
-        _ = try Command.Request(generation: UUID(), operation: .reserve(id, validation)).encodedName()
         let job = Job(mac: mac, script: script, arguments: arguments, slots: slots,
-                      outputs: outputs, snapshot: .init(id: id))
+                      outputs: outputs, snapshot: .init(id: id), preferMacCommand: preferMacCommand)
+        _ = try Command.Request(generation: UUID(), operation: job.reservation(validation)).encodedName()
         try save(job)
         return id
     }
@@ -228,7 +236,7 @@ public actor VaultMacCommandClient {
         let bytes = try await request(.probe, generation: nil, mac: mac)
         let reply = try Self.decode(bytes)
         guard let generation = reply.generation else { throw Command.Failure("The terminal is unavailable.") }
-        return Connection(mac: mac, generation: generation)
+        return Connection(mac: mac, generation: generation, supportsAutomaticCommands: reply.supportsAutomaticCommands)
     }
 
     public func control(_ operation: VaultMacCommand.Operation, on connection: Connection) async throws -> VaultMacCommand.Reply {
@@ -282,13 +290,14 @@ public actor VaultMacCommandClient {
                 let allFilesPresent = job.slots.allSatisfy { hasInput($0, job: id) }
                 if allFilesPresent {
                     if !job.offered {
+                        if job.preferMacCommand == true, connection.supportsAutomaticCommands != true {
+                            throw Command.Failure("Update Luna Mac to use Run Command.")
+                        }
                         // Bind to the generation before reserving so an uncertain
                         // acknowledgement can never submit on a newly paired Mac.
                         job.generation = connection.generation
                         try save(job)
-                        let reservation: Command.Operation = job.namedCommand == true
-                            ? .reserveNamed(id, job.script) : .reserve(id, manifest)
-                        _ = try await control(reservation, on: connection)
+                        _ = try await control(job.reservation(manifest), on: connection)
                         try Task.checkCancellation()
                         job = try load(id)
                         try check(job, on: connection)

@@ -170,10 +170,10 @@ struct MacCommandResultQuery: EntityQuery {
 
 struct RunMacCommandIntent: AppIntent {
     static let title: LocalizedStringResource = "Run Command"
-    static let description = IntentDescription("Run a script with optional file inputs and outputs. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for the first file in each list.")
+    static let description = IntentDescription("Run a built-in Luna Mac command or a Bash script. Luna Mac checks the command name first. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for the first file in each list.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
-    @Parameter(title: "Bash Script", inputOptions: .init(keyboardType: .asciiCapable,
+    @Parameter(title: "Command", inputOptions: .init(keyboardType: .asciiCapable,
         capitalizationType: .none, multiline: true, autocorrect: false, smartQuotes: false, smartDashes: false)) var script: String
     @Parameter(title: "Arguments") var arguments: [String]?
     @Parameter(title: "Input Files", inputConnectionBehavior: .connectToPreviousIntentResult) var files: [IntentFile]?
@@ -196,7 +196,7 @@ struct RunMacCommandIntent: AppIntent {
         let client = try VaultConnectedWiring.commandClient()
         let attachments = files ?? []
         let id = try await client.create(script: script, arguments: arguments ?? [],
-            names: attachments.map(\.filename), paths: inputs ?? [], outputs: outputs ?? [])
+            names: attachments.map(\.filename), paths: inputs ?? [], outputs: outputs ?? [], preferMacCommand: true)
         let result = try await MacCommandIntentWait.perform(client: client, job: id, start: start, timeout: timeout) {
             for (index, file) in attachments.enumerated() {
                 try Task.checkCancellation()

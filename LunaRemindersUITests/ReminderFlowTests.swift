@@ -1,6 +1,67 @@
 import XCTest
 
 final class ReminderFlowTests: XCTestCase {
+    func testReminderAndListDragOrder() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchWallpaper("reminders")
+        let suffix = UUID().uuidString.prefix(5)
+        let first = "First " + suffix
+        let second = "Second " + suffix
+        func createList(_ title: String) {
+            app.buttons["More"].tap()
+            app.buttons["New List"].tap()
+            let name = app.textFields["list-name"]
+            name.tap()
+            name.typeText(title)
+            app.buttons["save-list"].tap()
+            XCTAssertTrue(app.staticTexts["reminder-heading"].wait(for: \.label, toEqual: title, timeout: 5))
+        }
+        func back() { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
+        func swap(_ a: XCUIElement, _ b: XCUIElement) -> Bool {
+            XCTAssertTrue(a.waitForExistence(timeout: 5))
+            XCTAssertTrue(b.waitForExistence(timeout: 5))
+            let (top, bottom) = a.frame.midY < b.frame.midY ? (a, b) : (b, a)
+            let start = bottom.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            start.press(forDuration: 0.50, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.7)
+            let swapped = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                bottom.frame.midY < top.frame.midY
+            }, object: nil)
+            wait(for: [swapped], timeout: 5)
+            return bottom.label == a.label
+        }
+        createList(String(first))
+        back()
+        createList(String(second))
+        back()
+        let list = app.staticTexts[String(second)]
+        let other = app.staticTexts[String(first)]
+        func revealLists() {
+            XCTAssertTrue(list.waitForExistence(timeout: 5))
+            for _ in 0..<6 where !list.isHittable || !other.isHittable { app.tables.firstMatch.swipeUp() }
+        }
+        revealLists()
+        let listFirst = swap(list, other)
+        list.tap()
+        app.buttons["new-reminder"].tap()
+        let title = app.textFields["inline-reminder-title"]
+        title.typeText("Alpha task\n")
+        title.typeText("Beta task\n")
+        app.buttons["cancel-new-reminder"].tap()
+        let alpha = app.staticTexts["Alpha task"]
+        let beta = app.staticTexts["Beta task"]
+        let alphaFirst = swap(alpha, beta)
+
+        app.terminate()
+        app.launchWallpaper("reminders")
+        revealLists()
+        XCTAssertEqual(list.frame.midY < other.frame.midY, listFirst)
+        list.tap()
+        XCTAssertTrue(alpha.waitForExistence(timeout: 5))
+        XCTAssertEqual(alpha.frame.midY < beta.frame.midY, alphaFirst)
+    }
+
     func testListSectionsAndBatchCompletion() {
         continueAfterFailure = false
         let app = XCUIApplication()

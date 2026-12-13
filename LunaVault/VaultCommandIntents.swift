@@ -170,7 +170,7 @@ struct MacCommandResultQuery: EntityQuery {
 
 struct RunMacCommandIntent: AppIntent {
     static let title: LocalizedStringResource = "Run Command"
-    static let description = IntentDescription("Run a built-in Luna Mac command or a Bash script. Luna Mac checks the command name first. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for the first file in each list.")
+    static let description = IntentDescription("Run a command or Bash script. Use $LUNA_INPUT_1 and $LUNA_OUTPUT_1 for the first file in each list.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Command", inputOptions: .init(keyboardType: .asciiCapable,
@@ -211,7 +211,7 @@ struct RunMacCommandIntent: AppIntent {
 
 struct SendMacCommandIntent: AppIntent {
     static let title: LocalizedStringResource = "Send Mac Command"
-    static let description = IntentDescription("Send a command to your paired Mac and return its result.")
+    static let description = IntentDescription("Send a command to your paired computer and return its result.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Command", inputOptions: .init(keyboardType: .asciiCapable,

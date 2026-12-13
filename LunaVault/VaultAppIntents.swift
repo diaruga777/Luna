@@ -112,7 +112,7 @@ struct FindVaultItemsIntent: AppIntent {
 }
 struct GetVaultFileIntent: AppIntent {
     static var title: LocalizedStringResource = "Get Vault File"
-    static var description = IntentDescription("Export a Vault file, transferring it from your Mac if needed. Choose an item, or leave it blank to get the most recently modified file matching the filters. Requires device authentication. A chosen item must also match any filters.")
+    static var description = IntentDescription("Export a Vault file, transferring it from your computer if needed. Choose an item, or leave it blank to get the most recently modified file matching the filters. Requires device authentication. A chosen item must also match any filters.")
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     @Parameter(title: "Item", description: "A file from Find Vault Items. Leave blank to find a file using the filters.") var item: VaultFileEntity?
     @Parameter(title: "Search", description: "Words in the file’s name or path. Leave blank to include all names.", default: "") var search: String
@@ -150,7 +150,7 @@ private enum VaultFileFilterError: LocalizedError {
 }
 struct ImportVaultFileIntent: AppIntent {
     static var title: LocalizedStringResource = "Save File to Vault"
-    static var description = IntentDescription("Copy a file into Vault and queue it for sync to your paired Mac.")
+    static var description = IntentDescription("Copy a file into Vault and queue it for sync to your paired computer.")
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     @Parameter(title: "File") var file: IntentFile
     @Parameter(title: "Path", description: "Destination path relative to Vault, including the filename, such as Projects/Notes.txt. Leave blank to keep the input file’s name.") var path: String?
@@ -183,7 +183,7 @@ struct ImportVaultFileIntent: AppIntent {
 }
 struct CreateVaultFolderIntent: AppIntent {
     static var title: LocalizedStringResource = "Create Vault Folder"
-    static var description = IntentDescription("Create a folder in Vault and queue it for sync to your paired Mac. Use a path relative to the Vault root, such as Projects/Notes.")
+    static var description = IntentDescription("Create a folder in Vault and queue it for sync to your paired computer. Use a path relative to the Vault root, such as Projects/Notes.")
     @Parameter(title: "Folder Path", description: "A path relative to Vault, such as Projects/Notes.") var path: String
     static var parameterSummary: some ParameterSummary {
         Summary("Create Vault Folder") {
@@ -200,7 +200,7 @@ struct CreateVaultFolderIntent: AppIntent {
 }
 struct DeleteVaultItemsIntent: AppIntent {
     static var title: LocalizedStringResource = "Delete Vault Items"
-    static var description = IntentDescription("Delete selected files or folders from Vault and your paired Mac. Requires device authentication and asks for confirmation.")
+    static var description = IntentDescription("Delete selected files or folders from Vault and your paired computer. Requires device authentication and asks for confirmation.")
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     @Parameter(title: "Items") var items: [VaultFileEntity]
     static var parameterSummary: some ParameterSummary {
@@ -218,7 +218,7 @@ struct DeleteVaultItemsIntent: AppIntent {
 }
 struct SetVaultItemPinnedIntent: AppIntent {
     static var title: LocalizedStringResource = "Keep Vault File on iPhone"
-    static var description = IntentDescription("Transfer a Vault file and keep a local copy. Turning Keep on iPhone off allows eviction; it does not delete the file from your Mac.")
+    static var description = IntentDescription("Transfer a Vault file and keep a local copy. Turn off offline access to let Vault free up space without deleting the original on your computer.")
     @Parameter(title: "Item") var item: VaultFileEntity
     @Parameter(title: "Keep on iPhone", default: true) var pinned: Bool
     static var parameterSummary: some ParameterSummary {

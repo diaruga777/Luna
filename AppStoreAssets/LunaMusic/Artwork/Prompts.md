@@ -1,6 +1,6 @@
 # Luna Music listing artwork
 
-Original generated covers and fictional interview portraits. The grids run left to right, top to bottom. The lead interview uses the show cover in Now Playing and the notification.
+Original generated covers and fictional interview portraits. The grids run left to right, top to bottom. Cold Trail is featured in Now Playing, the show page and the notification. The Quarry Tapes, Part 3 leads the episode list. After the Cut closes the queue with Liv Vale: Off Script.
 
 ## Classical music
 

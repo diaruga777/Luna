@@ -16,6 +16,20 @@ final class CompanionCommandProcess: @unchecked Sendable {
     private let descriptors: [Int32]
     private var stopped = false
     private var reaped = false
+    private var lastActivity = ContinuousClock.now
+
+    /// macOS doesn't tell us when a child is waiting on a privacy dialog.
+    /// A quiet foreground command is a reason to offer help, never to kill it.
+    var waitingHint: String? {
+        lock.withLock {
+            guard !stopped, !reaped, lastActivity.duration(to: .now) >= .seconds(8) else { return nil }
+            if master >= 0 {
+                let foreground = tcgetpgrp(master)
+                guard foreground > 0, foreground != pid else { return nil } // Idle shell prompt.
+            }
+            return "Still waiting for output. Check your Mac for a permission prompt."
+        }
+    }
 
     static func command(script: URL, arguments: [String], cwd: URL,
                         bindings: [String: String]) throws -> CompanionCommandProcess {
@@ -78,6 +92,7 @@ final class CompanionCommandProcess: @unchecked Sendable {
     func send(_ data: Data) throws {
         try lock.withLock {
             guard master >= 0, !reaped, !stopped else { throw VaultMacCommand.Failure("The terminal has ended.") }
+            lastActivity = .now
             let count = data.withUnsafeBytes { Darwin.write(master, $0.baseAddress, $0.count) }
             guard count == data.count else { throw VaultMacCommand.Failure("The Mac could only accept \(max(0, count)) bytes of terminal input.") }
         }
@@ -122,6 +137,7 @@ final class CompanionCommandProcess: @unchecked Sendable {
                 for index in fds.indices where fds[index].revents != 0 && fds[index].fd >= 0 {
                     let count = read(fds[index].fd, &buffer, buffer.count)
                     if count > 0 {
+                        lock.withLock { lastActivity = .now }
                         if capture && !onChunk(index, Data(buffer.prefix(count))) {
                             capture = false
                             stop()

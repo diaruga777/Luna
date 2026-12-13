@@ -352,6 +352,35 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(outcome.resultText, "")
     }
 
+    func testQuietCommandOffersTransientHelpWithoutChangingOutputOrStoppingJob() async throws {
+        let fixture = try await Fixture()
+        let peer = try await fixture.connect(CommandTestInputs(files: [:]))
+        defer { peer.phone.stream.close() }
+        let id = UUID(), owner = UUID()
+        _ = try await fixture.control(.terminalStart(id: id, cols: 80, rows: 24), on: peer)
+        _ = try await fixture.control(.terminalAttach(id: id, controller: owner), on: peer)
+        let input = Data("sleep 30\n".utf8).base64EncodedString()
+        _ = try await fixture.control(.terminalWrite(id: id, controller: owner, encoded: input), on: peer)
+        let job = try await submit(.init(script: "sleep 10; echo ready", arguments: [], inputs: [], outputs: []),
+                                   fixture: fixture, on: peer)
+        let initial = try await fixture.control(.terminalStatus(id), on: peer)
+        XCTAssertNil(initial.terminal?.message)
+        try await eventually {
+            try await fixture.control(.terminalStatus(id), on: peer).terminal?.message?.contains("permission prompt") == true
+        }
+        let quiet = try await fixture.control(.status(job), on: peer)
+        XCTAssertEqual(quiet.job?.state, .running)
+        XCTAssertTrue(quiet.job?.message?.contains("permission prompt") == true)
+        _ = try await fixture.control(.terminalWrite(id: id, controller: owner, encoded: "Aw=="), on: peer)
+        let resumed = try await fixture.control(.terminalStatus(id), on: peer)
+        XCTAssertNil(resumed.terminal?.message)
+        let done = try await finished(job, fixture: fixture, on: peer)
+        XCTAssertEqual(done.state, .succeeded)
+        XCTAssertEqual(done.console, "ready\n")
+        XCTAssertNil(done.message)
+        await fixture.service.shutdown()
+    }
+
     func testTerminalResizeReplayOwnershipAndInterrupt() async throws {
         let fixture = try await Fixture()
         defer { fixture.listener.close() }

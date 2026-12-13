@@ -53,7 +53,6 @@ public actor CompanionCommandService {
     private static let maxTerminals = 2
 
     private let registry: CompanionCommandRegistry
-
     private let access: CompanionFileAccess
 
     public init(root: URL, registry: CompanionCommandRegistry = .init(), access: CompanionFileAccess = .shared) {
@@ -629,7 +628,10 @@ public actor CompanionCommandService {
 
     private func snapshot(_ key: Key, from record: Record) -> Command.Snapshot {
         var value = record.snapshot
-        runs[key]?.console.snapshot(&value)
+        if let run = runs[key] {
+            run.console.snapshot(&value)
+            if value.message == nil { value.message = run.process.waitingHint }
+        }
         return value
     }
 

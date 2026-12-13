@@ -144,7 +144,13 @@ public enum VaultMacCommand {
         public let id: UUID
         public let ended: Bool
 
-        public init(id: UUID, ended: Bool) { self.id = id; self.ended = ended }
+        public let message: String?
+
+        public init(id: UUID, ended: Bool, message: String? = nil) {
+            self.id = id
+            self.ended = ended
+            self.message = message
+        }
     }
 
     public struct PathPage: Codable, Sendable {

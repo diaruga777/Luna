@@ -14,8 +14,8 @@ their phone in Safari at the exact moment they're enabling the extension.
 /setup/reader           Luna Reader
 /setup/video            Luna Video
 /setup/price-tracker    Luna Price Tracker
-/privacy/{reader,music,reminders}/ privacy policies
-/support/{reader,music,reminders}/ support pages
+/privacy/{reader,music,reminders,vault}/ privacy policies
+/support/{reader,music,reminders,vault}/ support pages
 /reminders/              Luna Wallpaper overview
 /p1                     the plugin API reference an LLM reads (docs/plugins/llm-api.md, served as text/markdown)
 ```

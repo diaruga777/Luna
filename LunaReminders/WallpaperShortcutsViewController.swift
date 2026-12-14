@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import UserNotifications
 
@@ -25,9 +26,14 @@ final class WallpaperShortcutsViewController: UIViewController {
 
         var resource: URL? { Bundle.main.url(forResource: rawValue, withExtension: "shortcut") }
 
+        // Only these signed files contain a WFNotificationTrigger.
+        var hasBundledAutomation: Bool {
+            self == .autoUpdateReminders || self == .autoUpdateCalendar
+        }
+
         var requiresNotifications: Bool {
             if #available(iOS 27, *), self == .autoUpdateWordOfDay { return true }
-            return self == .autoUpdateReminders || self == .autoUpdateCalendar
+            return hasBundledAutomation
         }
 
         var title: String {
@@ -267,6 +273,21 @@ final class WallpaperShortcutsViewController: UIViewController {
     private func choose(_ shortcut: Shortcut) {
         if shortcut.requiresNotifications && authorization == .denied {
             requestAccess()
+            return
+        }
+        if #available(iOS 27, *), shortcut.hasBundledAutomation {
+            let guide = WallpaperAutomationGuide { [weak self] in
+                self?.dismiss(animated: true) { self?.install(shortcut) }
+            }
+            let controller = UIHostingController(rootView: guide)
+            if let sheet = controller.sheetPresentationController {
+                sheet.detents = [.custom { context in
+                    context.containerTraitCollection.preferredContentSizeCategory.isAccessibilityCategory
+                        ? nil : min(536, context.maximumDetentValue)
+                }, .large()]
+                sheet.prefersGrabberVisible = true
+            }
+            present(controller, animated: true)
             return
         }
         guard let message = shortcut.instructions else { install(shortcut); return }

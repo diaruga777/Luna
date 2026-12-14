@@ -240,6 +240,14 @@ wallpaper type. Tap a shortcut and follow the prompts in Shortcuts. Settings
 and its Shortcuts row are badged for types whose setup page you haven't seen.
 Tap the Settings tab five times in a row to reset the current badge.
 
+On iOS 27 and later, only the Reminders and Calendar **Auto-Update**
+files include a notification trigger. Their install sheet demonstrates
+the setup before enabling **Add Shortcut**. Reduce Motion and VoiceOver
+show the final state immediately. After saving in Shortcuts, open the
+shortcut, expand the arrow beside **Luna Wallpaper** in the top trigger
+and turn on **Automation**. Use **Add Filter** to restrict the title to
+`Luna.reminders.changed`. Daily Word needs a separate trigger.
+
 For optional updates after leaving Apple Reminders or Calendar, add
 **Refresh Reminders Wallpaper** or **Refresh Calendar Wallpaper**. In
 Shortcuts, create an **App** automation for the corresponding Apple app,

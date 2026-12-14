@@ -18,6 +18,16 @@ final class PodcastLinkTests: XCTestCase {
         }
     }
 
+    func testFeedSharingRetainsOriginalAddressAcrossRedirects() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LinkResponse.self]
+        let client = PodcastFeedClient(session: URLSession(configuration: configuration))
+        let url = URL(string: "https://example.com/feed")!
+        let response = try await client.fetch(PodcastShow(feedURL: url, title: ""))
+        XCTAssertEqual(response.feed?.show.feedURL, url)
+        XCTAssertEqual(response.feed?.episodes.first?.mediaURL.absoluteString, "https://cdn.example.com/audio.mp3")
+    }
+
     func testOlderEpisodeRequiresExactShowAndEpisodeIDs() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [LinkResponse.self]
@@ -47,6 +57,14 @@ private final class LinkResponse: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         let url = request.url!
+        if url.host == "example.com" {
+            let redirected = URL(string: "https://cdn.example.com/show.xml")!
+            let xml = #"<rss><channel><title>News</title><item><title>News</title><enclosure url="audio.mp3" type="audio/mpeg"/></item></channel></rss>"#
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: redirected, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(xml.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let episode = url.query?.contains("entity=podcastEpisode") == true
         let json = url.query?.contains("term=older") == true
             ? #"{"results":[{"collectionId":999,"trackId":789},{"collectionId":123,"trackId":789,"kind":"podcast-episode"}]}"#

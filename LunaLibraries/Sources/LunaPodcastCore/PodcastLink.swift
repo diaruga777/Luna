@@ -93,7 +93,10 @@ extension PodcastDirectory {
         if id == nil {
             // A feed address can contain subscription credentials. Search by title only.
             let shows = try await search(show.title, country: country)
-            id = shows.first(where: { $0.feedURL == show.feedURL })?.collectionID
+            id = shows.first { result in
+                guard let feed = result.feedURL else { return false }
+                return feed == show.feedURL || PodcastIdentity.show(feed) == show.id
+            }?.collectionID
         }
         guard let id, let url = ApplePodcastLink.url(showID: id) else {
             throw PodcastError("Couldn’t find this show in Apple Podcasts. You can share its RSS feed instead.")

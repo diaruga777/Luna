@@ -110,7 +110,10 @@ public struct PodcastFeedClient: Sendable {
         guard let http = response as? HTTPURLResponse else { throw PodcastError("The podcast feed did not respond.") }
         if http.statusCode == 304 { return Response(feed: nil, etag: show.etag, lastModified: show.lastModified) }
         guard (200..<300).contains(http.statusCode) else { throw PodcastError("The podcast feed returned HTTP \(http.statusCode).") }
-        let feed = try PodcastFeed.parse(data, url: response.url ?? show.feedURL, showID: show.id)
+        // Relative media links use the final location. Keep the subscription URL
+        // for sharing and refresh instead of persisting a temporary redirect.
+        var feed = try PodcastFeed.parse(data, url: response.url ?? show.feedURL, showID: show.id)
+        feed.show.feedURL = show.feedURL
         return Response(feed: feed, etag: http.value(forHTTPHeaderField: "ETag"), lastModified: http.value(forHTTPHeaderField: "Last-Modified"))
     }
 }

@@ -4,6 +4,7 @@ import XCTest
 final class PodcastLinkTests: XCTestCase {
     func testAppleLinks() throws {
         let link = try XCTUnwrap(ApplePodcastLink(URL(string: "https://podcasts.apple.com/au/podcast/some-more-news/id1364825229?uo=4&i=1000807031974&t=70")!))
+        XCTAssertEqual(ApplePodcastLink.pastedURL("  podcasts.apple.com/podcast/id123 ")?.absoluteString, "https://podcasts.apple.com/podcast/id123")
         XCTAssertEqual(link.country, "au")
         XCTAssertEqual(link.showID, "1364825229")
         XCTAssertEqual(link.episodeID, "1000807031974")
@@ -15,6 +16,16 @@ final class PodcastLinkTests: XCTestCase {
         for bad in ["podcasts.apple.com.fake/id1", "podcasts.apple.com/id1?i=", "podcasts.apple.com/id1?i=2&i=3", "podcasts.apple.com/id-1"] {
             XCTAssertNil(ApplePodcastLink(URL(string: "https://" + bad)!))
         }
+    }
+
+    func testOlderEpisodeRequiresExactShowAndEpisodeIDs() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LinkResponse.self]
+        let directory = PodcastDirectory(session: URLSession(configuration: configuration))
+        let link = try XCTUnwrap(ApplePodcastLink(URL(string: "https://podcasts.apple.com/podcast/older-episode/id123?i=789")!))
+        let row = try await directory.resolve(link, country: "us")
+        XCTAssertEqual(row.id, "789")
+        XCTAssertEqual(row.collectionID, "123")
     }
 
     func testDirectoryEpisodeRoundTrip() async throws {
@@ -37,7 +48,9 @@ private final class LinkResponse: URLProtocol {
     override func startLoading() {
         let url = request.url!
         let episode = url.query?.contains("entity=podcastEpisode") == true
-        let json = episode
+        let json = url.query?.contains("term=older") == true
+            ? #"{"results":[{"collectionId":999,"trackId":789},{"collectionId":123,"trackId":789,"kind":"podcast-episode"}]}"#
+            : episode
             ? #"{"results":[{"collectionId":123,"trackId":456,"kind":"podcast-episode","episodeGuid":"stable","feedUrl":"https://example.com/feed"}]}"#
             : #"{"results":[{"collectionId":123,"trackId":123,"feedUrl":"https://example.com/feed"}]}"#
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)

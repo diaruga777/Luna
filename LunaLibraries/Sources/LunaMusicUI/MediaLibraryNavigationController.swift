@@ -43,7 +43,7 @@ extension Notification.Name {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func synchronizeSearch(_ query: String, from source: String) {
-        if source == "music", let url = PodcastIdentity.webURL(query), topViewController === music,
+        if source == "music", let url = ApplePodcastLink.pastedURL(query), topViewController === music,
            music.rootSearch.field.text == query {
             openPodcastLink(url)
         } else if source == "music" { podcasts.applySharedSearchQuery(query) }

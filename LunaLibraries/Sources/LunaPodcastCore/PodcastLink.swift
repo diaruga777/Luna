@@ -4,6 +4,12 @@ public struct ApplePodcastLink: Equatable, Sendable {
     public let showID: String
     public let episodeID: String?
     public let country: String?
+    private let slug: String?
+
+    public static func pastedURL(_ text: String) -> URL? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return PodcastIdentity.webURL(value.lowercased().hasPrefix("podcasts.apple.com/") ? "https://" + value : value)
+    }
 
     public init?(_ url: URL) {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
@@ -15,7 +21,21 @@ public struct ApplePodcastLink: Equatable, Sendable {
         guard items.isEmpty || (items.count == 1 && Self.validID(items.first?.value ?? "")) else { return nil }
         showID = String(last.dropFirst(2))
         episodeID = items.first?.value
+        let name = path.dropLast().last
+        slug = name == "podcast" ? nil : name
         country = path.first.flatMap { $0.range(of: "^[A-Za-z]{2}$", options: .regularExpression) == nil ? nil : $0.lowercased() }
+    }
+
+    // Short links redirect to a title-bearing URL. Use it only as a search hint.
+    fileprivate func episodeTerm(session: URLSession) async throws -> String? {
+        if let slug { return slug.replacingOccurrences(of: "-", with: " ") }
+        guard let url = Self.url(showID: showID, episodeID: episodeID) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.httpMethod = "HEAD"
+        let (_, response) = try await session.data(for: request)
+        guard let target = response.url, let link = Self(target),
+              link.showID == showID, link.episodeID == episodeID else { return nil }
+        return link.slug?.replacingOccurrences(of: "-", with: " ")
     }
 
     private static func validID(_ value: String) -> Bool {
@@ -56,10 +76,11 @@ extension PodcastDirectory {
         let region = link.country ?? country
         if let id = link.episodeID {
             let rows = try await episodes(showID: link.showID, country: region)
-            guard let episode = rows.first(where: { $0.id == id && $0.collectionID == link.showID }) else {
-                throw PodcastError("This episode isn’t available in the Apple Podcasts directory.")
-            }
-            return episode
+            func matches(_ row: PodcastDirectoryResult) -> Bool { row.id == id && row.collectionID == link.showID && row.id != row.collectionID }
+            if let episode = rows.first(where: matches) { return episode }
+            if let term = try await link.episodeTerm(session: session),
+               let episode = try await search(term, episodes: true, country: region).first(where: matches) { return episode }
+            throw PodcastError("This episode isn’t available in the Apple Podcasts directory.")
         }
         guard let show = try await lookup([link.showID], country: region).first(where: { $0.collectionID == link.showID }) else {
             throw PodcastError("Couldn’t find this show in Apple Podcasts.")

@@ -264,7 +264,7 @@ import LunaDesignSystem
         cancelDirectoryOpening(); cancelPrefetching()
         searchTask?.cancel(); let token = UUID(); searchToken = token
         let query = self.query
-        let url = PodcastIdentity.webURL(query)
+        let url = ApplePodcastLink.pastedURL(query)
         isSearching = !query.isEmpty && (url != nil || selectedScope != 2)
         results = []; message = nil; reload()
         guard isSearching else { return }

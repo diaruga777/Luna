@@ -103,7 +103,7 @@ import LunaDesignSystem
         }
     }
 
-    static func episodeMenu(_ episode: PodcastEpisode, from controller: UIViewController) -> UIMenu {
+    static func episodeMenu(_ episode: PodcastEpisode, from controller: UIViewController, extras: [UIMenuElement] = []) -> UIMenu {
         let library = PodcastLibraryController.shared
         let state = library.state.progress[episode.id] ?? PodcastEpisodeState()
         let downloads = PodcastDownloads.shared
@@ -129,6 +129,7 @@ import LunaDesignSystem
         actions.append(UIAction(title: "Episode Details", image: UIImage(systemName: "info.circle")) { _ in
             controller.navigationController?.pushViewController(PodcastEpisodeViewController(episode: episode), animated: true)
         })
+        actions += extras
         if episode.macSource != nil {
             actions.append(UIAction(title: "Luna Mac", image: UIImage(systemName: "desktopcomputer")) { _ in
                 controller.navigationController?.pushViewController(MacPodcastsViewController(), animated: true)
@@ -136,13 +137,18 @@ import LunaDesignSystem
         } else {
             actions += [
                 UIAction(title: episode.showID == ReaderPodcastSource.showID ? "Luna Reader" : "Go to Show", image: UIImage(systemName: "dot.radiowaves.left.and.right")) { _ in controller.navigationController?.pushViewController(episode.showID == ReaderPodcastSource.showID ? ReaderPodcastsViewController() : PodcastShowViewController(showID: episode.showID), animated: true) },
-                UIAction(title: "Share Episode", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+            ]
+            if let show = library.state.shows[episode.showID], let sharing = PodcastSharing(show: show, episode: episode, from: controller) {
+                actions.insert(sharing.share, at: min(3, actions.count))
+                actions.append(sharing.feed)
+            } else {
+                actions.append(UIAction(title: "Share Episode", image: UIImage(systemName: "square.and.arrow.up")) { _ in
                     let activity = UIActivityViewController(activityItems: [episode.websiteURL ?? episode.mediaURL], applicationActivities: nil)
                     activity.popoverPresentationController?.sourceView = controller.view
                     activity.popoverPresentationController?.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 1, height: 1)
                     controller.present(activity, animated: true)
-                }
-            ]
+                })
+            }
         }
         return UIMenu(children: actions)
     }
@@ -227,7 +233,7 @@ import LunaDesignSystem
     enum Row { case episode(PodcastEpisode), show(PodcastShow), action(String, String, () -> Void), directory(PodcastDirectoryResult) }
     struct Section { var title: String; var rows: [Row] }
     var sections: [Section] = []
-    let podcasts = PodcastLibraryController.shared
+    var podcasts = PodcastLibraryController.shared
     private(set) var openingDirectoryID: String?
     private(set) var directoryTask: Task<Void, Never>?
     private var directoryToken = UUID()
@@ -408,19 +414,31 @@ import LunaDesignSystem
         }
     }
     func directoryDestination(_ result: PodcastDirectoryResult) async throws -> UIViewController {
-        let directory = PodcastDirectory()
-        var feed = result.feedURL
-        if feed == nil { feed = try await directory.lookup([result.collectionID], country: podcasts.state.settings.countryCode).first?.feedURL }
-        guard let feed else { throw PodcastError("This publisher does not make its RSS feed available to other podcast apps.") }
+        let feed = try await result.requireFeedURL(country: podcasts.state.settings.countryCode)
         let id = try await podcasts.addFeed(feed, follow: false, directoryID: result.collectionID)
-        if let media = result.episodeURL, let episode = podcasts.episodes(for: id, applySettings: false).first(where: { $0.mediaURL == media }) {
-            return PodcastEpisodeViewController(episode: episode)
+        if result.id != result.collectionID {
+            var match = result.match(in: podcasts.episodes(for: id, applySettings: false))
+            if match == nil {
+                await podcasts.refresh(showIDs: [id], force: true)
+                match = result.match(in: podcasts.episodes(for: id, applySettings: false))
+            }
+            guard let match else { throw PodcastError("This episode isn’t in the show’s public feed.") }
+            return PodcastEpisodeViewController(episode: match)
         }
         return PodcastShowViewController(showID: id)
     }
     func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-        guard case .episode(let episode) = sections[indexPath.section].rows[indexPath.row] else { return nil }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in self.map { PodcastUI.episodeMenu(episode, from: $0) } }
+        let row = sections[indexPath.section].rows[indexPath.row]
+        if case .action = row { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            switch row {
+            case .episode(let episode): return PodcastUI.episodeMenu(episode, from: self)
+            case .show(let show): return PodcastSharing(show: show, from: self)?.menu
+            case .directory(let result): return PodcastSharing(result: result, from: self).menu
+            case .action: return nil
+            }
+        }
     }
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard case .episode(let episode) = sections[indexPath.section].rows[indexPath.row] else { return nil }

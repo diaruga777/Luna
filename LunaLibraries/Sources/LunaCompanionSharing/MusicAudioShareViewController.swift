@@ -15,8 +15,54 @@ open class MusicAudioShareViewController: CompanionShareViewController {
     private var files: [URL] = []
     private var temporary: [URL] = []
     private var actions: [UIButton] = []
+    // Keep navigation requests separate from audio consumed by background playback.
+    public static func linkInbox() throws -> CompanionShareInbox {
+        let root = try CompanionShareInbox.production("music").root
+        return CompanionShareInbox(root: root.appendingPathComponent("Links", isDirectory: true))
+    }
+
+    static func podcastURL(from provider: NSItemProvider) async throws -> URL {
+        let url: URL = try await withCheckedThrowingContinuation { continuation in
+            provider.loadObject(ofClass: NSURL.self) { value, error in
+                if let url = value as? URL { continuation.resume(returning: url) }
+                else { continuation.resume(throwing: error ?? CocoaError(.fileReadUnknown)) }
+            }
+        }
+        guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        return url
+    }
+
+    private func receiveLink(_ provider: NSItemProvider) {
+        stack.addArrangedSubview(status)
+        status.text = "Loading link…"
+        Task { [weak self] in
+            guard let self else { return }
+            defer { cancelButton() }
+            do {
+                let url = try await Self.podcastURL(from: provider)
+                status.text = "Open Luna Music to view this podcast."
+                button("Save Podcast Link") { [weak self] in
+                    self?.performSave {
+                        try Self.linkInbox().save(CompanionShareCapture(kind: .podcast, text: url.absoluteString))
+                    }
+                }
+            } catch { status.text = error.localizedDescription }
+        }
+    }
+
     open override func viewDidLoad() {
         super.viewDidLoad(); heading("Add to Luna Music")
+        let providers = SharedInput.providers(in: extensionContext)
+        if sourceURLs.isEmpty, let link = providers.first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) &&
+            !$0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) &&
+            !$0.hasItemConformingToTypeIdentifier(UTType.audio.identifier)
+        }) {
+            receiveLink(link)
+            return
+        }
         mode.selectedSegmentIndex = 1; stack.addArrangedSubview(mode)
         mode.addAction(UIAction { [weak self] _ in self?.updateMode() }, for: .valueChanged)
         titleField = field("Title (optional)")
@@ -40,7 +86,6 @@ open class MusicAudioShareViewController: CompanionShareViewController {
             do {
                 choices = try CompanionShareInbox.production("music").choices(); updateMode()
                 if sourceURLs.isEmpty {
-                    let providers = SharedInput.providers(in: extensionContext)
                     for provider in providers {
                         let file = try await SharedInput.file(provider, conformingTo: .audio)
                         files.append(file); temporary.append(file.deletingLastPathComponent())

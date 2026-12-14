@@ -137,6 +137,9 @@ import LunaPodcastCore
     @discardableResult public func addFeed(_ url: URL, follow: Bool = true, directoryID: String? = nil) async throws -> String {
         guard PodcastIdentity.webURL(url.absoluteString) != nil else { throw PodcastError("Enter an http or https podcast feed address.") }
         if let existing = state.shows.values.first(where: { $0.feedURL == url }) {
+            if let directoryID, existing.directoryID != directoryID {
+                try edit { $0.shows[existing.id]?.directoryID = directoryID }
+            }
             if follow { try setFollowed(existing.id, true) }
             reloadState()
             Task { await refresh(showIDs: [existing.id]) }

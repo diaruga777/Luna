@@ -86,7 +86,7 @@ final class SettingsViewController: NavHeaderTableController, UIGestureRecognize
     /// one. Injected so a test can pin either answer without the App Group.
     private let emailStatus: any EmailAccountStatusProviding
 
-    private var categories: [SettingsCategory] = []
+    private lazy var categories = makeCategories()
 
     private func makeCategories() -> [SettingsCategory] {
         // Kind rows first (Reader/Audio/Email/Kindle for article apps,
@@ -125,7 +125,6 @@ final class SettingsViewController: NavHeaderTableController, UIGestureRecognize
     init(emailStatus: any EmailAccountStatusProviding = ConnectedEmailAccountStatus()) {
         self.emailStatus = emailStatus
         super.init(style: .insetGrouped)
-        categories = makeCategories()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -138,10 +137,14 @@ final class SettingsViewController: NavHeaderTableController, UIGestureRecognize
         diagnosticsGesture.cancelsTouchesInView = false
         diagnosticsGesture.delegate = self
         tableView.addGestureRecognizer(diagnosticsGesture)
-        AppLaunchServices.shared.whenReady { [weak self] in
-            guard let self else { return }
-            self.categories = self.makeCategories()
-            self.tableView.reloadData()
+        // viewWillAppear reads the catalog and keychain once per visit.
+        // Refresh again only if the services were still starting at first load.
+        if !AppLaunchServices.shared.isReady {
+            AppLaunchServices.shared.whenReady { [weak self] in
+                guard let self else { return }
+                self.categories = self.makeCategories()
+                self.tableView.reloadData()
+            }
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(emailAccountStatusChanged),

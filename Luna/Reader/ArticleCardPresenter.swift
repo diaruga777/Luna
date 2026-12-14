@@ -69,6 +69,15 @@ final class ArticleCardPresenter: CardKindPresenting {
         Self.senderName(for: item) ?? ""
     }
 
+    func cardThumbnailFileName(for item: SavedItem) -> String? {
+        // ArticleBanner already promotes the first local image. Persisting a
+        // duplicate for library rows must not tear down a live text reader.
+        guard let name = item.thumbnailFileName else { return nil }
+        if item.state == .ready, item.contentFileName != nil,
+           name == SavesStore.leadThumbnailFileName(for: item.id) { return nil }
+        return name
+    }
+
     /// A renamed contact changes what an emailed card's header says.
     var changeNotificationNames: [Notification.Name] { [.friendsListChanged] }
 
@@ -125,7 +134,8 @@ final class ArticleCardPresenter: CardKindPresenting {
     // MARK: - Lifecycle
 
     func itemDidCenter(_ item: SavedItem, host: CardPresenterHost) {
-        store.markReadState(.opened, for: item.id)
+        guard item.readState == .unopened else { return }
+        store.markOpenedInBackground(item.id)
     }
 
     /// A reader card's own touches (links, RSVP play/pause) are handled inside

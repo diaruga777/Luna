@@ -175,7 +175,8 @@ final class KindDeckProvider: CardDeckProviding {
                     urlString: item.urlString,
                     fingerprint: Self.fingerprint(
                         item, prefix: "active",
-                        presenter: owners[item.id] ?? CardKindPresenters.presenter(for: item)))
+                        presenter: owners[item.id] ?? CardKindPresenters.presenter(for: item)),
+                    thumbnailFileName: item.thumbnailFileName)
             },
             offstageIDs: Set(preparedArchivedItems.map(\.id)),
             offstageFingerprint: preparedArchivedItems.map { item in
@@ -237,8 +238,9 @@ final class KindDeckProvider: CardDeckProviding {
             return "\(prefix)|failed|\(item.id)"
                 + "|\(URLRescueCoordinator.shared.isRescuing(item.id))"
         }
+        let thumbnail = prefix == "archive" ? item.thumbnailFileName : presenter.cardThumbnailFileName(for: item)
         return "\(prefix)|\(item.id)|\(item.title ?? "")|\(item.state)"
-            + "|\(item.thumbnailFileName ?? "")|\(item.isArchived)"
+            + "|\(thumbnail ?? "")|\(item.isArchived)"
             + "|\(presenter.fingerprint(for: item))"
     }
 

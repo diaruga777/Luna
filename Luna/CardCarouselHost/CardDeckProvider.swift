@@ -42,7 +42,11 @@ struct CardDeckSlot {
     /// to rebuild it identically.
     let fingerprint: String
 
-    init(id: UUID, urlString: String? = nil, fingerprint: String) {
+    /// Row art can change independently of the mounted card's appearance.
+    let thumbnailFileName: String?
+
+    init(id: UUID, urlString: String? = nil, fingerprint: String, thumbnailFileName: String? = nil) {
+        self.thumbnailFileName = thumbnailFileName
         self.id = id
         self.urlString = urlString
         self.fingerprint = fingerprint

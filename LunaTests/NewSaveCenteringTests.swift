@@ -101,6 +101,23 @@ final class NewSaveCenteringTests: XCTestCase {
 
     // MARK: - The article deck, end to end
 
+    @MainActor
+    func testLaunchMarksOnlyTheCenteredArticleOpened() {
+        let seeded = seedArticles(count: 3)
+        let deck = ArticleCardsViewController()
+        deck.loadViewIfNeeded()
+        XCTAssertNotNil(deck.carousel.contentController(at: 2))
+        let store = SavesStore.shared
+        store.flushPendingUpdates()
+        XCTAssertEqual(store.item(withID: seeded[0].id)?.readState, .opened)
+        XCTAssertEqual(store.item(withID: seeded[1].id)?.readState, .unopened)
+
+        deck.carousel.reloadData(centeringAt: 2)
+        store.flushPendingUpdates()
+        XCTAssertEqual(store.item(withID: seeded[1].id)?.readState, .opened)
+        XCTAssertEqual(store.item(withID: seeded[2].id)?.readState, .unopened)
+    }
+
     /// The user is parked on the second card when a save lands in the shared
     /// store from somewhere else entirely. The deck reloads on
     /// `.savesChanged` — the notification every surface's write funnels

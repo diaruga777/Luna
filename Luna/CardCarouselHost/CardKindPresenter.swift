@@ -107,6 +107,10 @@ protocol CardKindPresenting: AnyObject {
     /// placeholder into a player; a price change must re-render the graph.
     func fingerprint(for item: SavedItem) -> String
 
+    /// The archive always uses the stored thumbnail. A live card may already
+    /// be displaying that image before the thumbnail file is created.
+    func cardThumbnailFileName(for item: SavedItem) -> String?
+
     /// Whether this kind holds anything of its own to draw for this save yet —
     /// a media row behind a platform link, a tracker behind a product URL.
     ///
@@ -273,6 +277,7 @@ protocol CardKindPresenting: AnyObject {
 extension CardKindPresenting {
     var showsContentWhileScrubbing: Bool { true }
     func fingerprint(for item: SavedItem) -> String { "" }
+    func cardThumbnailFileName(for item: SavedItem) -> String? { item.thumbnailFileName }
     func hasContent(for item: SavedItem) -> Bool { true }
     func isArchived(_ item: SavedItem) -> Bool { item.isArchived }
     func unbackedItems() -> [SavedItem] { [] }

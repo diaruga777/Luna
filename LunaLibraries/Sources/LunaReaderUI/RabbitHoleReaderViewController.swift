@@ -564,17 +564,17 @@ public final class RabbitHoleReaderViewController: UIViewController, UIGestureRe
             scrollOffset: d.scrollOffset.map(SavesStore.ScrollOffsetEdit.set) ?? .clear,
             lastWordIndex: d.wordIndex,
             lastOriginalScrollOffset: d.originalScrollOffset,
+            // Single-layer trails have no stack file. Save the mode with
+            // the position so pushing Settings never needs a synchronous write.
+            readerMode: d.readerMode,
             for: rootItem.id)
-        // Persist the root's reader mode onto the durable item too. The stack file
-        // isn't enough: `RabbitHoleStackStore.save` DELETES a single-layer (undived)
-        // trail, so a plain read that only switched mode would lose it. Writing it to
-        // the item makes `rootDescriptor()` (item.lastReaderMode) restore it.
-        store.setReaderMode(root.descriptor.readerMode, for: rootItem.id)
         return true
     }
 
     private func markOpenedIfNeeded() {
-        guard !didMarkOpened else { return }
+        // Embedded cards are also built for side peeks and scrub previews.
+        // Their presenter records the open when the card actually centers.
+        guard !defersFullContentUntilPrimary, !didMarkOpened else { return }
         didMarkOpened = true
         store.markReadState(.opened, for: rootItem.id)
     }

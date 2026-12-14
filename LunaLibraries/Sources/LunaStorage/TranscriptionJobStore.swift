@@ -80,8 +80,7 @@ public enum TranscriptionRetryPolicy {
 /// `transcribing` behind and the next runner picks it up again. Every write
 /// posts `.savesChanged`, so the pending card re-reads its status line.
 ///
-/// It lives in LunaStorage for the same reason `PendingPluginModelStore` does:
-/// the rows are in `saves.sqlite`, and one process opens one connection.
+/// Reads and writes share the corresponding connections owned by SavesStore.
 public final class TranscriptionJobStore {
     public static let shared = TranscriptionJobStore()
 
@@ -214,7 +213,7 @@ public final class TranscriptionJobStore {
     /// Every save that has a row, whatever its status. The launch sweep reads
     /// this once and leaves those saves to the runner.
     public func saveIDsWithJobs() -> Set<UUID> {
-        saves.pluginSidecar { db in
+        saves.pluginSidecarRead { db in
             var ids: Set<UUID> = []
             try db.query("SELECT save_id FROM transcriptions") { row in
                 if let text = row.string(0), let id = UUID(uuidString: text) { ids.insert(id) }
@@ -250,7 +249,7 @@ public final class TranscriptionJobStore {
     /// The scratch file names a live job still owns. Everything else under the
     /// scratch directory is sweepable.
     public func liveScratchPaths() -> Set<String> {
-        saves.pluginSidecar { db in
+        saves.pluginSidecarRead { db in
             var paths: Set<String> = []
             try db.query(
                 "SELECT scratch_path FROM transcriptions WHERE status IN (?, ?) "
@@ -281,7 +280,7 @@ public final class TranscriptionJobStore {
     private func read(
         where clause: String, bind: @escaping (SavesStatement) throws -> Void
     ) -> [TranscriptionJob] {
-        saves.pluginSidecar { db in
+        saves.pluginSidecarRead { db in
             var jobs: [TranscriptionJob] = []
             try db.query(
                 """

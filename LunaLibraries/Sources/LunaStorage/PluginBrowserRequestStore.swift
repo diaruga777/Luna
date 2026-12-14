@@ -38,9 +38,7 @@ public struct PluginBrowserRequestRecord: Equatable, Sendable {
 /// the row, lock the save, and the app presents the modal later and writes the
 /// result back. The row cascades away with its save.
 ///
-/// It lives here rather than in LunaPluginKit because the rows are in
-/// `saves.sqlite`, and one process opens one connection to that file. Going
-/// through `SavesStore` shares that connection instead of opening a second.
+/// Reads and writes share the corresponding connections owned by SavesStore.
 public final class PluginBrowserRequestStore {
     public static let shared = PluginBrowserRequestStore()
 
@@ -92,7 +90,7 @@ public final class PluginBrowserRequestStore {
 
     /// The row as stored, completed or not.
     public func record(for saveID: UUID) -> PluginBrowserRequestRecord? {
-        saves.pluginSidecar { db in
+        saves.pluginSidecarRead { db in
             var found: PluginBrowserRequestRecord?
             try db.query(
                 """

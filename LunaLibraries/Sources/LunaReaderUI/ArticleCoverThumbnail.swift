@@ -13,8 +13,8 @@ import Foundation
 /// point (in-app, App Intent, action/share extension) ends up with an identical
 /// row thumbnail for the same article.
 ///
-/// A cover is the page's `og:image` / `twitter:image` (NOT an inline body image) —
-/// the same lead art the reader header shows. Two ways to get it:
+/// A thumbnail can come from the page's cover or a copy of the lead image
+/// already displayed by the web reader.
 ///
 /// 1. From the page HTML at save time (the in-app / App Intent path already has the
 ///    fetched HTML): `coverImageData(html:baseURL:)`.
@@ -41,9 +41,8 @@ public enum ArticleCoverThumbnail {
     /// Idempotently gives `item` a cover thumbnail if it is a ready or locked web
     /// article that is missing one. No-op for anything that already has a thumbnail,
     /// isn't a plain web article (videos/platforms/docs/trackers fill their own
-    /// thumbnail at ingest), or has no resolvable cover. Writes via
-    /// `store.setThumbnail`, so it is app-group-coordinated and safe to call
-    /// repeatedly.
+    /// thumbnail at ingest), or has no resolvable cover. SavesStore distinguishes
+    /// copies of the lead image from covers that change the reader's layout.
     ///
     /// Cover source, cheapest first:
     /// 1. The article's lead inline image, if it was already downloaded to disk
@@ -64,7 +63,7 @@ public enum ArticleCoverThumbnail {
         // 1. Reuse an already-downloaded lead image file (no network).
         if let content = store.content(for: item),
            let data = leadImageData(from: content, store: store) {
-            store.setThumbnail(data, for: item.id)
+            store.backfillLeadThumbnail(data, for: item.id)
             SharedDiagnosticLog.record(
                 "thumbnail backfill (lead image) \(urlString)", category: "images")
             return

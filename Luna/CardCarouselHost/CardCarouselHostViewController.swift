@@ -774,13 +774,16 @@ class CardCarouselHostViewController: UIViewController, ArchiveTrayDelegate {
         let rebuildCards = !hasAppliedSnapshot || pendingCenteringRequest != nil
             || pendingTransitionCenteredID != nil
             || !slots.elementsEqual(snapshot.slots, by: { $0.fingerprint == $1.fingerprint })
-        guard rebuildCards || archiveChanged else { return }
+        guard rebuildCards || archiveChanged
+            || !slots.elementsEqual(snapshot.slots, by: { $0.thumbnailFileName == $1.thumbnailFileName })
+        else { return }
         archiveFingerprint = snapshot.offstageFingerprint
         hasAppliedSnapshot = true
         if !rebuildCards {
-            // A thumbnail arriving for an archived save must not replace the
-            // live reader, reset its scroll position, or dismiss an inline link.
+            // Adopt row art without resetting scroll position or closing a link.
+            slots = snapshot.slots
             provider.deckCommitPreparedSnapshot()
+            guard archiveChanged else { return }
             _ = newSaveItemIndex(cardIDs: slots.map(\.id), offstageIDs: snapshot.offstageIDs)
             archiveTray?.setItems(provider.deckArchiveTrayItems())
             archiveDownloadProgressDidChange()

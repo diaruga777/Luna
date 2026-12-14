@@ -156,9 +156,7 @@ public final class PreloadStore {
     /// saves database counts both (`SavedFileOwnership`) and this cache's own index
     /// counts only its pages.
     ///
-    /// Resolved lazily, and to the shared store whenever this store is the shared
-    /// one, so the process ends up with one connection to the database rather than
-    /// two.
+    /// Resolve lazily so shared preloads reuse the shared store's writer.
     private func ownershipStore() -> SavesStore {
         guard let overrideContainerURL else { return .shared }
         ownershipLock.lock()

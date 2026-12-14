@@ -678,6 +678,10 @@ public final class ScrollReaderViewController: UIViewController, UITextViewDeleg
         textView.delegate = self
         // Copy carries the same quote-plus-URL payload the selection menu shares.
         textView.quotingDelegate = self
+        // Own the default before installing attributed runs. Otherwise the
+        // global UITextView appearance proxy reapplies textColor when navigation
+        // moves the deck, invalidating layout for the entire article.
+        textView.textColor = LunaColors.primaryText
         textView.attributedText = rendered.text
         textView.textContainerInset = UIEdgeInsets(top: 20, left: 20, bottom: 40, right: 20)
         textView.linkTextAttributes = [

@@ -355,7 +355,7 @@ extension MusicScreenViewController {
         artwork.accessibilityLabel = episode?.isVideo == true ? "Watch Video" : "Episode Artwork"
         if let episode {
             let extras = UIMenu(options: .displayInline, children: [UIAction(title: "Chapters", image: UIImage(systemName: "list.number")) { [weak self] _ in self?.open(PodcastChaptersViewController()) }])
-            more.menu = UIMenu(children: PodcastUI.episodeMenu(episode, from: self).children + [extras])
+            more.menu = UIMenu(children: PodcastUI.episodeMenu(episode, from: self, extras: [extras]).children)
         }
         if !slider.isTracking { slider.maximumValue = Float(max(1, player.duration)); slider.value = Float(player.position); updateScrubbingTime() }
         play.configuration?.image = UIImage(systemName: player.isPlaying || player.isBuffering ? "pause.fill" : "play.fill")

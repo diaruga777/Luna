@@ -103,7 +103,7 @@ import LunaDesignSystem
         }
     }
 
-    static func episodeMenu(_ episode: PodcastEpisode, from controller: UIViewController) -> UIMenu {
+    static func episodeMenu(_ episode: PodcastEpisode, from controller: UIViewController, extras: [UIMenuElement] = []) -> UIMenu {
         let library = PodcastLibraryController.shared
         let state = library.state.progress[episode.id] ?? PodcastEpisodeState()
         let downloads = PodcastDownloads.shared
@@ -129,6 +129,7 @@ import LunaDesignSystem
         actions.append(UIAction(title: "Episode Details", image: UIImage(systemName: "info.circle")) { _ in
             controller.navigationController?.pushViewController(PodcastEpisodeViewController(episode: episode), animated: true)
         })
+        actions += extras
         if episode.macSource != nil {
             actions.append(UIAction(title: "Luna Mac", image: UIImage(systemName: "desktopcomputer")) { _ in
                 controller.navigationController?.pushViewController(MacPodcastsViewController(), animated: true)
@@ -232,7 +233,7 @@ import LunaDesignSystem
     enum Row { case episode(PodcastEpisode), show(PodcastShow), action(String, String, () -> Void), directory(PodcastDirectoryResult) }
     struct Section { var title: String; var rows: [Row] }
     var sections: [Section] = []
-    let podcasts = PodcastLibraryController.shared
+    var podcasts = PodcastLibraryController.shared
     private(set) var openingDirectoryID: String?
     private(set) var directoryTask: Task<Void, Never>?
     private var directoryToken = UUID()

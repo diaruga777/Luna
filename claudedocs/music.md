@@ -1,9 +1,14 @@
 # Luna Music
 
-## Shared and opened audio
+## Shared and opened audio and podcast links
 
 `LunaMusicShare` (`$(PRODUCT_BUNDLE_PREFIX).music.share`) accepts audio files,
-including MP3s.
+including MP3s, and web links. Save Podcast Link puts a URL in a separate
+App Group inbox. Music opens one pending link on each foreground entry, oldest
+first. Background audio imports leave those links alone. Music registers as an
+alternate viewer for URLs and .webloc files. When iOS delivers an Apple Podcasts
+URL via Open In, the scene routes it directly without claiming Apple's domain.
+
 Open In uses the same screen inside Music. The segmented control
 defaults to Podcast; that page selects a local audio list and offers Add to Queue
 or Play Next. Song allows multiple file-library playlists, an optional new
@@ -316,6 +321,20 @@ section selector and separate Search destination are removed.
 Apple's public iTunes directory supplies discovery; publisher RSS/Atom feeds
 supply the episodes. A URL entry point accepts private or public feed addresses.
 Podcast access does not depend on Apple Music authorization.
+
+Paste an Apple Podcasts show or episode URL, or an HTTP(S) RSS/Atom feed, into
+either root search field to open its page without following. Changing the query
+cancels pending navigation. The show and episode share buttons and menus send
+Apple Podcasts URLs. Share RSS Feed sends the publisher's full feed URL, which
+may contain a private subscription token. Reader, imported audio and Mac sources
+do not offer feed sharing.
+
+Directory IDs identify shows. For feeds added directly, Music searches by title
+and requires a matching feed URL before sharing an Apple link. Episode lookup
+matches the Apple track ID within the collection, then maps to a feed item by
+GUID or a unique enclosure URL. For older episodes outside the latest 200, Music
+tries a directory search using the episode title or the Apple link slug. If the
+directory or public feed lacks the episode, Music reports that it is unavailable.
 
 `LunaPodcastCore` contains Foundation-only models, namespace-aware RSS parsing,
 transcript/OPML parsing, atomic persistence, merge policy and continuation/gesture

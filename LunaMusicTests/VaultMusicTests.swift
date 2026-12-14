@@ -845,6 +845,39 @@ private actor FakeMusicServer {
         configuration.protocolClasses = [PodcastLoadingProtocol.self]
         return (PodcastLibraryController(url: root.appendingPathComponent("library.json"), session: URLSession(configuration: configuration)), root)
     }
+    func testPastedLinksNavigateWithoutFollowingOrLeavingResults() async throws {
+        let (library, root) = library()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PodcastLoadingProtocol.self]
+        let directory = PodcastDirectory(session: URLSession(configuration: configuration))
+        for address in ["https://podcast.test/feed", "https://podcasts.apple.com/us/podcast/id123",
+                        "https://podcasts.apple.com/us/podcast/id123?i=456"] {
+            let controller = PodcastLibraryViewController()
+            let navigation = UINavigationController(rootViewController: controller)
+            navigation.loadViewIfNeeded()
+            controller.loadViewIfNeeded()
+            let browser = try XCTUnwrap(controller.children.first as? PodcastBrowserViewController)
+            browser.podcasts = library
+            browser.directory = directory
+            controller.rootSearch.field.text = address
+            controller.rootSearch.onQueryChange?(address)
+            for _ in 0..<100 where browser.isSearching { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertEqual(controller.rootSearch.field.text, "")
+            XCTAssertEqual(library.state.shows.values.first?.followed, false)
+            if address.contains("?i=") {
+                let page = try XCTUnwrap(navigation.topViewController as? PodcastEpisodeViewController)
+                XCTAssertEqual(page.episode.guid, "one")
+            } else {
+                XCTAssertTrue(navigation.topViewController is PodcastShowViewController)
+            }
+        }
+        let show = try XCTUnwrap(library.state.shows.values.first)
+        XCTAssertEqual(show.directoryID, "123")
+        let sharing = try XCTUnwrap(PodcastSharing(show: show, from: UIViewController()))
+        XCTAssertEqual(sharing.menu.children.map(\.title), ["Share Show", "Share RSS Feed"])
+    }
+
     func testPrefetchedShowOpensWithoutSecondFetchOrFollowing() async throws {
         let (library, root) = library(); defer { try? FileManager.default.removeItem(at: root) }
         let url = URL(string: "https://podcast.test/\(UUID()).xml")!
@@ -954,7 +987,16 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         Self.lock.lock(); Self.requests[url, default: 0] += 1; Self.lock.unlock()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            let data = Data("<rss version=\"2.0\"><channel><title>Fixture</title><item><guid>one</guid><title>Episode</title><enclosure url=\"https://podcast.test/one.mp3\" type=\"audio/mpeg\"/></item></channel></rss>".utf8)
+            let data: Data
+            if url.host == "itunes.apple.com" {
+                let episode = url.query?.contains("entity=podcastEpisode") == true
+                let json = episode
+                    ? #"{"results":[{"collectionId":123,"trackId":456,"kind":"podcast-episode","episodeGuid":"one","feedUrl":"https://podcast.test/feed"}]}"#
+                    : #"{"results":[{"collectionId":123,"trackId":123,"feedUrl":"https://podcast.test/feed"}]}"#
+                data = Data(json.utf8)
+            } else {
+                data = Data("<rss version=\"2.0\"><channel><title>Fixture</title><item><guid>one</guid><title>Episode</title><enclosure url=\"https://podcast.test/one.mp3\" type=\"audio/mpeg\"/></item></channel></rss>".utf8)
+            }
             self.client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["ETag": "v1"])!, cacheStoragePolicy: .notAllowed)
             self.client?.urlProtocol(self, didLoad: data); self.client?.urlProtocolDidFinishLoading(self)
         }
@@ -2731,7 +2773,9 @@ private final class PodcastLoadingProtocol: URLProtocol, @unchecked Sendable {
         func titles() -> [String] {
             browser.sections.flatMap(\.rows).compactMap { if case .action(let title, _, _) = $0 { return title }; return nil }
         }
-        XCTAssertEqual(Array(titles().prefix(7)), ["Home", "New", "Luna Reader", "Shows", "Latest Episodes", "Downloaded", "Played"])
+        let expected = ["Home", "New"] + (ReaderPodcastsViewController.isReaderInstalled ? ["Luna Reader"] : [])
+            + ["Shows", "Latest Episodes", "Downloaded", "Played"]
+        XCTAssertEqual(titles().filter { $0 != "Luna Mac" }, expected)
         root.applySharedSearchQuery("A podcast")
         XCTAssertTrue(browser.isSearching)
         XCTAssertTrue(titles().isEmpty)

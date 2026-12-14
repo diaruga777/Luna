@@ -1,10 +1,16 @@
 import Foundation
+import LunaPodcastCore
 
 enum MusicLaunchRoute: Equatable {
     case search, queue
+    case podcast(URL)
     case reader(UUID?)
 
     init?(url: URL) {
+        if ApplePodcastLink(url) != nil {
+            self = .podcast(url)
+            return
+        }
         guard url.scheme?.lowercased() == "lunamusic" else { return nil }
         switch url.host?.lowercased() {
         case "reader":

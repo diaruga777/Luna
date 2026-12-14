@@ -65,6 +65,15 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         defer { Task { await MusicShareImport.consume() } }
+        if pendingRoute == nil, (coldLaunch || enteredBackground) {
+            do {
+                let inbox = try MusicAudioShareViewController.linkInbox()
+                if let capture = try inbox.pending().first, let url = PodcastIdentity.webURL(capture.text) {
+                    try inbox.remove(capture)
+                    pendingRoute = .podcast(url)
+                }
+            } catch { PodcastLibraryController.shared.report(error) }
+        }
         // Permission dialogs and Control Center do not constitute a new foreground.
         guard coldLaunch || enteredBackground || pendingRoute != nil else { return }
         if enteredBackground || pendingRoute != nil {
@@ -91,6 +100,18 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func openAudio(_ urls: [URL]) {
+        if let file = urls.first, file.pathExtension.lowercased() == "webloc" {
+            let access = file.startAccessingSecurityScopedResource()
+            defer { if access { file.stopAccessingSecurityScopedResource() } }
+            do {
+                let values = try PropertyListDecoder().decode([String: String].self, from: Data(contentsOf: file))
+                guard let url = PodcastIdentity.webURL(values["URL"]), let route = MusicLaunchRoute(url: url) else {
+                    throw PodcastError("Choose an Apple Podcasts show or episode link.")
+                }
+                navigate(route)
+            } catch { PodcastLibraryController.shared.report(error) }
+            return
+        }
         let sheet = MusicAudioShareViewController()
         sheet.sourceURLs = urls
         sheet.onComplete = { [weak sheet] in
@@ -146,6 +167,7 @@ final class MusicSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func apply(_ route: MusicLaunchRoute) {
         switch route {
+        case .podcast(let url): library?.openPodcastLink(url)
         case .search: library?.foregroundSearch(query: searchQuery); searchQuery = ""
         case .reader(let id): library?.openReader(saveID: id)
         case .queue:

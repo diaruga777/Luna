@@ -12,6 +12,15 @@ import LunaDesignSystem
 @testable import LunaMusicApp
 
 final class MusicLaunchRouteTests: XCTestCase {
+    func testApplePodcastLinksOpenAsPodcasts() {
+        for suffix in ["", "?i=1000807031974"] {
+            let url = URL(string: "https://podcasts.apple.com/au/podcast/id1364825229" + suffix)!
+            XCTAssertEqual(MusicLaunchRoute(url: url), .podcast(url))
+        }
+        XCTAssertNil(MusicLaunchRoute(url: URL(string: "https://podcasts.apple.com/browse")!))
+        XCTAssertNil(MusicLaunchRoute(url: URL(string: "https://example.com/podcast/id123")!))
+    }
+
     func testQueueDeepLinkOpensQueue() {
         XCTAssertEqual(MusicLaunchRoute(url: URL(string: "lunamusic://queue")!), .queue)
     }

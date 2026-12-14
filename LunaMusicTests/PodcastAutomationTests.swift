@@ -1,4 +1,4 @@
-import LunaCompanionSharing
+@testable import LunaCompanionSharing
 import UIKit
 import UniformTypeIdentifiers
 import LunaCompanionShareCore
@@ -153,6 +153,19 @@ final class PodcastAudioTakeoverTests: XCTestCase {
 }
 
 @MainActor final class CompanionShareImportTests: XCTestCase {
+    func testSharedPodcastLinkStaysOutOfBackgroundAudioImports() async throws {
+        let url = URL(string: "https://podcasts.apple.com/podcast/id1364825229?i=1000807031974")!
+        let provider = NSItemProvider(object: url as NSURL)
+        let link = try await MusicAudioShareViewController.podcastURL(from: provider)
+        XCTAssertEqual(link, url)
+        let inbox = try MusicAudioShareViewController.linkInbox()
+        let capture = CompanionShareCapture(kind: .podcast, text: link.absoluteString)
+        try inbox.save(capture)
+        defer { try? inbox.remove(capture) }
+        XCTAssertEqual(try inbox.pending().first { $0.id == capture.id }?.text, url.absoluteString)
+        XCTAssertFalse(try CompanionShareInbox.production("music").pending().contains { $0.id == capture.id })
+    }
+
     func testExtensionlessSharedImageKeepsItsBytesAndGetsAUsableFileType() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

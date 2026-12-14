@@ -1,6 +1,7 @@
 import UIKit
 import Combine
 import LunaMusicCore
+import LunaPodcastCore
 
 extension Notification.Name {
     static let lunaMusicSearchQueryChanged = Notification.Name("LunaMusic.searchQueryChanged")
@@ -42,7 +43,10 @@ extension Notification.Name {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func synchronizeSearch(_ query: String, from source: String) {
-        if source == "music" { podcasts.applySharedSearchQuery(query) }
+        if source == "music", let url = PodcastIdentity.webURL(query), topViewController === music,
+           music.rootSearch.field.text == query {
+            openPodcastLink(url)
+        } else if source == "music" { podcasts.applySharedSearchQuery(query) }
         else { music.applySharedSearchQuery(query) }
     }
 
@@ -236,6 +240,13 @@ extension Notification.Name {
     public func openReader(saveID: UUID?) {
         route(to: .podcasts) {
             self.setViewControllers([self.podcasts, ReaderPodcastsViewController(saveID: saveID)], animated: false)
+        }
+    }
+
+    public func openPodcastLink(_ url: URL) {
+        route(to: .podcasts) {
+            self.setViewControllers([self.podcasts], animated: false)
+            self.podcasts.openLink(url)
         }
     }
 

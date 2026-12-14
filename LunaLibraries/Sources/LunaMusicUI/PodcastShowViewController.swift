@@ -22,6 +22,7 @@ import LunaMusicCore
     override func reload() {
         guard isViewLoaded, let show = podcasts.state.shows[showID] else { return }
         title = show.title
+        let sharing = PodcastSharing(show: show, from: self)
         navigationItem.rightBarButtonItems = [
             UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
                 UIAction(title: "Settings", image: UIImage(systemName: "gearshape")) { [weak self] _ in guard let self else { return }; navigationController?.pushViewController(PodcastSettingsViewController(showID: showID), animated: true) },
@@ -32,14 +33,10 @@ import LunaMusicCore
                         self.podcasts.reloadState()
                     }
                 },
-                UIAction(title: "Share Show", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
-                    guard let self else { return }; let activity = UIActivityViewController(activityItems: [show.websiteURL ?? show.feedURL], applicationActivities: nil)
-                    activity.popoverPresentationController?.barButtonItem = self.navigationItem.rightBarButtonItems?.first
-                    self.present(activity, animated: true)
-                }
-            ])),
+            ] + [sharing?.feed].compactMap { $0 })),
             UIBarButtonItem(title: show.followed ? "Following" : "Follow", primaryAction: UIAction { [weak self] _ in guard let self else { return }; PodcastUI.run(self) { try self.podcasts.setFollowed(self.showID, !show.followed) } })
         ]
+        if let sharing { navigationItem.rightBarButtonItems?.insert(sharing.button, at: 0) }
         if show.followed {
             let bell = UIBarButtonItem(image: UIImage(systemName: show.settings.notifications ? "bell.fill" : "bell.slash"), primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
@@ -120,6 +117,10 @@ import LunaMusicCore
         super.viewDidLoad(); title = "Episode"; view.backgroundColor = .systemBackground; view.tintColor = .systemPurple
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: PodcastUI.episodeMenu(episode, from: self))
+        if let show = PodcastLibraryController.shared.state.shows[episode.showID],
+           let sharing = PodcastSharing(show: show, episode: episode, from: self) {
+            navigationItem.rightBarButtonItems?.insert(sharing.button, at: 0)
+        }
         let text = UITextView(); text.isEditable = false; text.dataDetectorTypes = [.link]; text.backgroundColor = .clear
         text.font = .preferredFont(forTextStyle: .body); text.adjustsFontForContentSizeCategory = true
         text.textContainerInset = UIEdgeInsets(top: 0, left: 0, bottom: 20, right: 0)

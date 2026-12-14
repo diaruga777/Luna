@@ -50,6 +50,11 @@ import LunaDesignSystem
         loadViewIfNeeded()
         content.applySharedSearchQuery(query)
     }
+    func openLink(_ url: URL) {
+        loadViewIfNeeded()
+        rootSearch.field.text = url.absoluteString
+        content.updateSearch()
+    }
     public func openEpisode(_ id: String) {
         guard let episode = PodcastLibraryController.shared.state.episodes[id] else { return }
         navigationController?.pushViewController(PodcastEpisodeViewController(episode: episode), animated: true)
@@ -255,17 +260,41 @@ import LunaDesignSystem
         return cell
     }
     func updateSearchResults(for searchController: UISearchController) { updateSearch() }
-    private func updateSearch() {
+    func updateSearch() {
         cancelDirectoryOpening(); cancelPrefetching()
         searchTask?.cancel(); let token = UUID(); searchToken = token
         let query = self.query
-        isSearching = !query.isEmpty && selectedScope != 2
+        let url = PodcastIdentity.webURL(query)
+        isSearching = !query.isEmpty && (url != nil || selectedScope != 2)
         results = []; message = nil; reload()
         guard isSearching else { return }
         let episodes = selectedScope == 1
         searchTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(300)); guard let self else { return }
+                if let url {
+                    let destination: UIViewController
+                    if url.host?.lowercased() == "podcasts.apple.com" {
+                        guard let link = ApplePodcastLink(url) else { throw PodcastError("Enter an Apple Podcasts show or episode link.") }
+                        let result = try await directory.resolve(link, country: podcasts.state.settings.countryCode)
+                        destination = try await directoryDestination(result)
+                    } else {
+                        let id = try await podcasts.addFeed(url, follow: false)
+                        destination = PodcastShowViewController(showID: id)
+                    }
+                    guard !Task.isCancelled, searchToken == token else { return }
+                    isSearching = false
+                    guard let navigation = navigationController,
+                          navigation.topViewController === self || navigation.topViewController === parent else { reload(); return }
+                    navigation.view.endEditing(true)
+                    rootSearch?.field.text = ""
+                    search.searchBar.text = ""
+                    NotificationCenter.default.post(name: .lunaMusicSearchQueryChanged, object: nil,
+                                                    userInfo: ["query": "", "source": "podcasts"])
+                    reload()
+                    navigation.pushViewController(destination, animated: true)
+                    return
+                }
                 let results = try await directory.search(query, episodes: episodes, country: podcasts.state.settings.countryCode)
                 guard !Task.isCancelled, searchToken == token else { return }
                 self.results = results; isSearching = false; reload(); prefetch(Array(results.prefix(3)))

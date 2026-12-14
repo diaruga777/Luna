@@ -505,6 +505,33 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(wallpaper.waitForExistence(timeout: 5))
     }
 
+    @available(iOS 27, *)
+    func testBundledAutomationGuide() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-wallpaper.showOnboarding", "YES"]
+        app.launch()
+        let add = app.buttons["wallpaper-automation-add"]
+        for mode in ["reminders", "calendar", "wordOfDay"] {
+            let tile = app.buttons["wallpaper-type-\(mode)"]
+            XCTAssertTrue(tile.waitForExistence(timeout: 8))
+            tile.tap()
+            app.buttons.matching(identifier: "wallpaper-shortcut-install").firstMatch.tap()
+            if mode == "wordOfDay" {
+                XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
+                XCTAssertFalse(add.exists)
+                app.alerts.buttons["Cancel"].tap()
+            } else {
+                XCTAssertTrue(add.waitForExistence(timeout: 4))
+                XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+                XCTAssertTrue(add.isHittable)
+                app.buttons["Cancel"].tap()
+                XCTAssertTrue(add.waitForNonExistence(timeout: 3))
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
+
     func testWallpaperShortcutCatalogShowsBundledFiles() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -554,6 +581,28 @@ final class ReminderFlowTests: XCTestCase {
         app.launchArguments = []
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["home-calendar"].waitForExistence(timeout: 8))
+    }
+
+    @available(iOS 27, *)
+    func testAutoUpdateShortcutImport() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+        shortcuts.terminate()
+        app.launchArguments += ["-wallpaper.showOnboarding", "YES"]
+        app.launch()
+        app.buttons["wallpaper-type-reminders"].tap()
+        app.buttons.matching(identifier: "wallpaper-shortcut-install").firstMatch.tap()
+        let add = app.buttons["wallpaper-automation-add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 4))
+        XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        add.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(shortcuts.wait(for: .runningForeground, timeout: 10))
+        let name = NSPredicate(format: "label BEGINSWITH %@", "Auto-Update Reminder Wallpaper")
+        XCTAssertTrue(shortcuts.staticTexts.matching(name).firstMatch.waitForExistence(timeout: 10))
+        shortcuts.buttons["Cancel"].tap()
     }
 
     func testAppCloseShortcutImport() {

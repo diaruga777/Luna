@@ -17,6 +17,7 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
     private let volumeLow = UIImageView(image: UIImage(systemName: "speaker.fill"))
     private let volumeHigh = UIImageView(image: UIImage(systemName: "speaker.wave.3.fill"))
     private let art = MusicStyle.artwork(corner: 10)
+    private let macBadge = UIImageView(image: UIImage(systemName: "desktopcomputer"))
     private let names = UIStackView()
     private let titleLabel = PodcastPlayerTitleView()
     private let artistLabel = UILabel()
@@ -68,6 +69,11 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
         [backdrop, blur, shade, stage, slider, elapsed, remaining, transport, volume, volumeLow, volumeHigh, route, close].forEach(view.addSubview)
         [art, names, more, options, sourceLabel, table].forEach(stage.addSubview)
         stage.clipsToBounds = true
+        macBadge.contentMode = .center
+        macBadge.preferredSymbolConfiguration = .init(pointSize: 14, weight: .medium)
+        macBadge.tintColor = UIColor.white.withAlphaComponent(0.7)
+        macBadge.backgroundColor = UIColor.black.withAlphaComponent(0.28)
+        art.addSubview(macBadge)
         close.setImage(UIImage(systemName: "chevron.down"), for: .normal)
         close.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold), forImageIn: .normal)
         close.accessibilityLabel = "Close Now Playing"
@@ -238,6 +244,11 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
                    height: start.height + (end.height - start.height) * queueProgress)
         }
         art.frame = mix(expandedArt, compactArt)
+        let badgeSize = min(30, art.bounds.width * 0.32)
+        let inset = min(12, art.bounds.width * 0.06)
+        macBadge.layer.cornerRadius = badgeSize / 2
+        macBadge.frame = CGRect(x: art.bounds.width - inset - badgeSize, y: art.bounds.height - inset - badgeSize,
+                                width: badgeSize, height: badgeSize)
         names.frame = mix(expandedNames, compactNames)
         more.frame = CGRect(x: width - 44, y: names.frame.midY - 22, width: 44, height: 44)
         // Never assign frame while a nonidentity transform is installed. UIKit
@@ -338,7 +349,8 @@ internal final class MusicPlayerViewController: UIViewController, UITableViewDat
             MusicStyle.changeArtwork(backdrop, to: image, hasArtwork: image != nil)
             artworkID = player.nowPlaying?.persistentID
         }
-        art.accessibilityLabel = "Album artwork"
+        macBadge.isHidden = !player.isStreamingFromMac
+        art.accessibilityLabel = player.isStreamingFromMac ? "Album artwork, streaming from Luna Mac" : "Album artwork"
         play.configuration?.image = UIImage(systemName: (player.isPlaying || player.isBuffering) ? "pause.fill" : "play.fill")
         play.accessibilityLabel = (player.isPlaying || player.isBuffering) ? "Pause" : "Play"
         MusicStyle.setSelected(player.shuffleEnabled, on: shuffle)

@@ -80,6 +80,7 @@ public final class MusicPlaybackController: ObservableObject {
         self?.filePlaybackRequested == true && self?.filePlayer.currentItem != nil
     }
     private var loader: VaultMusicResourceLoader?
+    public var isStreamingFromMac: Bool { loader != nil && errorMessage == nil }
     private var usesFileQueue = false
     private var unavailableLibraryAssets: Set<MusicID> = []
     private func libraryAssetURL(for song: MusicSong) -> URL? {
@@ -822,6 +823,7 @@ public final class MusicPlaybackController: ObservableObject {
                 }
             }
             filePlayer.replaceCurrentItem(with: item)
+            if loader != nil { changed() }
             if artwork == nil { loadEmbeddedArtwork(for: item, song: song) }
             guard requestID == generation else { throw CancellationError() }
             if time > 0 { await filePlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600)) }

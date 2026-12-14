@@ -446,8 +446,8 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
             usage.translatesAutoresizingMaskIntoConstraints = false
             cell.contentView.addSubview(usage)
             NSLayoutConstraint.activate([
-                usage.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor),
-                usage.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor),
+                usage.leadingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor),
+                usage.trailingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.trailingAnchor),
                 usage.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
                 usage.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor)
             ])

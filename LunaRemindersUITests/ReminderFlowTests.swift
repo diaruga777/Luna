@@ -507,7 +507,7 @@ final class ReminderFlowTests: XCTestCase {
     private func tapAutoUpdate(in app: XCUIApplication) {
         let tiles = app.buttons.matching(identifier: "wallpaper-shortcut-install")
         let auto = tiles.element(boundBy: tiles.count - 1)
-        XCTAssertTrue(auto.label.contains("Auto-Update"))
+        XCTAssertTrue(auto.label.localizedCaseInsensitiveContains("update"))
         auto.tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
         if allow.waitForExistence(timeout: 2) { allow.tap() }
@@ -542,6 +542,7 @@ final class ReminderFlowTests: XCTestCase {
             let tile = app.buttons["wallpaper-type-\(mode)"]
             XCTAssertTrue(tile.waitForExistence(timeout: 8))
             tile.tap()
+            app.buttons["wallpaper-type-continue"].tap()
             tapAutoUpdate(in: app)
             if mode == "wordOfDay" {
                 XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
@@ -564,18 +565,14 @@ final class ReminderFlowTests: XCTestCase {
         app.launchArguments += ["-wallpaper.showOnboarding", "YES"]
         app.launch()
         let tiles = app.buttons.matching(identifier: "wallpaper-shortcut-install")
-        for (mode, count) in [("reminders", 2), ("calendar", 2), ("wordOfDay", 1), ("note", 2)] {
+        for (mode, count) in [("reminders", 2), ("calendar", 1), ("wordOfDay", 1), ("note", 2)] {
             let button = app.buttons["wallpaper-type-\(mode)"]
             XCTAssertTrue(button.waitForExistence(timeout: 6))
             button.tap()
+            app.buttons["wallpaper-type-continue"].tap()
             XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 5))
             XCTAssertEqual(tiles.count, count)
             for tile in tiles.allElementsBoundByIndex { XCTAssertTrue(tile.isEnabled) }
-            if mode == "calendar" {
-                tiles.firstMatch.tap()
-                XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Is Closed'")).firstMatch.exists)
-                app.alerts.buttons["Cancel"].tap()
-            }
             if mode == "note" {
                 XCTAssertFalse(app.buttons["wallpaper-shortcut-allow-notifications"].exists)
             } else {
@@ -603,18 +600,18 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertFalse(toggle.exists)
         app.buttons["wallpaper-type-wordOfDay"].tap()
         XCTAssertEqual(tiles.count, 1)
-        XCTAssertTrue(tiles.firstMatch.label.contains("Word of the Day"))
+        XCTAssertTrue(tiles.firstMatch.label.contains("Update Daily"))
         app.buttons["wallpaper-type-reminders"].tap()
         XCTAssertEqual(tiles.count, 2)
         XCTAssertTrue(toggle.exists)
         XCTAssertGreaterThan(toggle.frame.minY, tiles.firstMatch.frame.maxY)
-        XCTAssertTrue(tiles.firstMatch.label.contains("New Reminder"))
+        XCTAssertTrue(tiles.firstMatch.label.contains("Add or mark done from lock screen"))
         XCTAssertTrue(tiles.element(boundBy: 1).label.contains("Auto-Update Reminder"))
         app.buttons["wallpaper-type-calendar"].tap()
         XCTAssertTrue(app.tabBars.buttons["Calendar"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.tabBars.buttons["Note"].exists)
-        XCTAssertTrue(tiles.firstMatch.label.contains("Refresh Calendar"))
-        XCTAssertTrue(tiles.element(boundBy: 1).label.contains("Auto-Update Calendar"))
+        XCTAssertEqual(tiles.count, 1)
+        XCTAssertTrue(tiles.firstMatch.label.contains("Auto update Calendar"))
         XCTAssertTrue(app.navigationBars.buttons["About"].isHittable)
         app.terminate()
         app.launchArguments = []
@@ -631,6 +628,7 @@ final class ReminderFlowTests: XCTestCase {
         app.launchArguments += ["-wallpaper.showOnboarding", "YES"]
         app.launch()
         app.buttons["wallpaper-type-reminders"].tap()
+        app.buttons["wallpaper-type-continue"].tap()
         tapAutoUpdate(in: app)
         let add = app.buttons["wallpaper-automation-add"]
         XCTAssertTrue(add.waitForExistence(timeout: 4))
@@ -639,23 +637,6 @@ final class ReminderFlowTests: XCTestCase {
         XCTAssertTrue(shortcuts.wait(for: .runningForeground, timeout: 10))
         let name = NSPredicate(format: "label BEGINSWITH %@", "Auto-Update Reminder Wallpaper")
         XCTAssertTrue(shortcuts.staticTexts.matching(name).firstMatch.waitForExistence(timeout: 10))
-        shortcuts.buttons["Cancel"].tap()
-    }
-
-    func testAppCloseShortcutImport() {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
-        shortcuts.terminate()
-        app.launchArguments += ["-wallpaper.showOnboarding", "YES"]
-        app.launch()
-        app.buttons["wallpaper-type-calendar"].tap()
-        app.buttons.matching(identifier: "wallpaper-shortcut-install").firstMatch.tap()
-        app.alerts.buttons["Add Shortcut"].tap()
-        XCTAssertTrue(shortcuts.wait(for: .runningForeground, timeout: 10))
-        let name = NSPredicate(format: "label BEGINSWITH %@", "Refresh Calendar Wallpaper")
-        XCTAssertTrue(shortcuts.staticTexts.matching(name).firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(shortcuts.buttons["Set Up Shortcut"].waitForExistence(timeout: 5))
         shortcuts.buttons["Cancel"].tap()
     }
 
@@ -1111,6 +1092,7 @@ extension XCUIApplication {
         let tile = buttons["wallpaper-type-\(mode)"]
         XCTAssertTrue(tile.waitForExistence(timeout: 10))
         tile.tap()
+        buttons["wallpaper-type-continue"].tap()
         buttons["wallpaper-continue"].tap()
         XCTAssertTrue(tabBars.buttons["home-\(mode)"].waitForExistence(timeout: 6))
     }

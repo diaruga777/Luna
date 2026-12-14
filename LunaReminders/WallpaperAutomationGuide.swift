@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WallpaperAutomationGuide: View {
+    let lockScreen: Bool
     let install: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -20,16 +21,20 @@ struct WallpaperAutomationGuide: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Text("After saving, open the shortcut in Shortcuts. Tap the arrow next to Luna Wallpaper, then turn on Automation.")
-                        .fixedSize(horizontal: false, vertical: true)
-                    preview
-                        .dynamicTypeSize(...DynamicTypeSize.large)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .frame(minHeight: 224)
-                    Text("To run only on wallpaper updates, filter by title “\(ReminderChangeNotifications.title)”.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if lockScreen {
+                        Text("After adding the shortcut, you can customize your lock screen quick actions to let you quickly add or check off reminders")
+                            .fixedSize(horizontal: false, vertical: true)
+                        LockScreenGuide(staticPreview: staticPreview, ready: $ready)
+                            .allowsHitTesting(false)
+                    } else {
+                        Text("After adding the shortcut, turn on automations. Luna uses silent notifications when info changes and your shortcut has to be active to update.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        preview
+                            .dynamicTypeSize(...DynamicTypeSize.large)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .frame(minHeight: 224)
+                    }
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 22)
@@ -50,11 +55,11 @@ struct WallpaperAutomationGuide: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canInstall)
-                .accessibilityIdentifier("wallpaper-automation-add")
+                .accessibilityIdentifier(lockScreen ? "wallpaper-lock-screen-add" : "wallpaper-automation-add")
                 .padding(.horizontal, 22)
                 .padding(.vertical, 8)
             }
-            .navigationTitle("Turn on Auto-Update")
+            .navigationTitle(lockScreen ? "Add to lock screen" : "Turn on Auto-Update")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -63,7 +68,7 @@ struct WallpaperAutomationGuide: View {
             }
         }
         .task(id: staticPreview) {
-            guard !staticPreview else { return }
+            guard !lockScreen, !staticPreview else { return }
             try? await play()
         }
     }
@@ -150,5 +155,180 @@ struct WallpaperAutomationGuide: View {
             ready = true
             try await Task.sleep(for: .seconds(2))
         }
+    }
+}
+
+private struct LockScreenGuide: View {
+    let staticPreview: Bool
+    @Binding var ready: Bool
+
+    private enum Step: CaseIterable {
+        case hold, gallery, remove, add, controls, choose, shortcuts, selected, done, finished
+    }
+
+    @State private var current = Step.hold
+    @State private var touching = false
+    private var step: Step { staticPreview ? .finished : current }
+    private static let wallpaper = ReminderWallpaper.sample(.reminders)
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                phone
+                    .scaleEffect(step == .gallery ? 0.76 : 1)
+                    .offset(y: step == .gallery ? -16 : 0)
+                if step == .gallery {
+                    Text("Customize").font(.subheadline.bold())
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .background(.thinMaterial, in: Capsule())
+                        .overlay { pulse(.gallery) }
+                        .offset(y: 150)
+                }
+                if step == .controls || step == .shortcuts {
+                    picker.transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if step == .choose || step == .selected {
+                    shortcutCard.transition(.scale.combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 356)
+            .dynamicTypeSize(.large)
+            .clipped()
+            .accessibilityHidden(true)
+            if staticPreview {
+                Text("Hold the Lock Screen and tap Customize. Remove a control, tap +, then select Run Shortcut. Tap Choose, pick New Reminder, close the card and tap Done.")
+                    .font(.footnote)
+            }
+        }
+        .task(id: staticPreview) {
+            guard !staticPreview else { return }
+            do {
+                while !Task.isCancelled {
+                    for next in Step.allCases {
+                        withAnimation(.easeInOut(duration: 0.28)) { current = next }
+                        if next == .finished {
+                            ready = true
+                            try await Task.sleep(for: .seconds(2))
+                        } else {
+                            try await Task.sleep(for: .milliseconds(720))
+                            touching = true
+                            try await Task.sleep(for: .milliseconds(next == .hold ? 950 : 500))
+                            touching = false
+                        }
+                    }
+                }
+            } catch { return }
+        }
+    }
+
+    private var phone: some View {
+        ZStack {
+            if let wallpaper = Self.wallpaper {
+                Image(uiImage: wallpaper).resizable()
+            }
+            if step == .hold { pulse(.hold) }
+            if step == .remove || step == .add || step == .done {
+                VStack {
+                    HStack {
+                        Text("Cancel")
+                        Spacer()
+                        Text("Done").padding(5).background(.blue, in: Capsule()).overlay { pulse(.done) }
+                    }
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        if step == .remove {
+                            Image(systemName: "minus.circle.fill")
+                                .overlay { pulse(.remove) }.offset(x: -10, y: -10)
+                        } else if step == .add {
+                            Image(systemName: "plus").frame(width: 26, height: 26)
+                                .background(.black.opacity(0.9), in: Circle()).overlay { pulse(.add) }
+                        }
+                    }
+                    .padding(.trailing, 3)
+                }
+                .font(.system(size: 11, weight: .bold))
+                .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 14)
+                .foregroundStyle(.white)
+            }
+            if [.choose, .shortcuts, .selected, .done, .finished].contains(step) {
+                appIcon.frame(width: 26, height: 26).position(x: 140, y: 328)
+            }
+            if step == .selected { pulse(.selected).offset(y: 108) }
+        }
+        .frame(width: 164, height: 356)
+        .clipShape(RoundedRectangle(cornerRadius: 25))
+    }
+
+    private var appIcon: some View {
+        Image(uiImage: WallpaperShortcutTile.appIcon ?? UIImage())
+            .resizable().clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var picker: some View {
+        VStack(spacing: 18) {
+            Capsule().fill(.secondary).frame(width: 34, height: 4)
+            Label(step == .controls ? "Search Controls" : "Search Shortcuts", systemImage: "magnifyingglass")
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(8)
+                .background(.quaternary, in: Capsule())
+            if step == .controls {
+                HStack(alignment: .top, spacing: 16) {
+                    control("timer", "Timer")
+                    control("square.stack.3d.up.fill", "Run Shortcut").overlay { pulse(.controls) }
+                    control("camera.fill", "Camera")
+                }
+            } else {
+                Text("My Shortcuts").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    VStack(alignment: .leading) {
+                        appIcon.frame(width: 28, height: 28)
+                        Text("New Reminder").font(.caption.bold())
+                    }
+                    .padding(12).background(.blue, in: RoundedRectangle(cornerRadius: 16))
+                    .foregroundStyle(.white).overlay { pulse(.shortcuts) }
+                    Spacer()
+                }
+            }
+            Spacer()
+        }
+        .padding(16).frame(maxWidth: 280).frame(height: 300)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .offset(y: 28)
+    }
+
+    private func control(_ symbol: String, _ name: LocalizedStringKey) -> some View {
+        VStack {
+            Image(systemName: symbol).frame(width: 42, height: 42).background(.quaternary, in: Circle())
+            Text(name).font(.caption)
+        }
+    }
+
+    private var shortcutCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                if let icon = WallpaperShortcutsViewController.icon {
+                    Image(uiImage: icon).resizable().frame(width: 28, height: 28)
+                }
+                Text("Run Shortcut").font(.headline)
+            }
+            HStack {
+                Text("Shortcut")
+                Spacer()
+                Text(step == .choose ? "Choose" : "New Reminder")
+                    .foregroundStyle(.blue).overlay { pulse(.choose) }
+            }
+            .font(.subheadline).padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(16).frame(maxWidth: 280)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func pulse(_ target: Step) -> some View {
+        let visible = touching && step == target
+        return Circle().fill(.blue.opacity(0.2)).stroke(.blue, lineWidth: 2)
+            .frame(width: 36, height: 36)
+            .scaleEffect(visible ? 1 : 0.55)
+            .opacity(visible ? 1 : 0)
+            .animation(staticPreview ? nil : .easeInOut(duration: 0.24), value: visible)
     }
 }

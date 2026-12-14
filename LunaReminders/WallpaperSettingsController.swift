@@ -56,7 +56,7 @@ final class WallpaperSettingsController: WallpaperShortcutsViewController {
         grid.spacing = 10
         stack.addArrangedSubview(grid)
         stack.setCustomSpacing(24, after: grid)
-        stack.addArrangedSubview(heading(String(localized: "Shortcuts")))
+        stack.addArrangedSubview(heading(String(localized: "Set up Shortcuts")))
         updateSelection()
     }
 

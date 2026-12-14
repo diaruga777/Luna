@@ -20,7 +20,6 @@ class WallpaperShortcutsViewController: UIViewController {
         case newNote = "New Note Wallpaper"
         case newScribble = "New Scribble"
         case autoUpdateCalendar = "Auto-Update Calendar Wallpaper"
-        case closeCalendar = "Refresh Calendar Wallpaper"
         case autoUpdateWordOfDay = "Auto-Update Word of the Day"
 
         var resource: URL? { Bundle.main.url(forResource: rawValue, withExtension: "shortcut") }
@@ -37,28 +36,35 @@ class WallpaperShortcutsViewController: UIViewController {
 
         var title: String {
             switch self {
-            case .closeCalendar: String(localized: "When Calendar Closes")
             case .autoUpdateCalendar, .autoUpdateReminders: String(localized: "Auto-Update")
             case .autoUpdateWordOfDay: String(localized: "Midnight Update")
             default: rawValue
             }
         }
 
+        var tileName: String {
+            switch self {
+            case .newReminder: String(localized: "Add or mark done from lock screen")
+            case .autoUpdateCalendar: String(localized: "Auto update Calendar")
+            case .newNote: String(localized: "New Note")
+            case .autoUpdateWordOfDay: String(localized: "Update Daily")
+            default: rawValue
+            }
+        }
+
         var purpose: String {
             switch self {
-            case .newReminder: String(localized: "Add a reminder and refresh your Lock Screen.")
+            case .newReminder: String(localized: "Add a reminder or mark one done.")
             case .newNote: String(localized: "Type a Lock Screen note.")
             case .newScribble: String(localized: "Draw a Lock Screen note.")
             case .autoUpdateCalendar: String(localized: "Refresh when events change or end.")
             case .autoUpdateReminders: String(localized: "Refresh when your list changes.")
             case .autoUpdateWordOfDay: String(localized: "Show a new entry each day.")
-            case .closeCalendar: String(localized: "Optional · Refresh on exit.")
             }
         }
 
         var color: UIColor {
             switch self {
-            case .closeCalendar: return .systemIndigo
             case .newReminder: return UIColor(red: 0.05, green: 0.39, blue: 0.81, alpha: 1)
             case .newNote: return UIColor(red: 0.65, green: 0.21, blue: 0.55, alpha: 1)
             case .newScribble: return UIColor(red: 0.78, green: 0.21, blue: 0.28, alpha: 1)
@@ -69,9 +75,6 @@ class WallpaperShortcutsViewController: UIViewController {
 
         var instructions: String? {
             switch self {
-            case .closeCalendar:
-                let app = String(localized: "Calendar")
-                return String(localized: "After adding the shortcut, go to Automation in Shortcuts. Tap +, choose App, then select \(app). Choose Is Closed only and Run Immediately. Tap Next and pick \(rawValue).")
             case .autoUpdateCalendar, .autoUpdateReminders, .autoUpdateWordOfDay:
                 if #available(iOS 27, *) {
                     let title = self == .autoUpdateWordOfDay ? ReminderChangeNotifications.wordOfDayTitle : ReminderChangeNotifications.title
@@ -103,7 +106,7 @@ class WallpaperShortcutsViewController: UIViewController {
         switch mode {
         case .reminders: [.newReminder, .autoUpdateReminders]
         case .note, .scribble: [.newNote, .newScribble]
-        case .calendar: [.closeCalendar, .autoUpdateCalendar]
+        case .calendar: [.autoUpdateCalendar]
         case .wordOfDay: [.autoUpdateWordOfDay]
         }
     }
@@ -193,7 +196,7 @@ class WallpaperShortcutsViewController: UIViewController {
         stack.addArrangedSubview(icon)
         let heading = UILabel()
         heading.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 28, weight: .bold))
-        heading.text = String(localized: "\(mode.displayName) Shortcuts")
+        heading.text = String(localized: "Set up Shortcuts")
         heading.numberOfLines = 0
         heading.adjustsFontForContentSizeCategory = true
         heading.textAlignment = .center
@@ -207,11 +210,35 @@ class WallpaperShortcutsViewController: UIViewController {
     private func reloadShortcuts() {
         tiles.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for shortcut in shortcuts {
-            let button = WallpaperShortcutTile(name: shortcut.rawValue, color: shortcut.color,
+            let button = WallpaperShortcutTile(name: shortcut.tileName, color: shortcut.color,
                                                available: shortcut.resource != nil)
             button.accessibilityHint = shortcut.purpose
             button.addAction(UIAction { [weak self] _ in self?.choose(shortcut) }, for: .primaryActionTriggered)
-            tiles.addArrangedSubview(button)
+            if shortcuts.count == 1 {
+                let wrapper = UIView()
+                button.translatesAutoresizingMaskIntoConstraints = false
+                wrapper.addSubview(button)
+                let half = button.widthAnchor.constraint(equalTo: wrapper.widthAnchor, multiplier: 0.5,
+                                                         constant: -tiles.spacing / 2)
+                let full = button.widthAnchor.constraint(equalTo: wrapper.widthAnchor)
+                func sizeTile(_ traits: UITraitCollection) {
+                    half.isActive = false
+                    full.isActive = false
+                    (traits.preferredContentSizeCategory.isAccessibilityCategory ? full : half).isActive = true
+                }
+                sizeTile(traitCollection)
+                wrapper.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: UIView, _) in
+                    sizeTile(view.traitCollection)
+                }
+                NSLayoutConstraint.activate([
+                    button.centerXAnchor.constraint(equalTo: wrapper.centerXAnchor),
+                    button.topAnchor.constraint(equalTo: wrapper.topAnchor),
+                    button.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor)
+                ])
+                tiles.addArrangedSubview(wrapper)
+            } else {
+                tiles.addArrangedSubview(button)
+            }
         }
         refreshAuthorization()
     }
@@ -293,15 +320,19 @@ class WallpaperShortcutsViewController: UIViewController {
     }
 
     private func showSetup(for shortcut: Shortcut) {
-        if #available(iOS 27, *), shortcut.hasBundledAutomation {
-            let guide = WallpaperAutomationGuide { [weak self] in
+        let lockScreen = shortcut == .newReminder
+        let automation: Bool
+        if #available(iOS 27, *) { automation = shortcut.hasBundledAutomation }
+        else { automation = false }
+        if lockScreen || automation {
+            let guide = WallpaperAutomationGuide(lockScreen: lockScreen) { [weak self] in
                 self?.dismiss(animated: true) { self?.install(shortcut) }
             }
             let controller = UIHostingController(rootView: guide)
             if let sheet = controller.sheetPresentationController {
                 sheet.detents = [.custom { context in
                     context.containerTraitCollection.preferredContentSizeCategory.isAccessibilityCategory
-                        ? nil : min(536, context.maximumDetentValue)
+                        ? nil : min(lockScreen ? 644 : 536, context.maximumDetentValue)
                 }, .large()]
                 sheet.prefersGrabberVisible = true
             }
@@ -345,7 +376,7 @@ class WallpaperShortcutsViewController: UIViewController {
     }
 }
 
-private final class WallpaperShortcutTile: UIButton {
+final class WallpaperShortcutTile: UIButton {
     static let minimumHeight: CGFloat = 104
     private static let iconSize: CGFloat = 46
     private static let verticalInsets: CGFloat = 10
@@ -357,12 +388,38 @@ private final class WallpaperShortcutTile: UIButton {
             .scaledFont(for: .systemFont(ofSize: 16, weight: .semibold), compatibleWith: traits)
     }
 
-    private static let appIcon: UIImage? = {
+    static let appIcon: UIImage? = {
         let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
         let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
         let filename = (primary?["CFBundleIconFiles"] as? [String])?.first
         return filename.flatMap { UIImage(named: $0) }
     }()
+
+    private static let installIcon = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
+        UIColor.white.setStroke()
+        let line = UIBezierPath()
+        line.move(to: CGPoint(x: 11, y: 7))
+        line.addLine(to: CGPoint(x: 11, y: 4))
+        line.addCurve(to: CGPoint(x: 14, y: 1), controlPoint1: CGPoint(x: 11, y: 2), controlPoint2: CGPoint(x: 12, y: 1))
+        line.addLine(to: CGPoint(x: 20, y: 1))
+        line.addQuadCurve(to: CGPoint(x: 23, y: 4), controlPoint: CGPoint(x: 23, y: 1))
+        line.addLine(to: CGPoint(x: 23, y: 20))
+        line.addQuadCurve(to: CGPoint(x: 20, y: 23), controlPoint: CGPoint(x: 23, y: 23))
+        line.addLine(to: CGPoint(x: 14, y: 23))
+        line.addQuadCurve(to: CGPoint(x: 11, y: 20), controlPoint: CGPoint(x: 11, y: 23))
+        line.addLine(to: CGPoint(x: 11, y: 17))
+        line.move(to: CGPoint(x: 15, y: 4))
+        line.addLine(to: CGPoint(x: 19, y: 4))
+        line.move(to: CGPoint(x: 1, y: 12))
+        line.addLine(to: CGPoint(x: 17, y: 12))
+        line.move(to: CGPoint(x: 13, y: 8))
+        line.addLine(to: CGPoint(x: 17, y: 12))
+        line.addLine(to: CGPoint(x: 13, y: 16))
+        line.lineWidth = 2
+        line.lineCapStyle = .round
+        line.lineJoinStyle = .round
+        line.stroke()
+    }
 
     override class var layerClass: AnyClass { CAGradientLayer.self }
 
@@ -387,8 +444,7 @@ private final class WallpaperShortcutTile: UIButton {
         appIcon.layer.cornerRadius = 11
         appIcon.clipsToBounds = true
 
-        let arrow = UIImageView(image: UIImage(systemName: available ? "arrow.down.to.line" : "exclamationmark",
-                                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)))
+        let arrow = UIImageView(image: available ? Self.installIcon : UIImage(systemName: "exclamationmark"))
         arrow.tintColor = .white
         arrow.contentMode = .center
         arrow.backgroundColor = UIColor.white.withAlphaComponent(0.17)

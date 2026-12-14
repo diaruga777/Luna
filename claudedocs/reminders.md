@@ -4,10 +4,12 @@
 `$(PRODUCT_BUNDLE_PREFIX).reminders` and the `LunaReminders` scheme.
 
 On first launch, choose **Reminders**, **Calendar**, **Note**, or **Daily Word**.
-Add any shortcuts you want, then tap **Continue**. Users who already have
+The read-only preview starts on Reminders and shows sample content with default styling.
+Tap **Continue**, add any shortcuts you want, then tap **Continue**. Users who already have
 saved wallpaper settings go straight to the app. The first tab matches the
 chosen type. **Customize** previews and styles the Lock Screen, while
 **Settings → Wallpaper Type** switches content without clearing earlier edits.
+The Customize sheet switches between **Content**, **Background** and **Appearance** in place.
 Switching types updates the shortcut tiles immediately. **Change Notifications**
 appears below them for types that use notification triggers.
 Tap the info button in the top right for **About**.
@@ -250,14 +252,13 @@ shortcut, expand the arrow beside **Luna Wallpaper** in the top trigger
 and turn on **Automation**. Use **Add Filter** to restrict the title to
 `Luna.reminders.changed`. Daily Word needs a separate trigger.
 
-For optional updates after leaving Apple Calendar, add
-**Refresh Calendar Wallpaper**. In
-Shortcuts, create an **App** automation for Calendar,
-select **Is Closed** only, choose **Run Immediately**, and select the
-shortcut. This shortcut works without notification permission.
+Under **Set up Shortcuts**, **Add or mark done from lock screen** shows how
+to assign **New Reminder** to a Lock Screen control. Hold the Lock Screen,
+tap **Customize**, remove a control, tap **+**, then pick **Run Shortcut**.
+Tap **Choose**, select **New Reminder**, dismiss the card and tap **Done**.
 
-Tap **Auto-Update** on the right for Reminders or Calendar, or the single
-**Auto-Update** tile for Daily Word on iOS 27. If needed, iOS asks for
+Choose **Auto-Update Reminder Wallpaper**, **Auto update Calendar**, or
+**Update Daily** for Daily Word on iOS 27. If needed, iOS asks for
 notification access. Granting access enables **Change Notifications** before
 shortcut setup, even if you cancel the import. If access is denied, tap
 **Open Notification Settings** and allow notifications, then try again. On iOS 27, use the **Notification** trigger

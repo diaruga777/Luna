@@ -146,11 +146,12 @@ backgrounded without active audio; retry/foreground refresh resumes the policy.
 
 ## Optional Mac connection
 
-Music opens the last-used library and focuses search on a fresh launch. To
-open the optional connection settings, tap empty space five times in either
-Music Settings or Podcast Settings, then select **Luna Mac**. Reopening Settings
-starts with the row collapsed. Pairing remains shared with the existing Luna
-Mac connection store. A paired Mac appears as a source in the Podcasts library.
+Music opens the last-used library and focuses search on a fresh launch.
+Select **Luna Mac** in Music Settings or global Podcast Settings to connect.
+Music Settings also shows automatic playlist downloads. Pairing remains shared with the existing Luna Mac connection store.
+Now Playing marks the bottom-right of the cover with a small desktop symbol while
+the Mac range loader is active. Downloads and local library playback omit it.
+A paired Mac appears as a source in the Podcasts library.
 
 ## Foreground behavior
 

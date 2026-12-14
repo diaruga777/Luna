@@ -8,15 +8,6 @@ public enum MusicSettings {
     public static var connectionController: (() -> UIViewController)?
     public static var connectionError: String?
 
-    static func connectionReveal(target: Any, action: Selector) -> UITapGestureRecognizer {
-        ConnectionRevealGesture(target: target, action: action)
-    }
-
-    static func canReveal(in table: UITableView, with gesture: UITapGestureRecognizer) -> Bool {
-        table.indexPathForRow(at: gesture.location(in: table)) == nil
-            && (connectionController != nil || connectionError != nil)
-    }
-
     static func openConnection(from screen: UIViewController) {
         if let controller = connectionController?() {
             screen.navigationController?.pushViewController(controller, animated: true)
@@ -29,68 +20,37 @@ public enum MusicSettings {
 }
 
 @MainActor
-private final class ConnectionRevealGesture: UITapGestureRecognizer, UIGestureRecognizerDelegate {
-    override init(target: Any?, action: Selector?) {
-        super.init(target: target, action: action)
-        numberOfTapsRequired = 5
-        cancelsTouchesInView = false
-        delaysTouchesEnded = false
-        delegate = self
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        var hit = touch.view
-        while let candidate = hit {
-            if candidate is UITableViewCell || candidate is UIControl { return false }
-            if candidate === view { return true }
-            hit = candidate.superview
-        }
-        return false
-    }
-}
-
-@MainActor
 public final class MusicSettingsViewController: UITableViewController {
     private let vault = VaultMusicController.shared
     private var cached: [MusicSong] = []
-    private var showsConnection = false
     private var observer: NSObjectProtocol?
     public init() { super.init(style: .insetGrouped); title = "Settings" }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public override func viewDidLoad() {
         super.viewDidLoad()
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
-        tableView.addGestureRecognizer(MusicSettings.connectionReveal(
-            target: self, action: #selector(revealConnection(_:))))
         observer = NotificationCenter.default.addObserver(forName: .lunaMusicVaultChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
         }
         reload()
     }
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
-    @objc private func revealConnection(_ gesture: UITapGestureRecognizer) {
-        guard !showsConnection, MusicSettings.canReveal(in: tableView, with: gesture) else { return }
-        showsConnection = true
-        tableView.reloadData()
-    }
 
     private func reload() { cached = vault.cachedSongs; tableView.reloadData() }
     public override func numberOfSections(in tableView: UITableView) -> Int { 6 }
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: return showsConnection ? 2 : 1
-        case 1: return showsConnection ? 2 : 0
+        case 0, 1: return 2
         case 3: return cached.count
         default: return 1
         }
     }
     public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        if section == 5 || (section == 1 && !showsConnection) { return nil }
+        if section == 5 { return nil }
         return ["Music Sources", "Automatic Downloads", "Podcasts", "Downloaded Songs (\(cached.count))", "Automations"][section]
     }
     public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 2 || section == 4 || section == 5 { return nil }
-        if !showsConnection && (section == 0 || section == 1) { return nil }
         if section == 0 { return MusicSettings.connectionError ?? vault.errorMessage ?? "Add songs to the Music folder inside your Mac’s Vault folder, organized by artist and album." }
         if section == 1 { return vault.cacheProgress ?? "Automatically download your most-played Vault playlists. Set to 0 to turn this off. Songs you download yourself are kept." }
         let bytes = cached.reduce(Int64(0)) { $0 + ($1.file?.size ?? 0) }
@@ -111,7 +71,7 @@ public final class MusicSettingsViewController: UITableViewController {
             config.image = UIImage(systemName: "hand.raised")
             cell.accessoryType = .disclosureIndicator
         case 0:
-            let connectionRow = showsConnection && indexPath.row == 0
+            let connectionRow = indexPath.row == 0
             config.text = connectionRow ? "Luna Mac" : "Apple Music Access"
             config.image = UIImage(systemName: connectionRow ? "desktopcomputer" : "music.note")
             cell.accessoryType = .disclosureIndicator
@@ -143,7 +103,7 @@ public final class MusicSettingsViewController: UITableViewController {
         else if indexPath.section == 5 {
             let url = URL(string: "https://luna-site-bm6.pages.dev/privacy/music/")!
             present(SFSafariViewController(url: url), animated: true)
-        } else if indexPath.section == 0, showsConnection, indexPath.row == 0 {
+        } else if indexPath.section == 0, indexPath.row == 0 {
             MusicSettings.openConnection(from: self)
         } else if indexPath.section == 0, let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         else if indexPath.section == 1, indexPath.row == 1 { vault.retryDownloads() }

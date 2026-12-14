@@ -7,7 +7,6 @@ import LunaMusicCore
 @MainActor final class PodcastSettingsViewController: UITableViewController, UIDocumentPickerDelegate {
     private let library = PodcastLibraryController.shared
     private let showID: String?
-    private var showsConnection = false
     private var groups: [(String, [Setting])] = []
     private enum Setting { case toggle(String, Bool, (Bool) async throws -> Void), choice(String, String, [(String, () async throws -> Void)]), action(String, () async throws -> Void) }
     init(showID: String? = nil) { self.showID = showID; super.init(style: .insetGrouped) }
@@ -16,18 +15,6 @@ import LunaMusicCore
         super.viewDidLoad()
         title = showID == nil ? "Podcast Settings" : "Show Settings"
         view.tintColor = .systemPurple
-        if showID == nil {
-            tableView.addGestureRecognizer(MusicSettings.connectionReveal(
-                target: self, action: #selector(revealConnection(_:))))
-        }
-    }
-
-    @objc private func revealConnection(_ gesture: UITapGestureRecognizer) {
-        guard !showsConnection, MusicSettings.canReveal(in: tableView, with: gesture) else { return }
-        showsConnection = true
-        reload()
-        let section = groups.count - 1
-        tableView.scrollToRow(at: IndexPath(row: 0, section: section), at: .bottom, animated: true)
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -74,7 +61,7 @@ import LunaMusicCore
                 }
             ])]
         }
-        if showsConnection {
+        if showID == nil {
             groups.append(("Connections", [.action("Luna Mac") { [weak self] in
                 if let self { MusicSettings.openConnection(from: self) }
             }]))

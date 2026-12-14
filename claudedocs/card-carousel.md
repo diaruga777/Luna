@@ -73,7 +73,7 @@ logic.
 ### Slots
 
 The host keeps a flat `[CardDeckSlot]` — `id`, optional `urlString`,
-`fingerprint` — and **takes the util card's offset off exactly once**, so a
+`fingerprint` and optional `thumbnailFileName` — and **takes the util card's offset off exactly once**, so a
 presenter never sees a carousel index at all. A presenter answers questions
 about a `SavedItem`, never about a slot.
 
@@ -95,6 +95,14 @@ Slot preparation is two steps on purpose. `deckPreparedSnapshot()` reads the
 stores and computes the slots WITHOUT adopting them; only a reload that actually
 goes ahead calls `deckCommitPreparedSnapshot()`. An abandoned reload must leave
 the provider's typed arrays exactly as the carousel was built from them.
+
+The deck keeps row artwork separate from the visible card fingerprint.
+For ready text articles, a generated `-lead-thumb.jpg` duplicates the image
+already in the banner. When only that thumbnail changes, the host adopts
+the new snapshot and keeps the mounted reader, position and links intact.
+Explicit covers still change the card fingerprint. The presenter queues an
+open only when an unopened article centers. Side previews and scrubbing
+leave it unopened.
 
 ### Ordering
 

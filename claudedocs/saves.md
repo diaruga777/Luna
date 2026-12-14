@@ -20,10 +20,12 @@ setters, `saveContent`, `delete` — over `SavesDatabase`, a SQLite connection o
 the system `libsqlite3`. There is no package dependency: the Safari appexes link
 LunaStorage too and have a memory ceiling to keep.
 
-**One connection per process, behind one serial queue** (`SavesDatabase`). Each
-Luna process — the four apps, their share / action / Safari extensions, the App
-Intents, the mail-fetch background task — opens its own connection to the same
-file. The configuration is the standard cross-process arrangement:
+Each `SavesStore` opens its connections lazily, each on its own serial queue.
+The list reader serves `items()`, the pending-archive check and read-only
+queries for browser requests, transcription jobs and Safari handoffs. It can
+read the last committed snapshot while indexing or an extension holds the
+writer. An empty handoff queue costs a single read. When there is work, the
+writer reads and removes the rows in one transaction.
 
 - `journal_mode = WAL`, so readers do not block the one writer. The `-wal` /
   `-shm` siblings live beside the database, which is why other processes need
@@ -40,17 +42,16 @@ file. The configuration is the standard cross-process arrangement:
 
 A mutation is one `BEGIN IMMEDIATE` transaction, so two processes that
 read-modify-write at the same moment take turns rather than losing one side's
-update. `items()` serves an in-memory list validated against `PRAGMA
-data_version` — which changes only when ANOTHER connection commits — so a
-repeated read costs one pragma and a sibling's write is picked up on the next
-call without waiting for a notification. Every mutation also posts
-`Notification.Name.savesChanged` (wire name `"readingListChanged"`), which is
-what makes each deck reload.
+update. The list reader checks `PRAGMA data_version` inside a read transaction
+before reusing its cache. Commits from any other connection, including local
+index or sidecar writes, invalidate that cache on the next read. Save changes
+post `Notification.Name.savesChanged` (wire name `readingListChanged`).
+Derived index updates alone do not trigger a deck refresh.
 
-Prepared statements are cached by SQL on the connection, so the hot paths — a
-point read, a resume-position write — re-prepare nothing. Resume positions go
-through `asyncUpdate` on a serial queue off the main thread; `flushPendingUpdates`
-is the test seam that waits for them.
+Each connection caches prepared statements by SQL. The Reader deck queues
+open events and saves reader mode together with position on a serial background
+queue. `flushPendingUpdates` waits for those writes before suspension or a
+rebuild that needs to restore the position immediately.
 
 ## The schema
 

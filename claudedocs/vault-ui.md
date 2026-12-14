@@ -98,13 +98,13 @@ the number of files still in the inbox alongside the Mac's pending transfers.
 
 `Design/IconComposer/Luna Vault.icon` uses the exact Reader `Group 9.svg` moon and
 `Polygon 1.svg` curved foreground, including their layer placement and glass
-settings. A blue palette and original lock silhouette distinguish Vault.
+settings. A blue folder with two sync arrows distinguishes Vault.
 The rendered icon and 96/192/288-point design-system images replace the old artwork.
 
 Regenerate with Xcode 27 Icon Composer (the family documents use its schema):
 
 ```sh
-"/Applications/Xcode-27.0.0-Beta.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" \
+"$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" \
   "Design/IconComposer/Luna Vault.icon" --export-image --output-file /tmp/vault-icon.png \
   --platform iOS --rendition Default --width 1024 --height 1024 --scale 1
 swift scripts/export_vault_icon.swift /tmp/vault-icon.png .

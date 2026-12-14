@@ -1,30 +1,130 @@
 import AppIntents
 import SwiftUI
 
+enum QuickReminderResult: String, AppEnum {
+    case addNew = "Add New"
+    case done = "Done"
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Reminder List Result"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .addNew: "Add New", .done: "Done"
+    ]
+}
+
 struct ShowLastWallpaperRemindersIntent: AppIntent {
     static let title: LocalizedStringResource = "Show Reminder List"
-    static let description = IntentDescription("Show a reminder list and check off reminders in Shortcuts.")
+    static let description = IntentDescription("Check off reminders and return Add New or Done.")
 
     @Parameter(title: "List", description: "Uses your default reminders list when left blank.")
     var list: ReminderListEntity?
 
     @Parameter(title: "Notify", default: true) var notify: Bool
+    @Parameter(title: "Show add new", default: true) var showAddNew: Bool
 
     static var parameterSummary: some ParameterSummary {
         Summary("Show reminder list") {
             \.$list
             \.$notify
+            \.$showAddNew
         }
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ShowsSnippetIntent {
+    func perform() async throws -> some IntentResult & ReturnsValue<QuickReminderResult> {
+        let session = try await makeSession()
+        let snippet = QuickRemindersSnippetIntent()
+        snippet.sessionID = session.id
+        let result = try await session.present {
+            try await requestConfirmation(
+                actionName: .custom(acceptLabel: "Done", acceptAlternatives: [],
+                                    denyLabel: "Cancel", denyAlternatives: []),
+                snippetIntent: snippet
+            )
+        }
+        return .result(value: result)
+    }
+
+    @MainActor
+    func makeSession() async throws -> QuickReminderSession {
         let store = ReminderStore.shared
         try await store.requireAccess()
-        let snippet = QuickRemindersSnippetIntent()
-        snippet.listID = try store.list(id: list?.id).calendarIdentifier
-        snippet.notify = notify
-        return .result(snippetIntent: snippet)
+        let calendar = try store.list(id: list?.id)
+        let items = try await store.incompleteReminders(in: calendar)
+        let rows = store.reminderOrder.sorted(items).prefix(50).map {
+            QuickRemindersSnippet.Row(id: $0.calendarItemIdentifier, title: $0.title ?? "",
+                                       canComplete: calendar.allowsContentModifications)
+        }
+        return QuickReminderSession(listID: calendar.calendarIdentifier, rows: rows,
+                                    notify: notify, showAddNew: showAddNew)
+    }
+}
+
+// Shortcuts performs the snippet again after each button tap. Keep one ordered
+// snapshot per presentation so even recurring reminders stay in their original slot.
+@MainActor
+final class QuickReminderSession {
+    private(set) static var active: [String: QuickReminderSession] = [:]
+    private static var updating = Set<String>()
+    let id = UUID().uuidString
+    let listID: String
+    let notify: Bool
+    let showAddNew: Bool
+    private(set) var rows: [QuickRemindersSnippet.Row]
+    private let choice = AsyncThrowingStream<QuickReminderResult, Error>.makeStream()
+
+    init(listID: String, rows: [QuickRemindersSnippet.Row], notify: Bool, showAddNew: Bool) {
+        self.listID = listID
+        self.rows = rows
+        self.notify = notify
+        self.showAddNew = showAddNew
+    }
+
+    func present(_ confirm: @escaping @MainActor () async throws -> QuickReminderResult) async throws -> QuickReminderResult {
+        Self.active[id] = self
+        // Add new must resume the shortcut without waiting for the host's Done button.
+        let continuation = choice.continuation
+        let confirmation = Task {
+            do {
+                continuation.yield(try await confirm())
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        defer {
+            Self.active[id] = nil
+            continuation.finish()
+            confirmation.cancel()
+        }
+        for try await result in choice.stream { return result }
+        throw CancellationError()
+    }
+
+    func addNew() {
+        guard showAddNew else { return }
+        choice.continuation.yield(.addNew)
+        choice.continuation.finish()
+    }
+
+    func toggle(_ reminderID: String, token: String?) async throws {
+        guard let index = rows.firstIndex(where: { $0.id == reminderID }),
+              rows[index].canComplete, rows[index].undoToken == token,
+              Self.updating.insert(reminderID).inserted else { return }
+        defer { Self.updating.remove(reminderID) }
+        let store = ReminderStore.shared
+        try await store.requireAccess()
+        guard Self.active[id] != nil, let reminder = try? store.reminder(id: reminderID),
+              reminder.calendar.calendarIdentifier == listID else { return }
+
+        if let undo = rows[index].undo {
+            if try store.undoCompletion(reminderID, completion: undo, notify: notify) {
+                rows[index].undo = nil
+                rows[index].undoToken = nil
+            }
+        } else if let undo = try await store.completeWithUndo(reminderID, notify: notify) {
+            rows[index].undo = undo
+            rows[index].undoToken = UUID().uuidString
+        }
     }
 }
 
@@ -32,81 +132,27 @@ struct QuickRemindersSnippetIntent: SnippetIntent {
     static let title: LocalizedStringResource = "Quick Reminders"
     static let isDiscoverable = false
 
-    @Parameter(title: "List Identifier") var listID: String
-    @Parameter(title: "Notify", default: true) var notify: Bool
+    @Parameter(title: "Session") var sessionID: String
 
     @MainActor
-    func perform() async throws -> some IntentResult & ShowsSnippetView {
-        try await ReminderStore.shared.requireAccess()
-        // Shortcuts can render the remote view with light traits over a dark glass container.
-        let style = ReminderWallpaper.deviceScreen.traitCollection.userInterfaceStyle
-        let rows = try await Self.rows(listID: listID)
-        let view = QuickRemindersSnippet(rows: rows, notify: notify)
-            .environment(\.colorScheme, style == .dark ? .dark : .light)
-        return .result(view: view)
-    }
-
-    @MainActor
-    static func rows(listID: String, now: Date = .now) async throws -> [QuickRemindersSnippet.Row] {
-        let store = ReminderStore.shared
-        let list = try store.list(id: listID)
-        let incomplete = try await store.incompleteReminders(in: list)
-        let pending = SetQuickReminderCompletionIntent.pending.filter {
-            $0.value.listID == listID && $0.value.expires > now
-        }
-        let order = store.reminderOrder
-        var visible = order.sorted(incomplete, now: now).filter {
-            pending[$0.calendarItemIdentifier] == nil
-        }
-        for (id, completion) in pending.sorted(by: { $0.value.position < $1.value.position }) {
-            if let reminder = try? store.reminder(id: id), reminder.calendar.calendarIdentifier == listID {
-                visible.insert(reminder, at: min(completion.position, visible.count))
-            }
-        }
-        return visible.prefix(50).enumerated().map { position, reminder in
-            let id = reminder.calendarItemIdentifier
-            let above = position > 0 ? visible[position - 1] : nil
-            let previousID = above.flatMap { other in
-                pending[id] == nil && pending[other.calendarItemIdentifier] == nil && order.canMove(reminder, beside: other, now: now)
-                    ? other.calendarItemIdentifier : nil
-            }
-            return .init(id: id, title: reminder.title ?? "", listID: listID, position: position,
-                         undoToken: pending[id]?.token, canComplete: list.allowsContentModifications, previousID: previousID)
-        }
+    func perform() async throws -> some IntentResult & ShowsSnippetView & ReturnsValue<QuickReminderResult> {
+        guard let session = QuickReminderSession.active[sessionID] else { throw CancellationError() }
+        let view = QuickRemindersSnippet(rows: session.rows, sessionID: sessionID, showAddNew: session.showAddNew)
+        return .result(value: QuickReminderResult.done, view: view)
     }
 }
 
-struct MoveQuickReminderUpIntent: AppIntent {
-    static let title: LocalizedStringResource = "Move Reminder Up"
+struct AddNewQuickReminderIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add new"
     static let isDiscoverable = false
-
-    @Parameter(title: "List Identifier") var listID: String
-    @Parameter(title: "Reminder Identifier") var reminderID: String
-    @Parameter(title: "Previous Reminder") var previousID: String
-    @Parameter(title: "Notify", default: true) var notify: Bool
+    @Parameter(title: "Session") var sessionID: String
 
     init() {}
-
-    init(row: QuickRemindersSnippet.Row, previousID: String, notify: Bool) {
-        listID = row.listID
-        reminderID = row.id
-        self.previousID = previousID
-        self.notify = notify
-    }
+    init(sessionID: String) { self.sessionID = sessionID }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let store = ReminderStore.shared
-        try await store.requireAccess()
-        let all = try await store.reminders()
-        let order = store.reminderOrder
-        let now = Date.now
-        let items = order.sorted(all.filter { !$0.isCompleted && $0.calendar.calendarIdentifier == listID }, now: now)
-        guard let index = items.firstIndex(where: { $0.calendarItemIdentifier == reminderID }), index > 0,
-              items[index - 1].calendarItemIdentifier == previousID,
-              order.move(reminderID, to: previousID, in: all, now: now) else { return .result() }
-        ReminderChangeNotifications.committed(.sortOrderChanged, notify: notify)
-        QuickRemindersSnippetIntent.reload()
+        QuickReminderSession.active[sessionID]?.addNew()
         return .result()
     }
 }
@@ -115,66 +161,21 @@ struct SetQuickReminderCompletionIntent: AppIntent {
     static let title: LocalizedStringResource = "Check Off Quick Reminder"
     static let isDiscoverable = false
 
+    @Parameter(title: "Session") var sessionID: String
     @Parameter(title: "Reminder Identifier") var reminderID: String
-    @Parameter(title: "List Identifier") var listID: String
-    @Parameter(title: "Row Position") var position: Int
     @Parameter(title: "Undo Token") var undoToken: String?
-    @Parameter(title: "Notify", default: true) var notify: Bool
-
-    struct PendingCompletion {
-        let listID: String
-        let position: Int
-        let token: String
-        let undo: ReminderEventKit.CompletionUndo
-        let expires: Date
-    }
-
-    @MainActor private(set) static var pending: [String: PendingCompletion] = [:]
-    @MainActor private static var updating = Set<String>()
 
     init() {}
 
-    init(row: QuickRemindersSnippet.Row, notify: Bool = true) {
+    init(row: QuickRemindersSnippet.Row, sessionID: String) {
         reminderID = row.id
-        listID = row.listID
-        position = row.position
+        self.sessionID = sessionID
         undoToken = row.undoToken
-        self.notify = notify
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let id = reminderID
-        guard Self.updating.insert(id).inserted else { return .result() }
-        defer { Self.updating.remove(id) }
-
-        let store = ReminderStore.shared
-        try await store.requireAccess()
-        guard let reminder = try? store.reminder(id: id), reminder.calendar.calendarIdentifier == listID else {
-            return .result()
-        }
-
-        if let undoToken {
-            guard let completion = Self.pending[id], completion.token == undoToken, completion.expires > .now else {
-                return .result()
-            }
-            if try store.undoCompletion(id, completion: completion.undo, notify: notify) {
-                Self.pending[id] = nil
-            }
-        } else {
-            if let completion = Self.pending[id], completion.expires > .now { return .result() }
-            guard let undo = try await store.completeWithUndo(id, notify: notify) else { return .result() }
-            let interval = ReminderCompletionPresentation.undoInterval
-            let completion = PendingCompletion(listID: listID, position: max(0, position), token: UUID().uuidString, undo: undo,
-                                               expires: .now.addingTimeInterval(interval))
-            Self.pending[id] = completion
-            Task {
-                try? await Task.sleep(for: .seconds(interval))
-                guard Self.pending[id]?.token == completion.token else { return }
-                Self.pending[id] = nil
-                QuickRemindersSnippetIntent.reload()
-            }
-        }
+        try await QuickReminderSession.active[sessionID]?.toggle(reminderID, token: undoToken)
         return .result()
     }
 }
@@ -183,60 +184,71 @@ struct QuickRemindersSnippet: View {
     struct Row: Identifiable {
         let id: String
         let title: String
-        let listID: String
-        let position: Int
-        let undoToken: String?
         let canComplete: Bool
-        var previousID: String? = nil
-
+        var undoToken: String?
+        var undo: ReminderEventKit.CompletionUndo?
         var completed: Bool { undoToken != nil }
     }
 
     let rows: [Row]
-    let notify: Bool
+    let sessionID: String
+    let showAddNew: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if rows.isEmpty {
-                Text("No reminders to complete.")
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 14)
-            }
-            ForEach(rows) { row in
-                HStack {
-                    Toggle(isOn: row.completed, intent: SetQuickReminderCompletionIntent(row: row, notify: notify)) {
-                        Text(verbatim: row.title)
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
+            // Shortcuts scrolls the snippet above its fixed confirmation buttons.
+            // App Intents cannot encode a nested SwiftUI ScrollView.
+            checklist
+            if showAddNew {
+                Button(intent: AddNewQuickReminderIntent(sessionID: sessionID)) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "plus.circle")
+                            .font(.system(size: 21))
+                            .frame(width: 44, height: 44)
+                        Text("Add new").foregroundStyle(.white.opacity(0.7))
                     }
-                    .toggleStyle(QuickReminderToggleStyle())
-                    .disabled(!row.canComplete)
-                    .accessibilityLabel(row.completed ? Text("Undo completion") : Text("Mark Complete"))
-                    .accessibilityValue(Text(verbatim: row.title))
-                    Spacer(minLength: 0)
-                    if let previousID = row.previousID {
-                        Button(intent: MoveQuickReminderUpIntent(row: row, previousID: previousID, notify: notify)) {
-                            Image(systemName: "arrow.up")
-                                .frame(width: 44, height: 44)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text("Move Up"))
-                        .accessibilityValue(Text(verbatim: row.title))
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+                    .contentShape(.rect)
                 }
-                .padding(.vertical, 6)
-                .transition(.identity)
+                .buttonStyle(.plain)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(.white)
         .padding(.leading, 14)
         .padding(.trailing, 22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .transaction { transaction in
-            // Shortcuts can supply an animated transaction while sizing the hosted snippet.
-            transaction.animation = nil
-            transaction.disablesAnimations = true
+        .background {
+            // Shortcuts may supply light view traits even over dark glass.
+            if ReminderWallpaper.deviceScreen.traitCollection.userInterfaceStyle != .dark {
+                RoundedRectangle(cornerRadius: 20).fill(.black.opacity(0.72))
+            }
         }
+        .transaction {
+            $0.disablesAnimations = true
+            $0.animation = nil
+        }
+    }
+
+    private var checklist: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if rows.isEmpty {
+                Text("No reminders to complete.").padding(.vertical, 14)
+            }
+            ForEach(rows) { row in
+                Toggle(isOn: row.completed, intent: SetQuickReminderCompletionIntent(row: row, sessionID: sessionID)) {
+                    Text(verbatim: row.title)
+                        .font(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .toggleStyle(QuickReminderToggleStyle())
+                .disabled(!row.canComplete)
+                .accessibilityLabel(row.completed ? Text("Undo completion") : Text("Mark Complete"))
+                .accessibilityValue(Text(verbatim: row.title))
+                .padding(.vertical, 6)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -252,10 +264,8 @@ private struct QuickReminderToggleStyle: ToggleStyle {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color(uiColor: ReminderCompletionPresentation.markerColor(configuration.isOn)))
-
+            .foregroundStyle(.white)
             configuration.label
-                .foregroundStyle(configuration.isOn ? Color.secondary : Color.primary)
         }
     }
 }

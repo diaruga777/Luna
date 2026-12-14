@@ -30,12 +30,10 @@ final class ReminderOrderTests: XCTestCase {
         let wallpaper = ReminderWallpaper.List(heading: list.title, reminders: items)
         XCTAssertEqual(wallpaper.rows(using: .init(), order: .automatic).compactMap(\.reminderID), [ids[0], ids[2], ids[1]])
         XCTAssertEqual(wallpaper.rows(using: .init(), order: .title).map(\.title), ["Alpha", "Beta", "Urgent"])
-        let rows = try await QuickRemindersSnippetIntent.rows(listID: list.calendarIdentifier)
-        XCTAssertEqual(rows.map(\.id), [ids[0], ids[2], ids[1]])
-        XCTAssertNil(rows[1].previousID)
-        let previous = try XCTUnwrap(rows[2].previousID)
-        _ = try await MoveQuickReminderUpIntent(row: rows[2], previousID: previous, notify: false).perform()
-        XCTAssertEqual(wallpaper.rows(using: .init(), order: .automatic).compactMap(\.reminderID), ids)
+        let show = ShowLastWallpaperRemindersIntent()
+        show.list = ReminderListEntity(list)
+        let session = try await show.makeSession()
+        XCTAssertEqual(session.rows.map(\.id), [ids[0], ids[2], ids[1]])
     }
 
     func testExplicitSortBoundaries() {

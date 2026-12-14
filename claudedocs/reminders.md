@@ -283,9 +283,13 @@ appear on the calendar when space allows.
 
 **Show Reminder List** opens an interactive checklist in Shortcuts with up
 to 50 incomplete reminders. Pick a list or leave the picker blank to use your
-default list. Tap a circle to complete a reminder and tap it again within
-four seconds to undo. Tap the up arrow to move a reminder above the one
-before it in the same rank. Shortcuts snippets use intent buttons for moves.
+default list. The checklist follows the saved sort order. Tap a white
+circle to check off a reminder or tap it again to undo. Checked reminders
+stay in place until the checklist closes. The next run loads the list afresh.
+
+**Show add new** defaults to on. The **Add new** row follows the
+last reminder and returns **Add New** so the shortcut can branch
+to a creation step. **Done** returns **Done**. Neither creates a reminder.
 
 **Create Reminder** puts the title, list, and alert in one line. Choose a
 time, an all-day date, an arrival or departure, or **Custom** for combined

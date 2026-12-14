@@ -8,7 +8,8 @@ Add any shortcuts you want, then tap **Continue**. Users who already have
 saved wallpaper settings go straight to the app. The first tab matches the
 chosen type. **Customize** previews and styles the Lock Screen, while
 **Settings → Wallpaper Type** switches content without clearing earlier edits.
-The same page shows shortcut tiles and the **Change Notifications** switch.
+Switching types updates the shortcut tiles immediately. **Change Notifications**
+appears below them for types that use notification triggers.
 Tap the info button in the top right for **About**.
 
 ## Reminders
@@ -255,9 +256,11 @@ Shortcuts, create an **App** automation for Calendar,
 select **Is Closed** only, choose **Run Immediately**, and select the
 shortcut. This shortcut works without notification permission.
 
-Use **Allow Notifications** to open the iOS permission prompt or Luna
-Wallpaper’s notification settings. Adding a notification-based shortcut turns
-on **Change Notifications**. On iOS 27, use the **Notification** trigger
+Tap **Auto-Update** on the right for Reminders or Calendar, or the single
+**Auto-Update** tile for Daily Word on iOS 27. If needed, iOS asks for
+notification access. Granting access enables **Change Notifications** before
+shortcut setup, even if you cancel the import. If access is denied, tap
+**Open Notification Settings** and allow notifications, then try again. On iOS 27, use the **Notification** trigger
 described below. On earlier versions, tap an update notification to open
 Shortcuts, then run the Reminders or Calendar Auto-Update shortcut. For
 Daily Word on iOS 26, choose a daily **Time of Day** automation at midnight.
@@ -356,8 +359,8 @@ The new filter includes all reminder and wallpaper changes.
 Install the Debug app on an isolated iOS 26 or newer simulator. The hosted
 EventKit tests create and remove temporary lists using a separate EventKit
 store. Grant Reminders and Calendar access before running the scheme. For
-notification scheduling tests, use **Allow Notifications** under Settings → Shortcuts to
-grant full notification permission on the simulator.
+notification scheduling tests, tap **Auto-Update** in Reminders wallpaper settings
+and allow notifications on the simulator.
 
 ```sh
 xcrun simctl privacy "$SIM" grant reminders com.hsanabria.luna.reminders

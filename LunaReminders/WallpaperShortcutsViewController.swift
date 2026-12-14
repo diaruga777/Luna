@@ -97,17 +97,18 @@ class WallpaperShortcutsViewController: UIViewController {
     private let finish: (() -> Void)?
     private let permission = UIButton()
     private var refreshTask: Task<Void, Never>?
-    private var authorization: UNAuthorizationStatus?
     private var isInstalling = false
 
     private var shortcuts: [Shortcut] {
         switch mode {
-        case .reminders: [.autoUpdateReminders, .newReminder]
+        case .reminders: [.newReminder, .autoUpdateReminders]
         case .note, .scribble: [.newNote, .newScribble]
-        case .calendar: [.autoUpdateCalendar, .closeCalendar]
+        case .calendar: [.closeCalendar, .autoUpdateCalendar]
         case .wordOfDay: [.autoUpdateWordOfDay]
         }
     }
+
+    var usesNotificationTrigger: Bool { shortcuts.contains(where: \.requiresNotifications) }
 
     init(mode: ReminderWallpaperSettings.ContentMode, finish: (() -> Void)? = nil) {
         self.mode = mode
@@ -138,7 +139,11 @@ class WallpaperShortcutsViewController: UIViewController {
         permission.contentHorizontalAlignment = .leading
         permission.isHidden = true
         permission.accessibilityIdentifier = "wallpaper-shortcut-allow-notifications"
-        permission.addAction(UIAction { [weak self] _ in self?.requestAccess() }, for: .primaryActionTriggered)
+        permission.configuration = notificationError()
+        permission.addAction(UIAction { _ in
+            guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        }, for: .primaryActionTriggered)
         stack.addArrangedSubview(permission)
         addFooter(to: stack)
         reloadShortcuts()
@@ -216,16 +221,16 @@ class WallpaperShortcutsViewController: UIViewController {
         WallpaperShortcutsDiscovery.markSeen(for: mode)
     }
 
-    private func card(_ title: String, _ detail: String, _ symbol: String) -> UIButton.Configuration {
+    private func notificationError() -> UIButton.Configuration {
         var config = UIButton.Configuration.filled()
-        config.baseBackgroundColor = .secondarySystemGroupedBackground
+        config.baseBackgroundColor = RemindersStyle.accent.withAlphaComponent(0.09)
         config.baseForegroundColor = .label
         config.background.cornerRadius = 20
         config.cornerStyle = .fixed
-        config.title = title
+        config.title = String(localized: "Open Notification Settings")
         config.titleAlignment = .leading
         config.titleLineBreakMode = .byWordWrapping
-        config.subtitle = detail
+        config.subtitle = String(localized: "Turn on notifications to use Auto-Update.")
         config.subtitleLineBreakMode = .byWordWrapping
         config.titlePadding = 4
         config.titleTextAttributesTransformer = .init { attributes in
@@ -239,54 +244,55 @@ class WallpaperShortcutsViewController: UIViewController {
             attributes.font = .preferredFont(forTextStyle: .subheadline)
             return attributes
         }
-        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 23))
+        config.image = UIImage(systemName: "bell.badge", withConfiguration: UIImage.SymbolConfiguration(pointSize: 23))
         config.imageColorTransformer = .init { _ in RemindersStyle.accent }
         config.imagePadding = 16
         config.imageReservation = 30
-        config.contentInsets = .init(top: 17, leading: 18, bottom: 17, trailing: 48)
+        config.contentInsets = .init(top: 17, leading: 18, bottom: 17, trailing: 16)
         return config
     }
 
     @objc private func refreshAuthorization() {
         refreshTask?.cancel()
-        guard shortcuts.contains(where: \.requiresNotifications) else {
+        guard usesNotificationTrigger else {
             permission.isHidden = true
             return
         }
         refreshTask = Task { [weak self] in
             let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
             guard let self, !Task.isCancelled else { return }
-            authorization = status
-            permission.isHidden = status == .authorized
-            let title = status == .denied ? String(localized: "Open Notification Settings") : String(localized: "Allow Notifications")
-            var config = card(title, String(localized: "Luna uses quiet notifications to trigger updates."), "bell.badge")
-            config.contentInsets.trailing = 16
-            config.baseBackgroundColor = RemindersStyle.accent.withAlphaComponent(0.09)
-            permission.configuration = config
+            permission.isHidden = status != .denied
         }
     }
 
-    private func requestAccess() {
+    func didEnableNotifications() {}
+
+    private func choose(_ shortcut: Shortcut) {
+        guard !isInstalling else { return }
+        guard shortcut.requiresNotifications else {
+            showSetup(for: shortcut)
+            return
+        }
+        isInstalling = true
         Task { [weak self] in
             guard let self else { return }
-            defer { refreshAuthorization() }
+            defer {
+                isInstalling = false
+                refreshAuthorization()
+            }
             do {
-                if authorization == .denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                    await UIApplication.shared.open(url)
-                } else {
-                    try await ReminderChangeNotifications.requestNotificationAccess(explicit: true)
-                }
+                try await ReminderChangeNotifications.setEnabled(true, requireExplicitPermission: true)
+                didEnableNotifications()
+                guard shortcuts.contains(shortcut), view.window != nil,
+                      navigationController?.topViewController === self else { return }
+                showSetup(for: shortcut)
             } catch ReminderProblem.notificationsDenied {
-                // Setup stays optional.
+                // The inline error links to Settings when iOS no longer prompts.
             } catch { presentReminderError(error) }
         }
     }
 
-    private func choose(_ shortcut: Shortcut) {
-        if shortcut.requiresNotifications && authorization == .denied {
-            requestAccess()
-            return
-        }
+    private func showSetup(for shortcut: Shortcut) {
         if #available(iOS 27, *), shortcut.hasBundledAutomation {
             let guide = WallpaperAutomationGuide { [weak self] in
                 self?.dismiss(animated: true) { self?.install(shortcut) }
@@ -319,9 +325,6 @@ class WallpaperShortcutsViewController: UIViewController {
             guard let self else { return }
             defer { isInstalling = false }
             do {
-                if shortcut.requiresNotifications {
-                    try await ReminderChangeNotifications.setEnabled(true, requireExplicitPermission: true)
-                }
                 guard view.window != nil, navigationController?.topViewController === self else { return }
 
                 let files = FileManager.default
@@ -334,8 +337,6 @@ class WallpaperShortcutsViewController: UIViewController {
                 guard await UIApplication.shared.open(temporaryCopy) else {
                     throw ReminderProblem.shortcutOpenFailed
                 }
-            } catch ReminderProblem.notificationsDenied {
-                refreshAuthorization()
             } catch {
                 guard view.window != nil, navigationController?.topViewController === self else { return }
                 presentReminderError(error)

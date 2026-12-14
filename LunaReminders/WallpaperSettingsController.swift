@@ -3,6 +3,7 @@ import UIKit
 final class WallpaperSettingsController: WallpaperShortcutsViewController {
     var onSelect: ((ReminderWallpaperSettings.ContentMode) -> Void)?
     private let grid = UIStackView()
+    private let automations = UIStackView()
     private let instructions = UILabel()
     private lazy var toggle = makeChangeNotificationsSwitch()
 
@@ -36,11 +37,16 @@ final class WallpaperSettingsController: WallpaperShortcutsViewController {
         toggle.isOn = ReminderChangeNotifications.isEnabled
     }
 
+    override func didEnableNotifications() {
+        refreshToggle()
+    }
+
     private func updateSelection() {
         WallpaperTypePicker.populate(grid, selected: mode) { [weak self] selection in
             guard let self, selection != self.mode else { return }
             self.onSelect?(selection)
         }
+        automations.isHidden = !usesNotificationTrigger
         instructions.text = ReminderAutomationSettings.instructions(for: mode)
     }
 
@@ -55,7 +61,10 @@ final class WallpaperSettingsController: WallpaperShortcutsViewController {
     }
 
     override func addFooter(to stack: UIStackView) {
-        stack.addArrangedSubview(heading(String(localized: "Automations")))
+        automations.axis = .vertical
+        automations.spacing = stack.spacing
+        stack.addArrangedSubview(automations)
+        automations.addArrangedSubview(heading(String(localized: "Automations")))
         let label = UILabel()
         label.text = toggle.accessibilityLabel
         label.font = .preferredFont(forTextStyle: .body)
@@ -70,12 +79,12 @@ final class WallpaperSettingsController: WallpaperShortcutsViewController {
         row.backgroundColor = .secondarySystemGroupedBackground
         row.layer.cornerRadius = 18
         row.layer.cornerCurve = .continuous
-        stack.addArrangedSubview(row)
+        automations.addArrangedSubview(row)
         instructions.font = .preferredFont(forTextStyle: .footnote)
         instructions.adjustsFontForContentSizeCategory = true
         instructions.numberOfLines = 0
         instructions.textColor = .secondaryLabel
-        stack.addArrangedSubview(instructions)
+        automations.addArrangedSubview(instructions)
     }
 
     private func heading(_ text: String) -> UILabel {

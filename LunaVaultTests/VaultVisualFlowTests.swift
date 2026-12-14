@@ -334,7 +334,14 @@ final class VaultVisualFlowTests: XCTestCase {
         try await waitUntil { controller.tableView.numberOfSections == 6 && controller.tableView.numberOfRows(inSection: 1) == 3 }
         for row in 0..<2 {
             let cell = controller.tableView(controller.tableView, cellForRowAt: IndexPath(row: row, section: 1))
-            XCTAssertTrue(cell.contentView.subviews.contains { $0.accessibilityIdentifier == "luna.mac.storage.volume" })
+            let usage = try XCTUnwrap(cell.contentView.subviews.first { $0.accessibilityIdentifier == "luna.mac.storage.volume" })
+            cell.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+            cell.contentView.directionalLayoutMargins = .init(top: 0, leading: 20, bottom: 0, trailing: 20)
+            cell.layoutIfNeeded()
+            let margins = cell.contentView.layoutMarginsGuide.layoutFrame
+            XCTAssertGreaterThan(margins.minX, 0)
+            XCTAssertEqual(usage.frame.minX, margins.minX, accuracy: 0.5)
+            XCTAssertEqual(usage.frame.maxX, margins.maxX, accuracy: 0.5)
         }
     }
 

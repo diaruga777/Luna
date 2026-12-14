@@ -121,6 +121,67 @@ final class SavesDatabaseTests: XCTestCase {
         worker.wait()
     }
 
+    func testReaderOpenAndLaunchQueriesDoNotBlockBehindAnExtensionSave() throws {
+        let store = makeStore()
+        let item = store.add(urlString: "https://example.com/launch")
+        let requests = PluginBrowserRequestStore(saves: store)
+        requests.put(saveID: item.id, pluginID: "test", requestJSON: "{}")
+        let jobs = TranscriptionJobStore(saves: store)
+        let models = PendingPluginModelStore(saves: store)
+        let writer = try openDatabase()
+        let worker = DispatchGroup()
+        try writer.transaction { _ in
+            DispatchQueue.global(qos: .userInitiated).async(group: worker) {
+                store.markOpenedInBackground(item.id)
+                XCTAssertEqual(store.item(withID: item.id)?.readState, .unopened)
+                XCTAssertTrue(jobs.saveIDsWithJobs().isEmpty)
+                XCTAssertTrue(jobs.liveScratchPaths().isEmpty)
+                XCTAssertNil(jobs.nextRunnable())
+                XCTAssertEqual(requests.pending(for: item.id)?.pluginID, "test")
+                XCTAssertTrue(models.takeAll().isEmpty)
+            }
+            XCTAssertEqual(worker.wait(timeout: .now() + 2), .success,
+                           "Opening the deck and checking for work must not require a writer")
+        }
+        worker.wait()
+        store.flushPendingUpdates()
+        XCTAssertEqual(store.item(withID: item.id)?.readState, .opened)
+    }
+
+    func testListReadsContinueDuringIndexingAndModeSavesWithPosition() throws {
+        let store = makeStore()
+        let item = store.add(urlString: "https://example.com/reading")
+        let reads = DispatchGroup()
+        try store.libraryIndexWrite { _ in
+            store.saveReaderExitPosition(lastWordIndex: 37, readerMode: .rsvp, for: item.id)
+            DispatchQueue.global(qos: .userInitiated).async(group: reads) {
+                XCTAssertEqual(store.items().map(\.id), [item.id])
+                XCTAssertNil(store.item(withID: item.id)?.lastReaderMode)
+            }
+            XCTAssertEqual(reads.wait(timeout: .now() + 2), .success,
+                           "An in-process index transaction must not block mounting the next card")
+        }
+        reads.wait()
+        store.flushPendingUpdates()
+        let saved = try XCTUnwrap(store.item(withID: item.id))
+        XCTAssertEqual(saved.lastReaderMode, .rsvp)
+        XCTAssertEqual(saved.lastWordIndex, 37)
+    }
+
+    func testDelayedOpenCannotUndoFinishingAnArticle() throws {
+        let store = makeStore()
+        let item = store.add(urlString: "https://example.com/finished")
+        let writer = try openDatabase()
+        try writer.transaction { db in
+            store.markOpenedInBackground(item.id)
+            try db.run("UPDATE saves SET read_state = 'read' WHERE id = ?") {
+                try $0.bind(1, uuid: item.id)
+            }
+        }
+        store.flushPendingUpdates()
+        XCTAssertEqual(store.item(withID: item.id)?.readState, .read)
+    }
+
     func testVersionNineteenCompletesSearchBackfillBeforeEnablingFastOpen() throws {
         let item = makeStore().add(urlString: "https://example.com/legacy-search")
         try autoreleasepool {

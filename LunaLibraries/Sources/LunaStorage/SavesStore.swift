@@ -47,7 +47,7 @@ public final class SavesStore {
     private let overrideContainerURL: URL?
     private let automationJournal: AppAutomation?
 
-    /// Off-main home for fire-and-forget position writes (`asyncUpdate` below) —
+    /// Off-main home for reader opens and position writes —
     /// a serial queue so those writes still apply in submission order relative to
     /// each other. The database's own serial queue still serializes the actual
     /// read-modify-write against synchronous callers on other threads; this queue
@@ -56,18 +56,35 @@ public final class SavesStore {
 
     private let preloads: PreloadStore
 
-    /// Guards the lazy open of `openedDatabase` only. Everything the connection
-    /// itself touches — including `cachedItems` — is serialized by the database's
-    /// own queue.
+    /// Guards lazy creation only. Each connection serializes its own work.
     private let openLock = NSLock()
     private var openedDatabase: SavesDatabase?
+    private var openedReader: ListReader?
     private var loggedOpenFailure = false
-
-    /// The whole list as last read, valid while `cachedDataVersion` still matches
-    /// the file's. Only ever read or written from inside a database transaction.
     private var automationChanges: [(String, String, String)] = []
-    private var cachedItems: [SavedItem]?
-    private var cachedDataVersion: Int64?
+
+    /// Keep synchronous deck reads out of the writer queue. A background
+    /// index update can be waiting for an extension's write lock for seconds
+    /// while the last committed WAL snapshot is immediately readable.
+    private final class ListReader {
+        let database: SavesDatabase
+        private var cache: (version: Int64, items: [SavedItem])?
+
+        init(database: SavesDatabase) { self.database = database }
+
+        func items() throws -> [SavedItem] {
+            try database.perform { db in
+                try db.readTransaction {
+                    // All writes, including our own, use other connections.
+                    let version = db.dataVersion
+                    if let cache, cache.version == version { return cache.items }
+                    let items = try SavesReader.allItems(in: db)
+                    cache = (version, items)
+                    return items
+                }
+            }
+        }
+    }
 
     /// The shared store uses the App Group container; tests pass a scratch
     /// directory so they never touch (or wipe) real user data.
@@ -116,22 +133,30 @@ public final class SavesStore {
 
     // MARK: - The connection
 
-    /// This process's connection, opened on first use. A failure to open leaves
-    /// every read empty and every mutation a no-op — the same floor an unreadable
-    /// file had — and is logged once.
+    /// Staged runs can repoint the App Group. Replace each connection and
+    /// its associated state when that happens.
     private func database() -> SavesDatabase? {
-        openLock.lock()
-        defer { openLock.unlock() }
-        // Compared by path, not just held: staged mode repoints the whole
-        // container (`StageContainer`), and a connection to where the container
-        // used to be would keep writing there.
-        if let openedDatabase, openedDatabase.fileURL == databaseFileURL {
+        openLock.withLock {
+            let url = databaseFileURL
+            if let openedDatabase, openedDatabase.fileURL == url { return openedDatabase }
+            openedDatabase = openDatabase(at: url)
             return openedDatabase
         }
+    }
+
+    private func listReader() -> ListReader? {
+        openLock.withLock {
+            let url = databaseFileURL
+            if let openedReader, openedReader.database.fileURL == url { return openedReader }
+            openedReader = openDatabase(at: url).map(ListReader.init)
+            return openedReader
+        }
+    }
+
+    private func openDatabase(at url: URL) -> SavesDatabase? {
         do {
-            let database = try SavesDatabase(fileURL: databaseFileURL)
+            let database = try SavesDatabase(fileURL: url)
             BackupPolicy.includeInBackups(database.fileURL)
-            openedDatabase = database
             return database
         } catch {
             if !loggedOpenFailure {
@@ -154,18 +179,8 @@ public final class SavesStore {
     /// All items in saved order — newest first (new items prepend), reorderable
     /// by the user.
     public func items() -> [SavedItem] {
-        guard let database = database() else { return [] }
         do {
-            return try database.perform { db in
-                try db.readTransaction {
-                    let version = db.dataVersion
-                    if let cachedItems, version == cachedDataVersion { return cachedItems }
-                    let items = try SavesReader.allItems(in: db)
-                    cachedItems = items
-                    cachedDataVersion = version
-                    return items
-                }
-            }
+            return try listReader()?.items() ?? []
         } catch {
             record(error, "read")
             return []
@@ -573,6 +588,7 @@ public final class SavesStore {
         readingProgress: Double? = nil,
         lastSpokenWordIndex: Int? = nil, lastWordIndex: Int? = nil,
         lastOriginalScrollOffset: Double? = nil,
+        readerMode: SavedItem.ReaderMode? = nil,
         for itemID: UUID
     ) {
         asyncUpdate(itemID) { item in
@@ -590,6 +606,10 @@ public final class SavesStore {
                     item.lastScrollOffset = value
                     changed = true
                 }
+            }
+            if let readerMode, item.lastReaderMode != readerMode {
+                item.lastReaderMode = readerMode
+                changed = true
             }
             if let lastOriginalScrollOffset, item.lastOriginalScrollOffset != lastOriginalScrollOffset {
                 item.lastOriginalScrollOffset = lastOriginalScrollOffset
@@ -850,6 +870,12 @@ public final class SavesStore {
         return result
     }
 
+    public func markOpenedInBackground(_ id: UUID) {
+        asyncUpdateQueue.async { [self] in
+            markReadState(.opened, for: id)
+        }
+    }
+
     /// Raises the item's read state; never downgrades (read stays read).
     public func markReadState(_ newState: SavedItem.ReadState, for itemID: UUID) {
         updateItem(itemID) { item in
@@ -907,7 +933,7 @@ public final class SavesStore {
     /// Moves every reader-completed item into Archive in one transaction.
     /// Called by the Reader app on background and once during cold launch.
     public func archivePendingFinishedItems() {
-        guard let database = database() else { return }
+        guard let database = listReader()?.database else { return }
         do {
             // Most launches have nothing to archive. A WAL read must not wait
             // for an extension's writer just to discover that this is a no-op.
@@ -1308,7 +1334,8 @@ public final class SavesStore {
     /// Counts actual read statements, including cached prepared statements.
     /// Used to catch per-card query growth in large-library reloads.
     public var readStatementCountForTesting: Int {
-        (try? database()?.perform { $0.queryCountForTesting }) ?? 0
+        let reads = (try? listReader()?.database.perform { $0.queryCountForTesting }) ?? 0
+        return reads + ((try? database()?.perform { $0.queryCountForTesting }) ?? 0)
     }
     #endif
 
@@ -1463,13 +1490,6 @@ public final class SavesStore {
                 let changesBefore = db.totalChanges
                 let value = try body(db)
                 wrote = db.totalChanges != changesBefore
-                if wrote {
-                    // Another connection's commits are picked up by data_version;
-                    // our own are not, so drop the list and re-read it on the
-                    // next call.
-                    cachedItems = nil
-                    cachedDataVersion = nil
-                }
                 return value
             }
             if wrote {
@@ -1485,9 +1505,7 @@ public final class SavesStore {
         }
     }
 
-    /// A transaction that touches only the file-ownership tables. It posts NO
-    /// change notification and leaves the item cache alone: which files a save
-    /// holds is not part of the list any deck shows.
+    /// File ownership alone does not trigger a deck refresh.
     private func writeFileOwnership(_ body: (SavesDatabase) throws -> Void) {
         guard let database = database() else { return }
         do {
@@ -1497,15 +1515,7 @@ public final class SavesStore {
         }
     }
 
-    /// A transaction over one of the sidecar tables
-    /// (`plugin_browser_requests`, `pending_plugin_models`, `transcriptions`).
-    /// Like the file-ownership transaction it posts NO change notification and
-    /// leaves the item cache alone: no deck reads these rows as list items. It
-    /// exists so the sidecar stores share this process's ONE connection rather
-    /// than opening a second. A store whose rows drive a card's status line
-    /// follows its write with `notifySidecarChanged()`.
-    // The library index shares this connection without invalidating the deck
-    // cache or posting savesChanged for derived-index writes.
+    // Derived-index writes do not post savesChanged.
     func libraryIndexRead<T>(_ body: (SavesDatabase) throws -> T) throws -> T {
         try keyboardRead(body)
     }
@@ -1524,6 +1534,19 @@ public final class SavesStore {
         return try database.transaction(body)
     }
 
+    /// A single SELECT on a job or hand-off table needs no writer lock.
+    func pluginSidecarRead<T>(_ body: (SavesDatabase) throws -> T) -> T? {
+        guard let database = listReader()?.database else { return nil }
+        do {
+            return try database.perform(body)
+        } catch {
+            record(error, "plugin sidecar read")
+            return nil
+        }
+    }
+
+    /// A sidecar write only needs a notification when a card displays
+    /// its status. The job store calls notifySidecarChanged in that case.
     func pluginSidecar<T>(_ body: (SavesDatabase) throws -> T) -> T? {
         guard let database = database() else { return nil }
         do {
@@ -1972,7 +1995,7 @@ public final class SavesStore {
     }
 
     /// Posts `.savesChanged` for a sidecar write a card reads (a transcription
-    /// job's status). The item cache is untouched: no `saves` row changed.
+    /// job's status).
     func notifySidecarChanged() {
         postChanged()
     }

@@ -39,9 +39,7 @@ public struct PendingPluginModel: Equatable, Sendable {
 /// The `pending_plugin_models` table. Take-semantics: draining removes the rows,
 /// so the app adopts each Model once however many times it is foregrounded.
 ///
-/// It lives in LunaStorage rather than LunaPluginKit for the same reason
-/// `PluginBrowserRequestStore` does — the rows are in `saves.sqlite`, and one
-/// process opens one connection to that file.
+/// Reads and writes share the corresponding connections owned by SavesStore.
 public final class PendingPluginModelStore {
     public static let shared = PendingPluginModelStore()
 
@@ -78,32 +76,42 @@ public final class PendingPluginModelStore {
     /// Every unexpired row, oldest first, removing all of them. Expired rows are
     /// dropped in passing.
     public func takeAll(now: Date = Date()) -> [PendingPluginModel] {
-        let rows = peek(now: now)
-        saves.pluginSidecar { db in try db.run("DELETE FROM pending_plugin_models") }
-        return rows
+        // Almost every foreground has no hand-off. Leave a concurrent,
+        // uncommitted Safari insert for its own deep link. When there is work,
+        // select and clear under one lock so two drains cannot adopt it twice.
+        guard saves.pluginSidecarRead({ db in
+            try db.scalarInt("SELECT 1 FROM pending_plugin_models LIMIT 1") != nil
+        }) == true else { return [] }
+        return saves.pluginSidecar { db in
+            let rows = try Self.rows(in: db, now: now)
+            try db.run("DELETE FROM pending_plugin_models")
+            return rows
+        } ?? []
     }
 
     /// Non-destructive read, for diagnostics and tests.
     public func peek(now: Date = Date()) -> [PendingPluginModel] {
-        saves.pluginSidecar { db in
-            var rows: [PendingPluginModel] = []
-            try db.query(
-                """
-                SELECT id, url, model_json, plugin_id, created_at, return_to_source_until, original_url
-                FROM pending_plugin_models ORDER BY created_at
-                """
-            ) { row in
-                guard let id = row.string(0), let url = row.string(1),
-                      let json = row.string(2), let pluginID = row.string(3)
-                else { return }
-                let createdAt = row.date(4) ?? now
-                guard now.timeIntervalSince(createdAt) < Self.lifetime else { return }
-                rows.append(PendingPluginModel(
-                    id: id, urlString: url, modelJSON: json, pluginID: pluginID,
-                    createdAt: createdAt, returnToSourceUntil: row.date(5), originalURLString: row.string(6)))
-            }
-            return rows
-        } ?? []
+        saves.pluginSidecarRead { try Self.rows(in: $0, now: now) } ?? []
+    }
+
+    private static func rows(in db: SavesDatabase, now: Date) throws -> [PendingPluginModel] {
+        var rows: [PendingPluginModel] = []
+        try db.query(
+            """
+            SELECT id, url, model_json, plugin_id, created_at, return_to_source_until, original_url
+            FROM pending_plugin_models ORDER BY created_at
+            """
+        ) { row in
+            guard let id = row.string(0), let url = row.string(1),
+                  let json = row.string(2), let pluginID = row.string(3)
+            else { return }
+            let createdAt = row.date(4) ?? now
+            guard now.timeIntervalSince(createdAt) < Self.lifetime else { return }
+            rows.append(PendingPluginModel(
+                id: id, urlString: url, modelJSON: json, pluginID: pluginID,
+                createdAt: createdAt, returnToSourceUntil: row.date(5), originalURLString: row.string(6)))
+        }
+        return rows
     }
 
     public func clear() {

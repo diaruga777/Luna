@@ -134,7 +134,8 @@ final class ArticleCardPresenter: CardKindPresenting {
     // MARK: - Lifecycle
 
     func itemDidCenter(_ item: SavedItem, host: CardPresenterHost) {
-        store.markReadState(.opened, for: item.id)
+        guard item.readState == .unopened else { return }
+        store.markOpenedInBackground(item.id)
     }
 
     /// A reader card's own touches (links, RSVP play/pause) are handled inside

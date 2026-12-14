@@ -27,18 +27,9 @@ struct SavesDatabaseError: Error, CustomStringConvertible {
     }
 }
 
-/// This process's one connection to the shared saves database.
-///
-/// Every Luna process — the four apps, their share / action / Safari extensions,
-/// the App Intents — opens its own connection to the same file in the App Group
-/// container. WAL is what lets them read while one of them writes; `busy_timeout`
-/// is what makes a second writer wait its turn instead of failing outright.
-///
-/// One connection per process, behind one serial queue: SQLite would tolerate
-/// concurrent use of the handle, but the prepared-statement cache below would
-/// not, and serialising also gives the store a single place to hold its
-/// in-memory list. Call `perform` / `transaction` from anywhere; call `execute`
-/// / `prepare` / `commitDataVersion` only from inside one of them.
+/// One connection to the shared saves database. Each connection serializes
+/// access to its handle and prepared statements. The store's list reader
+/// can keep reading WAL snapshots while another connection waits to write.
 package final class SavesDatabase {
 
     /// Schema revision written to `PRAGMA user_version`. Bump it when the tables
@@ -278,9 +269,8 @@ package final class SavesDatabase {
     // MARK: - Cross-process change detection
 
     /// `PRAGMA data_version`, which changes only when ANOTHER connection commits
-    /// to this file. That is exactly the question an in-memory cache has to ask:
-    /// this process's own writes refresh the cache directly, so a value that
-    /// still matches means nothing has happened elsewhere.
+    /// to this file. The list reader never writes, so this includes commits
+    /// by the app's writer as well as the other App Group processes.
     var dataVersion: Int64 {
         ((try? scalarInt("PRAGMA data_version")) ?? nil) ?? 0
     }

@@ -6,9 +6,10 @@
 On first launch, choose **Reminders**, **Calendar**, **Note**, or **Daily Word**.
 Add any shortcuts you want, then tap **Continue**. Users who already have
 saved wallpaper settings go straight to the app. The first tab matches the
-chosen type. **Wallpaper** previews and styles the Lock Screen, while
+chosen type. **Customize** previews and styles the Lock Screen, while
 **Settings → Wallpaper Type** switches content without clearing earlier edits.
-**Settings** also has **Shortcuts**, **Automations**, and **About**.
+The same page shows shortcut tiles and the **Change Notifications** switch.
+Tap the info button in the top right for **About**.
 
 ## Reminders
 
@@ -154,7 +155,7 @@ elsewhere to open the list in Luna Wallpaper. Read-only lists open the same way.
 
 ## Wallpaper settings
 
-The **Wallpaper** tab opens a live preview with sample Lock Screen elements.
+The **Customize** tab opens a live preview with sample Lock Screen elements.
 Tap **Edit** or anywhere in the outlined content area to style the chosen
 wallpaper. Tap the preview above a sheet or its checkmark to close it.
 Edits save as you go.
@@ -168,11 +169,11 @@ Edits save as you go.
   the next 24 hours. Each group sorts newest first. **Highlight Due Today**
   is on by default and colors the title and bullet of reminders due on the
   current day. Choose a different **Due Today Color** in the same settings.
-- Write in **Note → Text**. In **Wallpaper → Edit**, align the note left,
+- Write in **Note → Text**. In **Customize → Edit**, align the note left,
   center, or right and choose border and fill colors for the rounded frame.
   Use the crossed-out swatch to clear either color.
 - **Note → Scribble** opens a drawing pad with ink swatches, undo, photo
-  import, and clear. Strokes save automatically. In **Wallpaper → Edit**,
+  import, and clear. Strokes save automatically. In **Customize → Edit**,
   **Scribble Color** applies a separate tint. Choose the
   crossed-out swatch to keep the artwork’s original colors. Imported artwork
   keeps its layout, and a solid paper background becomes transparent, including
@@ -202,7 +203,7 @@ Edits save as you go.
   **Appearance** and **Background** for the font and backdrop.
 
 Luna reads calendars already synced to Apple Calendar on the device. In
-**Wallpaper → Edit**, allow full Calendar access, then open
+**Customize → Edit**, allow full Calendar access, then open
 **Calendars**, check the calendars you want, and tap **Done**. Use
 **All Calendars** to include accounts added later.
 For Google Calendar, add
@@ -221,7 +222,7 @@ Drag or pinch to frame a photo.
 Open **Daily Word** and choose **Word of the Day**,
 **Facts**, or **CSV File**. All three sources use the wallpaper’s appearance,
 background, alignment, and frame. Find links to both online sources in
-**Settings → About**.
+**Settings → ⓘ**.
 
 **Fact Tags** fetches the available FactFacts categories when opened. Facts
 can come from any category by default. Select one or more tags to limit the
@@ -235,9 +236,9 @@ file ends. The app keeps its own copy.
 
 ## Shortcuts
 
-Onboarding and **Settings → Shortcuts** show the shortcuts for the current
-wallpaper type. Tap a shortcut and follow the prompts in Shortcuts. Settings
-and its Shortcuts row are badged for types whose setup page you haven't seen.
+Onboarding and **Settings** show the shortcuts for the current
+wallpaper type. Tap a shortcut and follow the prompts in Shortcuts. The Settings
+tab is badged until you see the shortcuts for the current type.
 Tap the Settings tab five times in a row to reset the current badge.
 
 On iOS 27 and later, only the Reminders and Calendar **Auto-Update**
@@ -248,11 +249,11 @@ shortcut, expand the arrow beside **Luna Wallpaper** in the top trigger
 and turn on **Automation**. Use **Add Filter** to restrict the title to
 `Luna.reminders.changed`. Daily Word needs a separate trigger.
 
-For optional updates after leaving Apple Reminders or Calendar, add
-**Refresh Reminders Wallpaper** or **Refresh Calendar Wallpaper**. In
-Shortcuts, create an **App** automation for the corresponding Apple app,
+For optional updates after leaving Apple Calendar, add
+**Refresh Calendar Wallpaper**. In
+Shortcuts, create an **App** automation for Calendar,
 select **Is Closed** only, choose **Run Immediately**, and select the
-shortcut. These shortcuts work without notification permission.
+shortcut. This shortcut works without notification permission.
 
 Use **Allow Notifications** to open the iOS permission prompt or Luna
 Wallpaper’s notification settings. Adding a notification-based shortcut turns

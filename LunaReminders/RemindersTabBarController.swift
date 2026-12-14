@@ -2,7 +2,7 @@ import UIKit
 
 final class RemindersTabBarController: UITabBarController, UITabBarControllerDelegate {
     private let screen: UIScreen
-    private let general = WallpaperSettingsController()
+    private let general = WallpaperSettingsController(mode: .reminders)
     private lazy var settings = UINavigationController(rootViewController: general)
     private let settingsGlow = WallpaperShortcutsGlow()
     private var settingsTapCount = 0
@@ -10,7 +10,6 @@ final class RemindersTabBarController: UITabBarController, UITabBarControllerDel
     init(screen: UIScreen) {
         self.screen = screen
         super.init(nibName: nil, bundle: nil)
-        settings.navigationBar.prefersLargeTitles = true
         settings.tabBarItem = UITabBarItem(title: String(localized: "Settings"),
                                            image: UIImage(systemName: "gearshape"), tag: 2)
         settings.tabBarItem.accessibilityIdentifier = "home-settings"
@@ -43,7 +42,7 @@ final class RemindersTabBarController: UITabBarController, UITabBarControllerDel
                                          tag: 10 + (ReminderWallpaperSettings.ContentMode.editorModes.firstIndex(of: mode) ?? 0))
         content.tabBarItem.accessibilityIdentifier = "home-\(mode.rawValue)"
         let wallpaper = UINavigationController(rootViewController: ReminderWallpaperPreview(store: .shared, screen: screen))
-        wallpaper.tabBarItem = UITabBarItem(title: String(localized: "Wallpaper"),
+        wallpaper.tabBarItem = UITabBarItem(title: String(localized: "Customize"),
                                             image: UIImage(systemName: "photo"), tag: 1)
         wallpaper.tabBarItem.accessibilityIdentifier = "home-wallpaper"
         viewControllers = [content, wallpaper, settings]

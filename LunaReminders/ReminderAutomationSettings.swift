@@ -13,7 +13,11 @@ final class ReminderAutomationSettings: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        let title = ReminderWallpaperSettings.load()?.mode == .wordOfDay
+        Self.instructions(for: ReminderWallpaperSettings.load()?.mode ?? .reminders)
+    }
+
+    static func instructions(for mode: ReminderWallpaperSettings.ContentMode) -> String {
+        let title = mode == .wordOfDay
             ? ReminderChangeNotifications.wordOfDayTitle : ReminderChangeNotifications.title
         return String(localized: "In Shortcuts on iOS 27, choose Luna Wallpaper for the Notification trigger and filter for “\(title)”.")
     }
@@ -26,6 +30,14 @@ final class ReminderAutomationSettings: UITableViewController {
         cell.contentConfiguration = content
         cell.selectionStyle = .none
 
+        cell.accessoryView = makeChangeNotificationsSwitch()
+        return cell
+    }
+}
+
+extension UIViewController {
+    func makeChangeNotificationsSwitch() -> UISwitch {
+        let label = String(localized: "Change Notifications")
         let toggle = UISwitch()
         toggle.isOn = ReminderChangeNotifications.isEnabled
         toggle.accessibilityLabel = label
@@ -46,7 +58,6 @@ final class ReminderAutomationSettings: UITableViewController {
                 }
             }
         }, for: .valueChanged)
-        cell.accessoryView = toggle
-        return cell
+        return toggle
     }
 }

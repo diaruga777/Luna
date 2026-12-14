@@ -24,12 +24,10 @@ extension ReminderWallpaperSettings.ContentMode {
 
 final class WallpaperTypePicker: UIViewController {
     typealias Mode = ReminderWallpaperSettings.ContentMode
-    private let selected: Mode?
     private let choose: (Mode) -> Void
     private let grid = UIStackView()
 
-    init(selected: Mode? = nil, choose: @escaping (Mode) -> Void) {
-        self.selected = selected
+    init(choose: @escaping (Mode) -> Void) {
         self.choose = choose
         super.init(nibName: nil, bundle: nil)
         navigationItem.backButtonDisplayMode = .minimal
@@ -83,29 +81,27 @@ final class WallpaperTypePicker: UIViewController {
             content.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -24),
             content.widthAnchor.constraint(lessThanOrEqualToConstant: 460), width, center
         ])
-        buildGrid()
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (picker: WallpaperTypePicker, _) in
-            picker.buildGrid()
-        }
+        Self.populate(grid, choose: choose)
     }
 
-    private func buildGrid() {
+    static func populate(_ grid: UIStackView, selected: Mode? = nil, choose: @escaping (Mode) -> Void) {
+        let compact = selected != nil
         grid.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for start in stride(from: 0, to: Mode.editorModes.count, by: 2) {
             let row = UIStackView()
             row.spacing = grid.spacing
-            row.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+            row.adaptToTextSize()
             row.distribution = .fillEqually
             for mode in Mode.editorModes[start..<(start + 2)] {
                 var config = UIButton.Configuration.filled()
                 config.baseBackgroundColor = .secondarySystemGroupedBackground
                 config.baseForegroundColor = .label
                 config.cornerStyle = .fixed
-                config.background.cornerRadius = 26
+                config.background.cornerRadius = compact ? 18 : 26
                 config.image = UIImage(systemName: mode.symbol, withConfiguration:
-                    UIImage.SymbolConfiguration(pointSize: 39, weight: .medium))?.withTintColor(mode.tint, renderingMode: .alwaysOriginal)
+                    UIImage.SymbolConfiguration(pointSize: compact ? 23 : 39, weight: .medium))?.withTintColor(mode.tint, renderingMode: .alwaysOriginal)
                 config.imagePlacement = .top
-                config.imagePadding = 18
+                config.imagePadding = compact ? 6 : 18
                 config.title = mode.displayName
                 config.titleTextAttributesTransformer = .init { attributes in
                     var attributes = attributes
@@ -118,13 +114,22 @@ final class WallpaperTypePicker: UIViewController {
                     config.background.strokeColor = RemindersStyle.accent
                     config.background.strokeWidth = 2
                 }
-                let tile = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.choose(mode) })
+                let tile = UIButton(configuration: config, primaryAction: UIAction { _ in choose(mode) })
                 tile.accessibilityIdentifier = "wallpaper-type-\(mode.rawValue)"
                 if selected == mode { tile.accessibilityTraits.insert(.selected) }
-                tile.heightAnchor.constraint(greaterThanOrEqualToConstant: 154).isActive = true
+                tile.heightAnchor.constraint(greaterThanOrEqualToConstant: compact ? 76 : 154).isActive = true
                 row.addArrangedSubview(tile)
             }
             grid.addArrangedSubview(row)
+        }
+    }
+}
+
+extension UIStackView {
+    func adaptToTextSize() {
+        axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (row: UIStackView, _) in
+            row.axis = row.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
         }
     }
 }

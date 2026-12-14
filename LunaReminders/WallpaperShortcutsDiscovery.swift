@@ -89,33 +89,3 @@ final class WallpaperShortcutsGlow: UIView {
         layer.add(animation, forKey: "discoveryGlow")
     }
 }
-
-final class WallpaperShortcutsIndicator: UIImageView {
-    private let badge = UIView()
-
-    var showsBadge = false {
-        didSet { badge.isHidden = !showsBadge }
-    }
-
-    override init(image: UIImage?) {
-        super.init(image: image)
-        contentMode = .scaleAspectFit
-        isUserInteractionEnabled = false
-        isAccessibilityElement = false
-
-        badge.isHidden = true
-        badge.backgroundColor = .systemRed
-        badge.layer.cornerRadius = 4.5
-        badge.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(badge)
-        NSLayoutConstraint.activate([
-            badge.widthAnchor.constraint(equalToConstant: 9),
-            badge.heightAnchor.constraint(equalTo: badge.widthAnchor),
-            badge.centerXAnchor.constraint(equalTo: trailingAnchor),
-            badge.centerYAnchor.constraint(equalTo: topAnchor, constant: 1)
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Use init(image:)") }
-}

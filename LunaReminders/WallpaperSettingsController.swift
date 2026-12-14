@@ -1,99 +1,90 @@
 import UIKit
 
-final class WallpaperSettingsController: UITableViewController {
+final class WallpaperSettingsController: WallpaperShortcutsViewController {
     var onSelect: ((ReminderWallpaperSettings.ContentMode) -> Void)?
-    private let indicator = WallpaperShortcutsIndicator(image: WallpaperShortcutsViewController.icon)
-    private let glow = WallpaperShortcutsGlow()
-    var mode: ReminderWallpaperSettings.ContentMode = .reminders
+    private let grid = UIStackView()
+    private let instructions = UILabel()
+    private lazy var toggle = makeChangeNotificationsSwitch()
 
-    init() {
-        super.init(style: .insetGrouped)
-        title = String(localized: "Settings")
-        navigationItem.backButtonDisplayMode = .minimal
+    override var mode: ReminderWallpaperSettings.ContentMode {
+        didSet {
+            if isViewLoaded, mode != oldValue { updateSelection() }
+        }
     }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        NotificationCenter.default.addObserver(self, selector: #selector(updateBadge),
-                                               name: WallpaperShortcutsDiscovery.didUpdate, object: nil)
+        title = String(localized: "Settings")
+        navigationItem.backButtonDisplayMode = .minimal
+        let about = UIBarButtonItem(image: UIImage(systemName: "info.circle"), primaryAction: UIAction { [weak self] _ in
+            let detail = WallpaperAboutViewController()
+            detail.hidesBottomBarWhenPushed = true
+            self?.navigationController?.pushViewController(detail, animated: true)
+        })
+        about.accessibilityLabel = String(localized: "About")
+        navigationItem.rightBarButtonItem = about
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshToggle),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        updateBadge()
+        refreshToggle()
     }
 
-    @objc private func updateBadge() {
-        indicator.showsBadge = !WallpaperShortcutsDiscovery.hasSeen(mode)
-        glow.isHighlighted = indicator.showsBadge
-        tableView.reloadData()
+    @objc private func refreshToggle() {
+        toggle.isOn = ReminderChangeNotifications.isEnabled
     }
 
-    override func numberOfSections(in tableView: UITableView) -> Int { 3 }
-
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        section == 1 ? 2 : 1
-    }
-
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
-        var content = UIListContentConfiguration.valueCell()
-        content.imageProperties.tintColor = RemindersStyle.accent
-        content.imageProperties.reservedLayoutSize = CGSize(width: 30, height: 30)
-        switch (indexPath.section, indexPath.row) {
-        case (0, _):
-            content.text = String(localized: "Wallpaper Type")
-            content.secondaryText = mode.displayName
-            content.image = UIImage(systemName: mode.symbol)
-            content.imageProperties.tintColor = mode.tint
-            cell.accessibilityIdentifier = "wallpaper-type"
-        case (1, 0):
-            content.text = String(localized: "Shortcuts")
-            content.image = UIImage(systemName: "square.fill")?.withTintColor(.clear, renderingMode: .alwaysOriginal)
-            cell.accessibilityIdentifier = "wallpaper-shortcuts"
-            if indicator.showsBadge { cell.accessibilityValue = String(localized: "New") }
-        case (1, _):
-            content.text = String(localized: "Automations")
-            content.image = UIImage(systemName: "bell.badge")
-        default:
-            content.text = String(localized: "About")
-            content.image = UIImage(systemName: "info.circle")
+    private func updateSelection() {
+        WallpaperTypePicker.populate(grid, selected: mode) { [weak self] selection in
+            guard let self, selection != self.mode else { return }
+            self.onSelect?(selection)
         }
-        cell.accessoryType = .disclosureIndicator
-        cell.contentConfiguration = content
-        if indexPath == IndexPath(row: 0, section: 1) {
-            for item in [glow, indicator] {
-                item.translatesAutoresizingMaskIntoConstraints = false
-                cell.contentView.addSubview(item)
-                NSLayoutConstraint.activate([
-                    item.centerXAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor, constant: 15),
-                    item.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
-                    item.widthAnchor.constraint(equalToConstant: item === glow ? 36 : 27),
-                    item.heightAnchor.constraint(equalTo: item.widthAnchor)
-                ])
-            }
-        }
-        return cell
+        instructions.text = ReminderAutomationSettings.instructions(for: mode)
     }
 
-    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        let detail: UIViewController
-        switch (indexPath.section, indexPath.row) {
-        case (0, _):
-            detail = WallpaperTypePicker(selected: mode) { [weak self] selected in
-                guard let self else { return }
-                if selected != mode { onSelect?(selected) }
-                navigationController?.popViewController(animated: true)
-            }
-        case (1, 0): detail = WallpaperShortcutsViewController(mode: mode)
-        case (1, _): detail = ReminderAutomationSettings()
-        default: detail = WallpaperAboutViewController()
-        }
-        detail.hidesBottomBarWhenPushed = true
-        navigationController?.pushViewController(detail, animated: true)
+    override func addHeader(to stack: UIStackView) {
+        stack.addArrangedSubview(heading(String(localized: "Wallpaper Type")))
+        grid.axis = .vertical
+        grid.spacing = 10
+        stack.addArrangedSubview(grid)
+        stack.setCustomSpacing(24, after: grid)
+        stack.addArrangedSubview(heading(String(localized: "Shortcuts")))
+        updateSelection()
+    }
+
+    override func addFooter(to stack: UIStackView) {
+        stack.addArrangedSubview(heading(String(localized: "Automations")))
+        let label = UILabel()
+        label.text = toggle.accessibilityLabel
+        label.font = .preferredFont(forTextStyle: .body)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.isAccessibilityElement = false
+        let row = UIStackView(arrangedSubviews: [label, toggle])
+        row.spacing = 12
+        row.alignment = .center
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = .init(top: 12, leading: 16, bottom: 12, trailing: 16)
+        row.backgroundColor = .secondarySystemGroupedBackground
+        row.layer.cornerRadius = 18
+        row.layer.cornerCurve = .continuous
+        stack.addArrangedSubview(row)
+        instructions.font = .preferredFont(forTextStyle: .footnote)
+        instructions.adjustsFontForContentSizeCategory = true
+        instructions.numberOfLines = 0
+        instructions.textColor = .secondaryLabel
+        stack.addArrangedSubview(instructions)
+    }
+
+    private func heading(_ text: String) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.accessibilityTraits.insert(.header)
+        return label
     }
 }

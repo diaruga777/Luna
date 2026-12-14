@@ -4,7 +4,7 @@ final class ReminderInlineCell: UITableViewCell {
     init(editor: ReminderInlineEditor) {
         super.init(style: .default, reuseIdentifier: nil)
         selectionStyle = .none
-        backgroundColor = RemindersStyle.surface
+        backgroundColor = .systemBackground
         accessibilityIdentifier = "inline-reminder-row"
         contentView.addSubview(editor)
         NSLayoutConstraint.activate([
@@ -48,7 +48,6 @@ final class ReminderInlineEditor: UIView {
         addSubview(highlight)
 
         completionButton.accessibilityIdentifier = "inline-reminder-completion"
-        completionButton.tintColor = RemindersStyle.accent
         completionButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
         completionButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         titleField.borderStyle = .none
@@ -113,7 +112,7 @@ final class ReminderInlineEditor: UIView {
     required init?(coder: NSCoder) { fatalError("Use init()") }
 
     func setCompleted(_ completed: Bool) {
-        completionButton.setImage(ReminderCell.markerImage(completed), for: .normal)
+        ReminderCell.configureMarker(completionButton, completed: completed)
         completionButton.accessibilityLabel = completed ? String(localized: "Mark Incomplete") : String(localized: "Mark Complete")
     }
 

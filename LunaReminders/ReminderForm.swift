@@ -8,7 +8,7 @@ final class ReminderForm: UIView {
 
     init(header: UIView? = nil) {
         super.init(frame: .zero)
-        backgroundColor = RemindersStyle.paper
+        backgroundColor = .systemGroupedBackground
         scroll.keyboardDismissMode = .interactive
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -116,7 +116,7 @@ final class ReminderForm: UIView {
         panel(rows, spacing: 0, fill: .tertiarySystemFill)
     }
 
-    static func panel(_ rows: [UIView], spacing: CGFloat = 8, fill: UIColor = RemindersStyle.surface) -> UIStackView {
+    static func panel(_ rows: [UIView], spacing: CGFloat = 8, fill: UIColor = .secondarySystemGroupedBackground) -> UIStackView {
         let panel = UIStackView(arrangedSubviews: rows)
         panel.axis = .vertical
         panel.spacing = spacing

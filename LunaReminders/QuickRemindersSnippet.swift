@@ -252,7 +252,7 @@ private struct QuickReminderToggleStyle: ToggleStyle {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color(uiColor: RemindersStyle.accent))
+            .foregroundStyle(Color(uiColor: ReminderCompletionPresentation.markerColor(configuration.isOn)))
 
             configuration.label
                 .foregroundStyle(configuration.isOn ? Color.secondary : Color.primary)

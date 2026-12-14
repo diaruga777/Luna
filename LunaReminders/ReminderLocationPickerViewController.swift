@@ -8,7 +8,7 @@ final class ReminderLocationPickerViewController: UIViewController {
     private let results = UITableView(frame: .zero, style: .plain)
     private let marker = MKPointAnnotation()
     private let currentLocation = ReminderCurrentLocation()
-    private let currentLocationButton = UIButton(configuration: .tinted())
+    private let currentLocationButton = UIButton(configuration: .gray())
     private let selectedLabel = UILabel()
     private let radius: Double
     private let onSelect: (ReminderPlace) -> Void
@@ -30,7 +30,7 @@ final class ReminderLocationPickerViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = String(localized: "Location")
-        view.backgroundColor = RemindersStyle.paper
+        view.backgroundColor = .systemGroupedBackground
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             title: String(localized: "Use Location"), primaryAction: UIAction { [weak self] _ in
                 guard let self, let place else { return }
@@ -49,7 +49,7 @@ final class ReminderLocationPickerViewController: UIViewController {
 
         let crosshair = UIImageView(image: UIImage(systemName: "plus.circle.fill"))
         crosshair.tintColor = RemindersStyle.accent
-        crosshair.backgroundColor = RemindersStyle.surface
+        crosshair.backgroundColor = .secondarySystemGroupedBackground
         crosshair.layer.cornerRadius = 10
         crosshair.isAccessibilityElement = false
         crosshair.translatesAutoresizingMaskIntoConstraints = false
@@ -57,11 +57,11 @@ final class ReminderLocationPickerViewController: UIViewController {
 
         results.dataSource = self
         results.delegate = self
-        results.backgroundColor = RemindersStyle.surface
+        results.backgroundColor = .secondarySystemGroupedBackground
         results.accessibilityIdentifier = "reminder-location-results"
         results.isHidden = true
 
-        var dropPin = UIButton.Configuration.tinted()
+        var dropPin = UIButton.Configuration.gray()
         dropPin.title = String(localized: "Drop Pin")
         dropPin.image = UIImage(systemName: "mappin")
         dropPin.imagePadding = 6

@@ -17,7 +17,7 @@ final class ReminderCell: UITableViewCell {
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        backgroundColor = RemindersStyle.surface
+        backgroundColor = .systemBackground
         accessibilityIdentifier = "reminder-row"
         contentView.clipsToBounds = true
         marker.accessibilityIdentifier = "complete-reminder"
@@ -153,18 +153,19 @@ final class ReminderCell: UITableViewCell {
         }
     }
 
-    static func markerImage(_ completed: Bool) -> UIImage? {
-        UIImage(systemName: ReminderCompletionPresentation.symbol(completed),
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .regular))
+    static func configureMarker(_ button: UIButton, completed: Bool) {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 23, weight: .medium)
+        let image = UIImage(systemName: ReminderCompletionPresentation.symbol(completed), withConfiguration: configuration)
+        button.tintColor = ReminderCompletionPresentation.markerColor(completed)
+        button.setImage(image, for: .normal)
     }
 
     func setCompleted(_ completed: Bool, animated: Bool) {
         let name = completed ? String(localized: "Mark Incomplete") : String(localized: "Mark Complete")
         let title = heading.text ?? ""
         marker.accessibilityLabel = String(localized: "\(name), \(title)")
-        let image = Self.markerImage(completed)
         let updates = {
-            self.marker.setImage(image, for: .normal)
+            Self.configureMarker(self.marker, completed: completed)
             self.heading.textColor = completed ? .secondaryLabel : .label
         }
         if animated {

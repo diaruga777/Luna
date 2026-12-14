@@ -70,7 +70,7 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
         let header = ReminderForm.panel([makePreview(), name], spacing: 14)
         form.add(row: header)
         if id == nil {
-            var configuration = UIButton.Configuration.tinted()
+            var configuration = UIButton.Configuration.gray()
             configuration.title = String(localized: "Browse Templates")
             configuration.image = UIImage(systemName: "square.on.square")
             configuration.imagePadding = 8
@@ -130,7 +130,7 @@ final class ReminderListEditorViewController: UIViewController, UIColorPickerVie
     }
 
     private func choiceButton(title: String, image: UIImage?, action: @escaping () -> Void) -> UIButton {
-        var configuration = UIButton.Configuration.tinted()
+        var configuration = UIButton.Configuration.gray()
         configuration.image = image
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4)
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })

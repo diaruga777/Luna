@@ -128,7 +128,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = RemindersStyle.paper
+        view.backgroundColor = .systemBackground
         configureTable()
         configureAddButton()
         configureNavigation()
@@ -185,7 +185,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         heading.translatesAutoresizingMaskIntoConstraints = false
         heading.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: .systemFont(ofSize: 25, weight: .bold))
         heading.adjustsFontForContentSizeCategory = true
-        heading.textColor = .label
+        heading.textColor = RemindersStyle.accent
         heading.accessibilityTraits.insert(.header)
         heading.numberOfLines = 2
         heading.setContentHuggingPriority(.required, for: .vertical)
@@ -194,7 +194,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
 
         table.translatesAutoresizingMaskIntoConstraints = false
         table.backgroundColor = .clear
-        table.separatorInset = UIEdgeInsets(top: 0, left: 67, bottom: 0, right: 20)
+        table.separatorStyle = .none
         table.keyboardDismissMode = .onDrag
         table.alwaysBounceVertical = true
         table.allowsMultipleSelectionDuringEditing = true

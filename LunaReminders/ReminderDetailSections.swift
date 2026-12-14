@@ -44,10 +44,13 @@ final class ReminderDetailSections: NSObject, PHPickerViewControllerDelegate {
 
         let stepRows = details.steps.map { step in
             let toggle = action(step.title, symbol: ReminderCompletionPresentation.symbol(step.isComplete),
-                                color: .label) { [weak self] in
+                                color: step.isComplete ? .secondaryLabel : .label) { [weak self] in
                 guard let self, let index = details.steps.firstIndex(where: { $0.id == step.id }) else { return }
                 details.steps[index].isComplete.toggle()
                 saveChanges()
+            }
+            toggle.configuration?.imageColorTransformer = UIConfigurationColorTransformer { _ in
+                ReminderCompletionPresentation.markerColor(step.isComplete)
             }
             if step.isComplete { toggle.accessibilityTraits.insert(.selected) }
             return removableRow(toggle, name: step.title) { [weak self] in
@@ -175,7 +178,7 @@ final class ReminderDetailSections: NSObject, PHPickerViewControllerDelegate {
         }
         let controller = UIViewController()
         controller.title = String(localized: "Photo")
-        controller.view.backgroundColor = RemindersStyle.paper
+        controller.view.backgroundColor = .systemGroupedBackground
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
         imageView.translatesAutoresizingMaskIntoConstraints = false

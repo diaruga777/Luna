@@ -12,6 +12,11 @@ chosen type. **Wallpaper** previews and styles the Lock Screen, while
 
 ## Reminders
 
+Reminder lists use the system background without row separators. The overview
+and editors use grouped system backgrounds. In dark mode, lists are black,
+cards are neutral gray, and empty completion circles are gray. The list title,
+add button and completed circles keep the green accent.
+
 The overview shows Today, Scheduled, All, Flagged, Urgent, and Completed
 as cards, followed by your lists and groups. Long press a list or reminder
 for actions, or drag it to reorder. Lists start in EventKit order and can move

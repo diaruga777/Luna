@@ -69,7 +69,7 @@ private final class ReminderImportPreview: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = String(localized: "Import Reminders")
-        tableView.backgroundColor = RemindersStyle.paper
+        tableView.backgroundColor = .systemGroupedBackground
         tableView.allowsSelection = false
         tableView.keyboardDismissMode = .interactive
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "item")

@@ -129,7 +129,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
 
         notes.font = .preferredFont(forTextStyle: .body)
         notes.adjustsFontForContentSizeCategory = true
-        notes.backgroundColor = RemindersStyle.surface
+        notes.backgroundColor = .secondarySystemGroupedBackground
         notes.layer.cornerRadius = 10
         notes.accessibilityLabel = String(localized: "Notes")
         notes.accessibilityIdentifier = "reminder-notes"
@@ -254,7 +254,7 @@ final class ReminderEditorViewController: UIViewController, UIAdaptivePresentati
 
     private func quickControl(_ label: LocalizedStringResource, symbol: String, id: String,
                               action: @escaping () -> Void) -> UIButton {
-        var configuration = UIButton.Configuration.tinted()
+        var configuration = UIButton.Configuration.gray()
         configuration.image = UIImage(systemName: symbol)
         configuration.cornerStyle = .medium
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })

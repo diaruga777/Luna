@@ -39,7 +39,7 @@ final class RemindersHomeViewController: UITableViewController {
         rowDrag.install(on: tableView)
         rowDrag.identifier = { [weak self] path in self?.rowID(path) }
         rowDrag.move = { [weak self] from, to in self?.moveRow(from, to) ?? false }
-        tableView.backgroundColor = RemindersStyle.paper
+        tableView.backgroundColor = .systemGroupedBackground
         navigationItem.largeTitleDisplayMode = .never
 
         let add = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in
@@ -319,7 +319,7 @@ final class RemindersHomeViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell()
         var content = UIListContentConfiguration.valueCell()
-        cell.backgroundColor = RemindersStyle.surface
+        cell.backgroundColor = .secondarySystemGroupedBackground
         switch sections[indexPath.section].rows[indexPath.row] {
         case .views(let summaries):
             return viewTiles(summaries)
@@ -406,7 +406,7 @@ private final class ReminderOverviewTile: UIButton {
         default: (color, symbol) = (RemindersStyle.accent, scope.symbol)
         }
 
-        backgroundColor = color.withAlphaComponent(0.16)
+        backgroundColor = .secondarySystemGroupedBackground
         layer.cornerRadius = 18
         layer.cornerCurve = .continuous
         accessibilityIdentifier = "reminder-view-\(scope.symbol)"
@@ -417,9 +417,6 @@ private final class ReminderOverviewTile: UIButton {
             UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)))
         icon.contentMode = .center
         icon.tintColor = color
-        icon.backgroundColor = RemindersStyle.surface
-        icon.layer.cornerRadius = 11
-        icon.layer.cornerCurve = .continuous
         let total = UILabel()
         total.text = count.formatted()
         total.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 26, weight: .bold))

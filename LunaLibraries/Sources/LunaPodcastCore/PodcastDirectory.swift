@@ -8,6 +8,7 @@ public struct PodcastDirectoryResult: Identifiable, Equatable, Sendable {
     public var feedURL: URL?
     public var episodeURL: URL?
     public var episodeTitle: String?
+    public var episodeGUID: String?
     public var collectionID: String
 }
 public struct PodcastDirectory: Sendable {
@@ -27,6 +28,12 @@ public struct PodcastDirectory: Sendable {
         let values = try await results(url: components.url!, force: force)
         let order = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return values.sorted { (order[$0.collectionID] ?? 999) < (order[$1.collectionID] ?? 999) }
+    }
+    func episodes(showID: String, country: String) async throws -> [PodcastDirectoryResult] {
+        var components = URLComponents(string: "https://itunes.apple.com/lookup")!
+        components.queryItems = [URLQueryItem(name: "id", value: showID), URLQueryItem(name: "entity", value: "podcastEpisode"),
+                                 URLQueryItem(name: "limit", value: "200"), URLQueryItem(name: "country", value: country)]
+        return try await results(url: components.url!)
     }
     public func charts(country: String = "us", genre: String? = nil, force: Bool = false) async throws -> [PodcastDirectoryResult] {
         let safeCountry = country.range(of: "^[a-zA-Z]{2}$", options: .regularExpression) != nil ? country.lowercased() : "us"
@@ -51,7 +58,7 @@ public struct PodcastDirectory: Sendable {
             struct Result: Decodable {
                 var collectionId: Int64?; var trackId: Int64?; var collectionName: String?; var trackName: String?
                 var artistName: String?; var artworkUrl600: String?; var artworkUrl100: String?; var feedUrl: String?
-                var episodeUrl: String?; var kind: String?
+                var episodeGuid: String?; var episodeUrl: String?; var kind: String?
             }
             var results: [Result]
         }
@@ -59,7 +66,7 @@ public struct PodcastDirectory: Sendable {
             guard let id = result.collectionId ?? result.trackId else { return nil }
             return PodcastDirectoryResult(id: String(result.trackId ?? id), title: result.collectionName ?? result.trackName ?? "Podcast", author: result.artistName ?? "",
                 artworkURL: PodcastIdentity.webURL(result.artworkUrl600 ?? result.artworkUrl100), feedURL: PodcastIdentity.webURL(result.feedUrl),
-                episodeURL: PodcastIdentity.webURL(result.episodeUrl), episodeTitle: result.kind == "podcast-episode" ? result.trackName : nil, collectionID: String(id))
+                episodeURL: PodcastIdentity.webURL(result.episodeUrl), episodeTitle: result.kind == "podcast-episode" ? result.trackName : nil, episodeGUID: result.episodeGuid, collectionID: String(id))
         }
     }
     private func data(_ url: URL, force: Bool = false) async throws -> Data {

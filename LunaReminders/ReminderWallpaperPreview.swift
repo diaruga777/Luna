@@ -6,8 +6,8 @@ import UIKit
 final class ReminderWallpaperPreview: UIViewController {
     private typealias Settings = ReminderWallpaperSettings
 
-    private enum Panel {
-        case content, appearance, background
+    private enum Panel: CaseIterable {
+        case content, background, appearance
 
         var title: String {
             switch self {
@@ -525,6 +525,18 @@ final class ReminderWallpaperPreview: UIViewController {
         guard presentedViewController == nil else { return }
         let controller = PanelContentController()
         controller.title = panel.title
+        let selector = segments("wallpaper-panel", choices: Panel.allCases, selected: panel,
+                                label: { $0.title }) { [weak self] selection in
+            guard let self, selection != self.panel else { return }
+            self.panelController?.view.endEditing(true)
+            self.finishPendingEdits()
+            self.panelController?.title = selection.title
+            self.panel = selection
+            self.showControls()
+            (self.panelController?.view as? ReminderForm)?.scrollToTop()
+        }
+        selector.apportionsSegmentWidthsByContent = true
+        controller.navigationItem.titleView = selector
         controller.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction {
             [weak self] _ in
             self?.dismissPanel()
@@ -626,13 +638,18 @@ final class ReminderWallpaperPreview: UIViewController {
 
     private func showControls(showColors: Bool = false) {
         guard let panel, let panelController else { return }
-        if panel == .content, let form = panelController.viewIfLoaded as? ReminderForm {
-            form.replaceRows(animated: false) { self.addContentControls(to: form) }
+        if let form = panelController.viewIfLoaded as? ReminderForm {
+            form.initialScrollTarget = nil
+            form.replaceRows(animated: false) { self.populate(form, panel: panel, showColors: showColors) }
             return
         }
         let form = ReminderForm()
         form.backgroundColor = .clear
         panelController.view = form
+        populate(form, panel: panel, showColors: showColors)
+    }
+
+    private func populate(_ form: ReminderForm, panel: Panel, showColors: Bool) {
         switch panel {
         case .content: addContentControls(to: form)
         case .appearance: addAppearanceControls(to: form, showColors: showColors)

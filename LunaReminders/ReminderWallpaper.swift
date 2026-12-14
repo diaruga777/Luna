@@ -444,3 +444,31 @@ enum ReminderWallpaper {
         ])
     }
 }
+
+extension ReminderWallpaper {
+    static func sample(_ mode: ReminderWallpaperSettings.ContentMode) -> UIImage? {
+        var settings = ReminderWallpaperSettings()
+        settings.contentMode = mode
+        let content: Content
+        switch mode {
+        case .reminders:
+            let rows = ["Water the plants", "Return library books", "Pick up groceries", "Call Alex"]
+                .map { Row(title: $0) }
+            content = .reminders(mode.label, rows, total: rows.count)
+        case .calendar:
+            let calendar = Calendar.current
+            let day = calendar.startOfDay(for: .now)
+            let events = ["Coffee with Sam", "Design review", "Yoga"].enumerated().map { index, title in
+                let start = day.addingTimeInterval(Double(10 + index * 3) * 3600)
+                return CalendarWallpaper.Event(title: title, start: start, end: start.addingTimeInterval(3600),
+                                               isAllDay: false, color: .init([UIColor.systemBlue, .systemOrange, .systemGreen][index]))
+            }
+            content = .calendar(.init(events: events, settings: .init(), now: day.addingTimeInterval(34860), calendar: calendar))
+        case .note, .scribble:
+            content = .text("Weekend trip\n\nPack a picnic, grab the camera and catch the early ferry.")
+        case .wordOfDay:
+            content = .text("Serendipity\n\nThe joy of finding something wonderful by chance.")
+        }
+        return render(content, pixels: CGSize(width: 640, height: 1392), settings: settings, lockScreen: true)
+    }
+}

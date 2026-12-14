@@ -27,6 +27,9 @@ final class WallpaperTypePicker: UIViewController {
     private let choose: (Mode) -> Void
     private let grid = UIStackView()
 
+    private var selected = Mode.reminders
+    private let preview = UIImageView()
+
     init(choose: @escaping (Mode) -> Void) {
         self.choose = choose
         super.init(nibName: nil, bundle: nil)
@@ -54,11 +57,33 @@ final class WallpaperTypePicker: UIViewController {
             label.adjustsFontForContentSizeCategory = true
         }
         grid.axis = .vertical
-        grid.spacing = 14
-        let content = UIStackView(arrangedSubviews: [heading, subtitle, grid])
+        grid.spacing = 10
+        let stage = UIView()
+        preview.translatesAutoresizingMaskIntoConstraints = false
+        preview.clipsToBounds = true
+        preview.layer.cornerRadius = 22
+        preview.layer.cornerCurve = .continuous
+        preview.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        preview.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        stage.addSubview(preview)
+        var config = UIButton.Configuration.filled()
+        config.title = String(localized: "Continue")
+        config.cornerStyle = .capsule
+        config.buttonSize = .large
+        config.baseBackgroundColor = RemindersStyle.accent
+        config.baseForegroundColor = UIColor { $0.userInterfaceStyle == .dark ? RemindersStyle.night : .white }
+        let next = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            self.choose(self.selected)
+        })
+        next.accessibilityIdentifier = "wallpaper-type-continue"
+        next.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(next)
+        let content = UIStackView(arrangedSubviews: [heading, subtitle, grid, stage])
         content.axis = .vertical
         content.spacing = 8
-        content.setCustomSpacing(32, after: subtitle)
+        content.setCustomSpacing(16, after: subtitle)
+        content.setCustomSpacing(16, after: grid)
         content.translatesAutoresizingMaskIntoConstraints = false
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -66,26 +91,45 @@ final class WallpaperTypePicker: UIViewController {
         scroll.addSubview(content)
         let frame = scroll.frameLayoutGuide
         let guide = scroll.contentLayoutGuide
-        let center = content.centerYAnchor.constraint(equalTo: frame.centerYAnchor, constant: -24)
-        center.priority = .defaultLow
+        let fitHeight = content.heightAnchor.constraint(equalTo: frame.heightAnchor, constant: -28)
+        fitHeight.priority = .defaultHigh - 1
         let width = content.widthAnchor.constraint(equalTo: frame.widthAnchor, constant: -40)
         width.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            scroll.bottomAnchor.constraint(equalTo: next.topAnchor, constant: -8),
+            next.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+            next.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            next.widthAnchor.constraint(equalTo: content.widthAnchor),
+            next.heightAnchor.constraint(greaterThanOrEqualToConstant: 54),
+            preview.centerXAnchor.constraint(equalTo: stage.centerXAnchor),
+            preview.centerYAnchor.constraint(equalTo: stage.centerYAnchor),
+            preview.heightAnchor.constraint(equalTo: stage.heightAnchor),
+            preview.widthAnchor.constraint(equalTo: preview.heightAnchor, multiplier: 400.0 / 870),
+            preview.widthAnchor.constraint(lessThanOrEqualTo: stage.widthAnchor),
+            stage.heightAnchor.constraint(greaterThanOrEqualToConstant: 240),
+            stage.heightAnchor.constraint(lessThanOrEqualToConstant: 600),
             scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             guide.widthAnchor.constraint(equalTo: frame.widthAnchor),
             content.centerXAnchor.constraint(equalTo: frame.centerXAnchor),
-            content.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor, constant: 20),
-            content.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -24),
-            content.widthAnchor.constraint(lessThanOrEqualToConstant: 460), width, center
+            content.topAnchor.constraint(equalTo: guide.topAnchor, constant: 8),
+            content.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -20),
+            content.widthAnchor.constraint(lessThanOrEqualToConstant: 460), width, fitHeight
         ])
-        Self.populate(grid, choose: choose)
+        updateSelection()
     }
 
-    static func populate(_ grid: UIStackView, selected: Mode? = nil, choose: @escaping (Mode) -> Void) {
-        let compact = selected != nil
+    private func updateSelection() {
+        preview.image = ReminderWallpaper.sample(selected)
+        Self.populate(grid, selected: selected) { [weak self] mode in
+            guard let self, mode != self.selected else { return }
+            self.selected = mode
+            self.updateSelection()
+        }
+    }
+
+    static func populate(_ grid: UIStackView, selected: Mode, choose: @escaping (Mode) -> Void) {
         grid.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for start in stride(from: 0, to: Mode.editorModes.count, by: 2) {
             let row = UIStackView()
@@ -97,11 +141,11 @@ final class WallpaperTypePicker: UIViewController {
                 config.baseBackgroundColor = .secondarySystemGroupedBackground
                 config.baseForegroundColor = .label
                 config.cornerStyle = .fixed
-                config.background.cornerRadius = compact ? 18 : 26
+                config.background.cornerRadius = 18
                 config.image = UIImage(systemName: mode.symbol, withConfiguration:
-                    UIImage.SymbolConfiguration(pointSize: compact ? 23 : 39, weight: .medium))?.withTintColor(mode.tint, renderingMode: .alwaysOriginal)
+                    UIImage.SymbolConfiguration(pointSize: 23, weight: .medium))?.withTintColor(mode.tint, renderingMode: .alwaysOriginal)
                 config.imagePlacement = .top
-                config.imagePadding = compact ? 6 : 18
+                config.imagePadding = 6
                 config.title = mode.displayName
                 config.titleTextAttributesTransformer = .init { attributes in
                     var attributes = attributes
@@ -117,7 +161,7 @@ final class WallpaperTypePicker: UIViewController {
                 let tile = UIButton(configuration: config, primaryAction: UIAction { _ in choose(mode) })
                 tile.accessibilityIdentifier = "wallpaper-type-\(mode.rawValue)"
                 if selected == mode { tile.accessibilityTraits.insert(.selected) }
-                tile.heightAnchor.constraint(greaterThanOrEqualToConstant: compact ? 76 : 154).isActive = true
+                tile.heightAnchor.constraint(greaterThanOrEqualToConstant: 76).isActive = true
                 row.addArrangedSubview(tile)
             }
             grid.addArrangedSubview(row)

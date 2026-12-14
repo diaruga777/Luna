@@ -88,6 +88,8 @@ final class ReminderForm: UIView {
         }
     }
 
+    func scrollToTop() { scroll.setContentOffset(.zero, animated: false) }
+
     func applyInitialScrollPosition() {
         guard let row = initialScrollTarget else { return }
         scroll.layoutIfNeeded()

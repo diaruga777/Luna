@@ -1588,6 +1588,31 @@ final class ArticleCardsChromeTests: XCTestCase {
     }
 
     @MainActor
+    func testLeadThumbnailBackfillKeepsLiveReadersAndAdoptsRowArtwork() throws {
+        let deck = try makePagedArticleController(seed: "lead-backfill")
+        let center = deck.carousel.currentIndex
+        let reader = try XCTUnwrap(deck.carousel.contentController(at: center))
+        let neighbor = try XCTUnwrap(deck.carousel.contentController(at: center + 1))
+        let store = SavesStore.shared
+        let artwork = Data(repeating: 0x55, count: 1024)
+        for slot in deck.slots.indices {
+            let id = deck.slots[slot].id
+            store.backfillLeadThumbnail(artwork, for: id)
+            deck.reload()
+            XCTAssertIdentical(deck.carousel.contentController(at: center), reader)
+            XCTAssertIdentical(deck.carousel.contentController(at: center + 1), neighbor)
+            XCTAssertEqual(deck.deckProvider?.deckItem(forSlot: slot)?.thumbnailFileName,
+                           SavesStore.leadThumbnailFileName(for: id))
+        }
+
+        // A different, explicit cover changes which image is inline.
+        let slot = try XCTUnwrap(deck.slotIndex(forCarouselIndex: center))
+        store.setThumbnail(artwork, for: deck.slots[slot].id)
+        deck.reload()
+        XCTAssertFalse(deck.carousel.contentController(at: center) === reader)
+    }
+
+    @MainActor
     func testArchiveOnlyChangeKeepsCenteredReaderMounted() throws {
         let controller = makeArticleController(seed: "archive-only", title: "Keep reading")
         let index = controller.carousel.currentIndex

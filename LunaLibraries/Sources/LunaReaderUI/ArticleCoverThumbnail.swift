@@ -64,7 +64,7 @@ public enum ArticleCoverThumbnail {
         // 1. Reuse an already-downloaded lead image file (no network).
         if let content = store.content(for: item),
            let data = leadImageData(from: content, store: store) {
-            store.setThumbnail(data, for: item.id)
+            store.backfillLeadThumbnail(data, for: item.id)
             SharedDiagnosticLog.record(
                 "thumbnail backfill (lead image) \(urlString)", category: "images")
             return

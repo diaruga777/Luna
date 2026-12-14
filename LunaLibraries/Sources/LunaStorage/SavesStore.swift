@@ -797,8 +797,24 @@ public final class SavesStore {
 
     /// Writes downloaded art bytes to the Articles dir and points the item at it.
     public func setThumbnail(_ data: Data, for itemID: UUID) {
-        let fileName = "\(itemID.uuidString)-thumb.jpg"
+        writeThumbnail(data, for: itemID, isLeadImage: false)
+    }
+
+    /// A copy of the image the web reader already shows as its banner.
+    /// Keep it distinct from an explicit cover, which changes the layout.
+    public static func leadThumbnailFileName(for id: UUID) -> String {
+        "\(id.uuidString)-lead-thumb.jpg"
+    }
+
+    public func backfillLeadThumbnail(_ data: Data, for itemID: UUID) {
+        writeThumbnail(data, for: itemID, isLeadImage: true)
+    }
+
+    private func writeThumbnail(_ data: Data, for itemID: UUID, isLeadImage: Bool) {
+        let fileName = isLeadImage ? Self.leadThumbnailFileName(for: itemID) : "\(itemID.uuidString)-thumb.jpg"
         updateItem(itemID) { item in
+            // An extension may have supplied a real cover since candidate selection.
+            guard !isLeadImage || item.thumbnailFileName == nil else { return false }
             do {
                 let url = self.articlesDirectory.appendingPathComponent(fileName)
                 try data.write(to: url, options: .atomic)

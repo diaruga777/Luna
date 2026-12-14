@@ -70,6 +70,7 @@ final class ArticleCoverThumbnailTests: XCTestCase {
         let refreshed = try XCTUnwrap(store.item(withID: item.id))
         let thumbnailFileName = try XCTUnwrap(
             refreshed.thumbnailFileName, "backfill gives the article a row thumbnail")
+        XCTAssertEqual(thumbnailFileName, SavesStore.leadThumbnailFileName(for: ready.id))
         let thumbURL = store.articlesDirectory.appendingPathComponent(thumbnailFileName)
         XCTAssertEqual(try? Data(contentsOf: thumbURL), imageData,
                        "the thumbnail is the already-downloaded lead image (no re-fetch)")
@@ -91,6 +92,16 @@ final class ArticleCoverThumbnailTests: XCTestCase {
 
         XCTAssertEqual(store.item(withID: item.id)?.thumbnailFileName, before,
                        "an existing thumbnail is never replaced")
+    }
+
+    func testLeadBackfillCannotReplaceACoverThatArrivedDuringTheScan() throws {
+        let item = store.add(urlString: "https://example.com/cover-race")
+        let cover = Data(repeating: 0x31, count: 700)
+        store.setThumbnail(cover, for: item.id)
+        let name = try XCTUnwrap(store.item(withID: item.id)?.thumbnailFileName)
+        store.backfillLeadThumbnail(sampleImageData(), for: item.id)
+        XCTAssertEqual(store.item(withID: item.id)?.thumbnailFileName, name)
+        XCTAssertEqual(try Data(contentsOf: store.articlesDirectory.appendingPathComponent(name)), cover)
     }
 
     /// Non-article rows (price trackers, documents, platform items) own their own

@@ -284,3 +284,47 @@ The initial library read overlaps window construction. Thumbnail and web archive
 backfills now select candidates on a utility thread. The hidden archive tray
 waits to request cells until it can peek, and archive-only changes preserve the
 mounted reader and its reading position.
+
+### First interactions after background saves, 15 December 2026
+
+The previous fixture marked every save opened and indexed. To exercise the
+first foreground after saving, follow the [simulator setup](launch-scaling.md#reproduction-and-validation)
+and seed before **each** launch with these arguments.
+
+```sh
+python3 scripts/seed_launch_scale_fixture.py --simulator <UDID> \
+  --assets <folder-with-video-and-poster> --count 100 --mode articles \
+  --words 18577 --images 20 --unopened --pending-index 12
+```
+
+Eighty articles were archived. All lacked cover thumbnails, so the first
+batch copied 12 local lead images. The newest 12 also needed indexing.
+Temporary probes counted deck rebuilds and timed main-thread display link
+callbacks for four seconds from scene connection. These are medians of three
+cold-process launches per Debug build on an iPhone 17 Pro Max simulator
+running iOS 26.2, using an isolated App Group.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Scene connection to first display link callback | 304 ms | 249 ms |
+| Longest subsequent gap between callbacks | 195 ms | 56 ms |
+| Subsequent gaps of at least 50 ms | 11 | 1 |
+| Full deck rebuilds after initial mount | 12 | 0 |
+
+These timings exclude process startup before scene connection. The gaps
+measure main-thread availability. Use the Release LaunchPerf plan above for
+end-to-end launch timing. Physical-device latency remains unmeasured.
+
+In separate launches a second SQLite connection held `BEGIN IMMEDIATE` for
+four seconds starting just before launch. With the writer still busy, the
+first vertical scroll moved the article, a horizontal swipe centered the
+next article, and the Settings tap opened Settings. The simulator delivered
+the first touches about 2.2 seconds after scene connection. The automated
+checks cover interaction during contention, with the display link covering
+the earlier frames.
+
+The deck keeps the current reader mounted when row artwork copies an existing
+banner. It reads committed snapshots independently of the writer, queues
+open and position updates, and avoids taking a write lock to check empty job
+and handoff queues. Opening Settings avoids repeated category construction
+and reapplying the default text color to a laid-out article.

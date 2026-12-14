@@ -2,7 +2,7 @@ import AppIntents
 import SwiftUI
 
 struct ShowLastWallpaperRemindersIntent: AppIntent {
-    static let title: LocalizedStringResource = "Quick Show Reminders"
+    static let title: LocalizedStringResource = "Show Reminder List"
     static let description = IntentDescription("Show a reminder list and check off reminders in Shortcuts.")
 
     @Parameter(title: "List", description: "Uses your default reminders list when left blank.")
@@ -11,7 +11,7 @@ struct ShowLastWallpaperRemindersIntent: AppIntent {
     @Parameter(title: "Notify", default: true) var notify: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Quick show reminders") {
+        Summary("Show reminder list") {
             \.$list
             \.$notify
         }

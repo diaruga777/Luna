@@ -22,7 +22,7 @@ cross the completed boundary. Due Soon, Then Newest keeps today and overdue,
 the next 24 hours, and later items separate. Due Date keeps the same due time
 together, and Priority keeps each priority together. Title and Newest First
 provide the starting order within each completion state. Luna saves moves
-locally per sort mode. Wallpaper, widgets and Quick Show Reminders use the
+locally per sort mode. Wallpaper, widgets and Show Reminder List use the
 same moves when using that mode. New reminders start in their usual sort
 position.
 
@@ -264,7 +264,7 @@ Calendar access in Luna Wallpaper before making a Calendar wallpaper. The calend
 legend and Up next list show ongoing and upcoming events; past events can still
 appear on the calendar when space allows.
 
-**Quick Show Reminders** opens an interactive checklist in Shortcuts with up
+**Show Reminder List** opens an interactive checklist in Shortcuts with up
 to 50 incomplete reminders. Pick a list or leave the picker blank to use your
 default list. Tap a circle to complete a reminder and tap it again within
 four seconds to undo. Tap the up arrow to move a reminder above the one
@@ -307,7 +307,7 @@ no reminder title or notes.
 
 Shortcuts actions that change reminders, lists, groups, or sections have a
 **Notify** switch, on by default. Turn it off to make that change without
-sending a wallpaper update trigger. **Quick Show Reminders** uses the switch
+sending a wallpaper update trigger. **Show Reminder List** uses the switch
 when you check off a reminder or undo a completion.
 
 Luna checks for changes made in Apple Reminders, widgets, or sync while the

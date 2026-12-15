@@ -38,6 +38,25 @@ final class VaultVisualFlowTests: XCTestCase {
     }
 
     private func views(in view: UIView) -> [UIView] { view.subviews.flatMap { [$0] + views(in: $0) } }
+
+    func testMacDownloadAndShareAppearForBothClientsBeforeAndAfterPairing() async throws {
+        for client in LunaMacClient.allCases {
+            for paired in [false, true] {
+                let controller = LunaMacConnectionViewController(services: VaultPresentationServices(
+                    connectionStatus: { paired ? .connected : .notPaired },
+                    pairingSnapshot: { VaultPairingSnapshot(localDeviceID: "local",
+                        remoteDeviceID: paired ? "remote" : nil) }),
+                    client: client, defaults: defaults, pairingHandler: { _, _ in })
+                try await host(controller)
+                try await waitUntil { controller.tableView.tableHeaderView != nil }
+                let controls = views(in: try XCTUnwrap(controller.tableView.tableHeaderView))
+                let download = try XCTUnwrap(controls.first { $0.accessibilityIdentifier == "luna.mac.download" } as? UIButton)
+                XCTAssertEqual(download.configuration?.title, "get Luna Mac")
+                XCTAssertNotNil(download.configuration?.image)
+                XCTAssertNotNil(controls.first { $0.accessibilityIdentifier == "luna.mac.download.share" } as? UIButton)
+            }
+        }
+    }
     private var window: UIWindow?
     private let defaults = UserDefaults(suiteName: "VaultVisualFlowTests")!
     override func setUp() { super.setUp(); defaults.removePersistentDomain(forName: "VaultVisualFlowTests") }

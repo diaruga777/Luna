@@ -98,13 +98,22 @@ PY
 xcrun stapler staple "$APP"
 ln -s /Applications "$WORK/stage/Applications"
 DMG="$WORK/Luna-Mac.dmg"
-for attempt in 1 2 3 4 5 6; do
-  if hdiutil create -volname "Luna Mac" -srcfolder "$WORK/stage" -format UDZO -ov "$DMG"; then
-    break
-  fi
-  if [[ "$attempt" == 6 ]]; then echo "Could not create the disk image." >&2; exit 1; fi
-  sleep 10
-done
+if ! hdiutil create -volname "Luna Mac" -srcfolder "$WORK/stage" -format UDZO -ov "$DMG"; then
+  # Some macOS versions report Resource busy when copying a signed app
+  # directly into a compressed image. Build a writable image first.
+  SIZE_MB=$(( $(du -sk "$WORK/stage" | cut -f1) / 1024 + 128 ))
+  IMAGE="$WORK/writable.dmg"
+  MOUNT="$WORK/mount"
+  mkdir -p "$MOUNT"
+  hdiutil create -size "${SIZE_MB}m" -fs HFS+ -volname "Luna Mac" "$IMAGE"
+  hdiutil attach -nobrowse -noautoopen -mountpoint "$MOUNT" "$IMAGE"
+  trap 'hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"' EXIT
+  ditto "$APP" "$MOUNT/Luna Vault.app"
+  ln -s /Applications "$MOUNT/Applications"
+  hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
+  trap - EXIT
+  hdiutil convert "$IMAGE" -format UDZO -ov -o "$DMG"
+fi
 codesign --timestamp --sign "$IDENTITY" "$DMG"
 asc notarization submit --file "$DMG" --wait --timeout 1h --pretty > "$WORK/dmg-notary.json"
 python3 - "$WORK/dmg-notary.json" <<'PY'
@@ -122,5 +131,7 @@ spctl --assess --type execute --verbose=2 "$APP"
 echo "Notarized download: $DMG"
 if [[ -n "$TAG" ]]; then
   gh release create "$TAG" "$DMG" --repo diaruga777/Luna --target "$(git rev-parse HEAD)" \
-    --latest --title "Luna Mac $TAG" --notes "Luna Mac for $ARCH."
+    --title "Luna Mac $TAG" --notes "Luna Mac for $ARCH."
+  RELEASE_ID="$(gh api "repos/diaruga777/Luna/releases/tags/$TAG" --jq .id)"
+  gh api --method PATCH "repos/diaruga777/Luna/releases/$RELEASE_ID" -f make_latest=true --silent
 fi

@@ -4,6 +4,10 @@ import AVFoundation
 import LunaVaultStore
 import LunaVaultBEP
 
+enum LunaMacDownload {
+    static let url = URL(string: "https://github.com/diaruga777/Luna/releases/latest/download/Luna-Mac.dmg")!
+}
+
 /// Connection setup and maintenance are distinct states, backed by the same verified runtime.
 public final class LunaMacConnectionViewController: UITableViewController, UITextFieldDelegate {
     public var onContinue: (() -> Void)?
@@ -203,7 +207,15 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         navigationItem.rightBarButtonItem?.isEnabled = operation == nil
         code.isEnabled = operation == nil
         paste.isUserInteractionEnabled = operation == nil
-        tableView.tableHeaderView = loading ? nil : (isPaired ? (onContinue == nil ? nil : connectedHeader()) : setupHeader())
+        if loading {
+            tableView.tableHeaderView = nil
+        } else if isPaired {
+            tableView.tableHeaderView = onContinue == nil
+                ? header(UIStackView(arrangedSubviews: [downloadControls()]))
+                : connectedHeader()
+        } else {
+            tableView.tableHeaderView = setupHeader()
+        }
         tableView.reloadData()
         view.setNeedsLayout()
     }
@@ -223,7 +235,42 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
             button.addAction(UIAction { [weak self] _ in self?.onContinue?() }, for: .primaryActionTriggered)
             stack.addArrangedSubview(button)
         }
+        stack.addArrangedSubview(downloadControls())
         return header(stack)
+    }
+    private func downloadControls() -> UIView {
+        let download = UIButton(type: .system)
+        var configuration = UIButton.Configuration.tinted()
+        configuration.title = "get Luna Mac"
+        configuration.image = UIImage(named: "GitHub", in: .module, compatibleWith: nil)?
+            .withRenderingMode(.alwaysTemplate)
+        configuration.imagePadding = 8
+        configuration.cornerStyle = .capsule
+        download.configuration = configuration
+        download.accessibilityIdentifier = "luna.mac.download"
+        download.addAction(UIAction { _ in UIApplication.shared.open(LunaMacDownload.url) }, for: .primaryActionTriggered)
+
+        let share = UIButton(type: .system)
+        var shareConfiguration = UIButton.Configuration.tinted()
+        shareConfiguration.image = UIImage(systemName: "square.and.arrow.up")
+        shareConfiguration.cornerStyle = .capsule
+        share.configuration = shareConfiguration
+        share.accessibilityLabel = "Share Luna Mac download"
+        share.accessibilityIdentifier = "luna.mac.download.share"
+        share.addAction(UIAction { [weak self, weak share] _ in
+            guard let self, let share else { return }
+            let sheet = UIActivityViewController(activityItems: [LunaMacDownload.url], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = share
+            sheet.popoverPresentationController?.sourceRect = share.bounds
+            self.present(sheet, animated: true)
+        }, for: .primaryActionTriggered)
+        let controls = UIStackView(arrangedSubviews: [download, share])
+        controls.axis = .horizontal
+        controls.spacing = 8
+        controls.distribution = .fill
+        share.setContentHuggingPriority(.required, for: .horizontal)
+        share.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return controls
     }
     private func header(_ stack: UIStackView) -> UIView {
         stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false
@@ -297,6 +344,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
             }, for: .primaryActionTriggered)
             intro.addArrangedSubview(demo)
         }
+        intro.addArrangedSubview(downloadControls())
         return header(intro)
     }
     private func codeEntry() -> UIView {

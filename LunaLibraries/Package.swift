@@ -407,7 +407,7 @@ let package = Package(
             "LunaVaultStorage", "LunaVaultIndexExtraction",
             "LunaVaultEmbeddings", "LunaVaultSearch", "LunaVaultBackend",
             "LunaVaultSync", "LunaVaultSetup", "LunaVaultStore",
-        ]),
+        ], resources: [.process("Resources")]),
         // The companion library is macOS-only by product usage. It is
         // Foundation/Network based and keeps all transport state behind the
         // Vault backend protocol; iOS never links this product. The companion

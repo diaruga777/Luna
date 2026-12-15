@@ -15,6 +15,8 @@ session-join pacing used by the Apple-flow integration. The upstream Tailscale
 revision and Swift wrapper sources are unchanged. The receiving side waits a
 cancellable 10 ms before joining a relay session to avoid v1.29.7's unbuffered
 session mailbox race; no identity, TLS or stream authorization is relaxed.
+The macOS archive was rebuilt on 2026-12-15 for arm64 and x86_64 using
+Go 1.26.4 and Xcode 27.2. The iOS archives remain unchanged.
 
 Why vendored instead of the upstream framework build:
 

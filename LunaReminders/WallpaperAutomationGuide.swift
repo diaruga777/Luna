@@ -196,7 +196,7 @@ private struct LockScreenGuide: View {
             .clipped()
             .accessibilityHidden(true)
             if staticPreview {
-                Text("Hold the Lock Screen and tap Customize. Remove a control, tap +, then select Run Shortcut. Tap Choose, pick New Reminder, close the card and tap Done.")
+                Text("Hold the Lock Screen and tap Customize. Remove a control, tap +, then select Run Shortcut. Tap Choose, pick New Quick Reminder, close the card and tap Done.")
                     .font(.footnote)
             }
         }
@@ -282,7 +282,7 @@ private struct LockScreenGuide: View {
                 HStack {
                     VStack(alignment: .leading) {
                         appIcon.frame(width: 28, height: 28)
-                        Text("New Reminder").font(.caption.bold())
+                        Text("New Quick Reminder").font(.caption.bold())
                     }
                     .padding(12).background(.blue, in: RoundedRectangle(cornerRadius: 16))
                     .foregroundStyle(.white).overlay { pulse(.shortcuts) }
@@ -314,7 +314,7 @@ private struct LockScreenGuide: View {
             HStack {
                 Text("Shortcut")
                 Spacer()
-                Text(step == .choose ? "Choose" : "New Reminder")
+                Text(step == .choose ? "Choose" : "New Quick Reminder")
                     .foregroundStyle(.blue).overlay { pulse(.choose) }
             }
             .font(.subheadline).padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))

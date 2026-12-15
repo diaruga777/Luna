@@ -15,7 +15,7 @@ class WallpaperShortcutsViewController: UIViewController {
     }()
 
     private enum Shortcut: String {
-        case newReminder = "New Reminder"
+        case newReminder = "New Quick Reminder"
         case autoUpdateReminders = "Auto-Update Reminder Wallpaper"
         case newNote = "New Note Wallpaper"
         case newScribble = "New Scribble"

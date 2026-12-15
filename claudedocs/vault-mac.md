@@ -14,10 +14,15 @@ installed app and `LUNA_DEVELOPER_ID_IDENTITY` to a Developer ID Application
 identity. The script stages a separate app and never replaces the installed
 one. The `asc` CLI must have access to the Apple Notary API.
 
+Set `LUNA_MAC_ARCHIVE` to an existing Xcode archive to sign and notarize it
+without rebuilding. It must contain the requested architectures.
+For publishing, push the release commit to the Luna repository first.
+
 The native libraries must include both macOS architectures for a universal
 build. Rebuild `LibTailscale.xcframework` with
 `scripts/build_libtailscale.sh` and the generated Iroh package with
-`scripts/iroh/build_iroh_direct.sh`. The latter requires Rust targets for
+`LUNA_MAC_UNIVERSAL=1 scripts/iroh/build_iroh_direct.sh` with the generated
+package path as its argument. The latter requires Rust targets for
 both macOS architectures and the iOS device and simulator targets in the
 script. These builds require substantial free disk space. The script also
 accepts `arm64` or `x86_64` for single-architecture builds. Separate images

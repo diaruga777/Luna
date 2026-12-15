@@ -536,11 +536,8 @@ final class ReminderWallpaperPreview: UIViewController {
             (self.panelController?.view as? ReminderForm)?.scrollToTop()
         }
         selector.apportionsSegmentWidthsByContent = true
+        selector.transform = CGAffineTransform(translationX: 0, y: 8)
         controller.navigationItem.titleView = selector
-        controller.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction {
-            [weak self] _ in
-            self?.dismissPanel()
-        })
         let navigation = PanelNavigationController(rootViewController: controller)
         navigation.onDismiss = { [weak self] coordinator in
             self?.expandPreviewDuringDismissal(coordinator)

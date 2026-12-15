@@ -160,7 +160,7 @@ elsewhere to open the list in Luna Wallpaper. Read-only lists open the same way.
 
 The **Customize** tab opens a live preview with sample Lock Screen elements.
 Tap **Edit** or anywhere in the outlined content area to style the chosen
-wallpaper. Tap the preview above a sheet or its checkmark to close it.
+wallpaper. Tap outside the settings sheet or swipe it down to close it.
 Edits save as you go.
 
 - **Reminders** lets you choose the list, sorting, maximum rows, bullets,

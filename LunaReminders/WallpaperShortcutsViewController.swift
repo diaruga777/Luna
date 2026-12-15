@@ -20,7 +20,7 @@ class WallpaperShortcutsViewController: UIViewController {
         case newNote = "New Note Wallpaper"
         case newScribble = "New Scribble"
         case autoUpdateCalendar = "Auto-Update Calendar Wallpaper"
-        case autoUpdateWordOfDay = "Auto-Update Word of the Day"
+        case autoUpdateWordOfDay = "Daily Wallpaper Update"
 
         var resource: URL? { Bundle.main.url(forResource: rawValue, withExtension: "shortcut") }
 

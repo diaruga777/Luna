@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
    LastUpgradeVersion = "1620"
-   version = "1.7">
+   version = "1.3">
    <BuildAction
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES">
@@ -30,16 +30,25 @@
       systemAttachmentLifetime = "keepNever"
       userAttachmentLifetime = "keepNever">
       <Testables>
-         <TestableReference skipped="NO">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4DAE1B00000000000000001B"
-               BuildableName="LunaRemindersTests.xctest" BlueprintName="LunaRemindersTests"
-               ReferencedContainer="container:Luna.xcodeproj"/>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "4DAE1B00000000000000001B"
+               BuildableName = "LunaRemindersTests.xctest"
+               BlueprintName = "LunaRemindersTests"
+               ReferencedContainer = "container:Luna.xcodeproj">
+            </BuildableReference>
          </TestableReference>
-
-         <TestableReference skipped="NO">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4DAE1B00000000000000002F"
-               BuildableName="LunaRemindersUITests.xctest" BlueprintName="LunaRemindersUITests"
-               ReferencedContainer="container:Luna.xcodeproj"/>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "4DAE1B00000000000000002F"
+               BuildableName = "LunaRemindersUITests.xctest"
+               BlueprintName = "LunaRemindersUITests"
+               ReferencedContainer = "container:Luna.xcodeproj">
+            </BuildableReference>
          </TestableReference>
       </Testables>
    </TestAction>

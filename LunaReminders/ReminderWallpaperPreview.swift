@@ -83,7 +83,7 @@ final class ReminderWallpaperPreview: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = String(localized: "Wallpaper")
+        title = String(localized: "Customize")
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = .secondarySystemGroupedBackground
         photo = ReminderWallpaperPhoto.load()

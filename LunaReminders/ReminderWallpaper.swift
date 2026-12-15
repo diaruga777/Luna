@@ -465,9 +465,9 @@ extension ReminderWallpaper {
             }
             content = .calendar(.init(events: events, settings: .init(), now: day.addingTimeInterval(34860), calendar: calendar))
         case .note, .scribble:
-            content = .text("Weekend trip\n\nPack a picnic, grab the camera and catch the early ferry.")
+            content = .text("Check in is at 3pm confirmation code ABCDEFG")
         case .wordOfDay:
-            content = .text("Serendipity\n\nThe joy of finding something wonderful by chance.")
+            content = .text("06/12: Serendipity\n\nThe joy of finding something wonderful by chance")
         }
         return render(content, pixels: CGSize(width: 640, height: 1392), settings: settings, lockScreen: true)
     }

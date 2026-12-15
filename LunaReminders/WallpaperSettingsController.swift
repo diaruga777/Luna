@@ -4,7 +4,6 @@ final class WallpaperSettingsController: WallpaperShortcutsViewController {
     var onSelect: ((ReminderWallpaperSettings.ContentMode) -> Void)?
     private let grid = UIStackView()
     private let automations = UIStackView()
-    private let instructions = UILabel()
     private lazy var toggle = makeChangeNotificationsSwitch()
 
     override var mode: ReminderWallpaperSettings.ContentMode {
@@ -47,7 +46,6 @@ final class WallpaperSettingsController: WallpaperShortcutsViewController {
             self.onSelect?(selection)
         }
         automations.isHidden = !usesNotificationTrigger
-        instructions.text = ReminderAutomationSettings.instructions(for: mode)
     }
 
     override func addHeader(to stack: UIStackView) {
@@ -80,11 +78,6 @@ final class WallpaperSettingsController: WallpaperShortcutsViewController {
         row.layer.cornerRadius = 18
         row.layer.cornerCurve = .continuous
         automations.addArrangedSubview(row)
-        instructions.font = .preferredFont(forTextStyle: .footnote)
-        instructions.adjustsFontForContentSizeCategory = true
-        instructions.numberOfLines = 0
-        instructions.textColor = .secondaryLabel
-        automations.addArrangedSubview(instructions)
     }
 
     private func heading(_ text: String) -> UILabel {

@@ -27,7 +27,7 @@ final class WallpaperTypePicker: UIViewController {
     private let choose: (Mode) -> Void
     private let grid = UIStackView()
 
-    private var selected = Mode.reminders
+    private var selected = Mode.note
     private let preview = UIImageView()
 
     init(choose: @escaping (Mode) -> Void) {
@@ -122,6 +122,17 @@ final class WallpaperTypePicker: UIViewController {
 
     private func updateSelection() {
         preview.image = ReminderWallpaper.sample(selected)
+        switch selected {
+        case .reminders, .calendar:
+            if ReminderStore.authorization != .fullAccess {
+                Task {
+                    do {
+                        try await ReminderStore.shared.requireAccess()
+                    } catch { presentReminderError(error) }
+                }
+            }
+        default: break
+        }
         Self.populate(grid, selected: selected) { [weak self] mode in
             guard let self, mode != self.selected else { return }
             self.selected = mode

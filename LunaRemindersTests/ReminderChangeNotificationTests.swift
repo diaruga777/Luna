@@ -124,6 +124,14 @@ final class ReminderChangeNotificationTests: XCTestCase {
         let list = try fixture.makeList()
         defer { fixture.remove(list) }
 
+        // Daily Word intentionally skips immediate wallpaper updates. A previous
+        // editor UI test may have left that mode selected in the test host.
+        let previous = ReminderWallpaperSettings.load()
+        var settings = previous ?? .init()
+        settings.contentMode = .reminders
+        try ReminderWallpaperSettings.save(settings)
+        defer { try? ReminderWallpaperSettings.save(previous) }
+
         try await withChangeNotifications { baseline in
             ReminderChangeNotifications.wallpaperDidChange()
             ReminderChangeNotifications.wallpaperDidChange()

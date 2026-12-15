@@ -226,20 +226,16 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertEqual(before.value?.data, final.value?.data)
     }
 
-    func testQuickReminderHeightFitsRowsAndReservesAddNew() {
-        func height(_ count: Int, showAddNew: Bool, limit: CGFloat = 400) -> CGFloat {
+    func testQuickReminderHeightFitsRows() {
+        func height(_ count: Int, limit: CGFloat = 400) -> CGFloat {
             let rows = (0..<count).map {
                 QuickRemindersSnippet.Row(id: String($0), title: "Milk", canComplete: true)
             }
-            let view = QuickRemindersSnippet(rows: rows, sessionID: "test", showAddNew: showAddNew)
+            let view = QuickRemindersSnippet(rows: rows, sessionID: "test")
             return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 340, height: limit)).height
         }
-        let single = height(1, showAddNew: false)
-        XCTAssertLessThan(single, 120)
-        XCTAssertEqual(height(1, showAddNew: true), single + 56, accuracy: 1)
-        XCTAssertEqual(height(2, showAddNew: true), single * 2 + 56, accuracy: 1)
-        XCTAssertEqual(height(20, showAddNew: true, limit: 260), single * 20 + 56, accuracy: 1)
-        XCTAssertEqual(height(20, showAddNew: false, limit: 260), single * 20, accuracy: 1)
+        XCTAssertLessThan(height(1), 120)
+        XCTAssertEqual(height(2), height(1) * 2, accuracy: 1)
     }
 
     func testQuickShowReadsSelectedListAndKeepsCompletedRowInPlaceDuringUndo() async throws {
@@ -263,7 +259,6 @@ final class ReminderIntentTests: XCTestCase {
 
         let show = ShowLastWallpaperRemindersIntent()
         let session = try await show.makeSession()
-        XCTAssertTrue(session.showAddNew)
         XCTAssertEqual(session.rows.map(\.title), ["Apple", "Zebra"])
         let complete = SetQuickReminderCompletionIntent(row: try XCTUnwrap(session.rows.first), sessionID: session.id)
         let result = try await session.present {
@@ -283,20 +278,17 @@ final class ReminderIntentTests: XCTestCase {
             XCTAssertTrue(try store.reminder(id: pending.id).isCompleted)
             try await Task.sleep(for: .seconds(5))
             XCTAssertTrue(session.rows[0].completed)
-            _ = try await AddNewQuickReminderIntent(sessionID: session.id).perform()
             return .done
         }
-        XCTAssertEqual(result, .addNew)
+        XCTAssertEqual(result, .done)
         XCTAssertNil(QuickReminderSession.active[session.id])
         let reopened = try await show.makeSession()
         XCTAssertEqual(reopened.rows.map(\.title), ["Zebra"])
 
         show.list = ReminderListEntity(other)
-        show.showAddNew = false
         let selected = try await show.makeSession()
         XCTAssertEqual(selected.rows.map(\.title), ["Elsewhere"])
         let done = try await selected.present {
-            _ = try await AddNewQuickReminderIntent(sessionID: selected.id).perform()
             let snippet = QuickRemindersSnippetIntent()
             snippet.sessionID = selected.id
             let response = try await snippet.perform()

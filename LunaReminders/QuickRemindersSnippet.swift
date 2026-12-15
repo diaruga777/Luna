@@ -2,30 +2,27 @@ import AppIntents
 import SwiftUI
 
 enum QuickReminderResult: String, AppEnum {
-    case addNew = "Add New"
     case done = "Done"
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Reminder List Result"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .addNew: "Add New", .done: "Done"
+        .done: "Done"
     ]
 }
 
 struct ShowLastWallpaperRemindersIntent: AppIntent {
     static let title: LocalizedStringResource = "Show Reminder List"
-    static let description = IntentDescription("Check off reminders and return Add New or Done.")
+    static let description = IntentDescription("Check off reminders and return when you are done.")
 
     @Parameter(title: "List", description: "Uses your default reminders list when left blank.")
     var list: ReminderListEntity?
 
     @Parameter(title: "Notify", default: true) var notify: Bool
-    @Parameter(title: "Show add new", default: true) var showAddNew: Bool
 
     static var parameterSummary: some ParameterSummary {
         Summary("Show reminder list") {
             \.$list
             \.$notify
-            \.$showAddNew
         }
     }
 
@@ -55,7 +52,7 @@ struct ShowLastWallpaperRemindersIntent: AppIntent {
                                        canComplete: calendar.allowsContentModifications)
         }
         return QuickReminderSession(listID: calendar.calendarIdentifier, rows: rows,
-                                    notify: notify, showAddNew: showAddNew)
+                                    notify: notify)
     }
 }
 
@@ -68,42 +65,18 @@ final class QuickReminderSession {
     let id = UUID().uuidString
     let listID: String
     let notify: Bool
-    let showAddNew: Bool
     private(set) var rows: [QuickRemindersSnippet.Row]
-    private let choice = AsyncThrowingStream<QuickReminderResult, Error>.makeStream()
 
-    init(listID: String, rows: [QuickRemindersSnippet.Row], notify: Bool, showAddNew: Bool) {
+    init(listID: String, rows: [QuickRemindersSnippet.Row], notify: Bool) {
         self.listID = listID
         self.rows = rows
         self.notify = notify
-        self.showAddNew = showAddNew
     }
 
-    func present(_ confirm: @escaping @MainActor () async throws -> QuickReminderResult) async throws -> QuickReminderResult {
+    func present(_ confirm: @MainActor () async throws -> QuickReminderResult) async throws -> QuickReminderResult {
         Self.active[id] = self
-        // Add new must resume the shortcut without waiting for the host's Done button.
-        let continuation = choice.continuation
-        let confirmation = Task {
-            do {
-                continuation.yield(try await confirm())
-                continuation.finish()
-            } catch {
-                continuation.finish(throwing: error)
-            }
-        }
-        defer {
-            Self.active[id] = nil
-            continuation.finish()
-            confirmation.cancel()
-        }
-        for try await result in choice.stream { return result }
-        throw CancellationError()
-    }
-
-    func addNew() {
-        guard showAddNew else { return }
-        choice.continuation.yield(.addNew)
-        choice.continuation.finish()
+        defer { Self.active[id] = nil }
+        return try await confirm()
     }
 
     func toggle(_ reminderID: String, token: String?) async throws {
@@ -137,23 +110,8 @@ struct QuickRemindersSnippetIntent: SnippetIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ShowsSnippetView & ReturnsValue<QuickReminderResult> {
         guard let session = QuickReminderSession.active[sessionID] else { throw CancellationError() }
-        let view = QuickRemindersSnippet(rows: session.rows, sessionID: sessionID, showAddNew: session.showAddNew)
+        let view = QuickRemindersSnippet(rows: session.rows, sessionID: sessionID)
         return .result(value: QuickReminderResult.done, view: view)
-    }
-}
-
-struct AddNewQuickReminderIntent: AppIntent {
-    static let title: LocalizedStringResource = "Add new"
-    static let isDiscoverable = false
-    @Parameter(title: "Session") var sessionID: String
-
-    init() {}
-    init(sessionID: String) { self.sessionID = sessionID }
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        QuickReminderSession.active[sessionID]?.addNew()
-        return .result()
     }
 }
 
@@ -192,40 +150,23 @@ struct QuickRemindersSnippet: View {
 
     let rows: [Row]
     let sessionID: String
-    let showAddNew: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if showAddNew {
-                Button(intent: AddNewQuickReminderIntent(sessionID: sessionID)) {
-                    HStack(spacing: 9) {
-                        Image(systemName: "plus.circle")
-                            .font(.system(size: 21))
-                            .frame(width: 44, height: 44)
-                        Text("Add new").foregroundStyle(.white.opacity(0.7))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 6)
-                    .contentShape(.rect)
+        checklist
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(.white)
+            .padding(.leading, 14)
+            .padding(.trailing, 22)
+            .background {
+                // Shortcuts may supply light view traits even over dark glass.
+                if ReminderWallpaper.deviceScreen.traitCollection.userInterfaceStyle != .dark {
+                    RoundedRectangle(cornerRadius: 20).fill(.black.opacity(0.72))
                 }
-                .buttonStyle(.plain)
             }
-            checklist
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .foregroundStyle(.white)
-        .padding(.leading, 14)
-        .padding(.trailing, 22)
-        .background {
-            // Shortcuts may supply light view traits even over dark glass.
-            if ReminderWallpaper.deviceScreen.traitCollection.userInterfaceStyle != .dark {
-                RoundedRectangle(cornerRadius: 20).fill(.black.opacity(0.72))
+            .transaction {
+                $0.disablesAnimations = true
+                $0.animation = nil
             }
-        }
-        .transaction {
-            $0.disablesAnimations = true
-            $0.animation = nil
-        }
     }
 
     private var checklist: some View {

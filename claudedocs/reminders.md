@@ -288,10 +288,6 @@ default list. The checklist follows the saved sort order. Tap a white
 circle to check off a reminder or tap it again to undo. Checked reminders
 stay in place until the checklist closes. The next run loads the list afresh.
 
-**Show add new** defaults to on. **Add new** appears at the top of the
-checklist and returns **Add New** so the shortcut can branch to a creation
-step. **Done** returns **Done**. Neither creates a reminder.
-
 **Create Reminder** puts the title, list, and alert in one line. Choose a
 time, an all-day date, an arrival or departure, or **Custom** for combined
 alerts. Expand the action for priority, flag, link, images, section, tags,

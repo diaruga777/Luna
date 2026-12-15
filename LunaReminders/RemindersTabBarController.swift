@@ -29,23 +29,21 @@ final class RemindersTabBarController: UITabBarController, UITabBarControllerDel
 
     private func configureTabs(_ mode: ReminderWallpaperSettings.ContentMode) {
         general.mode = mode
-        let content: UINavigationController
+        let content: UINavigationController?
         switch mode {
         case .reminders: content = UINavigationController(rootViewController: RemindersHomeViewController())
         case .calendar: content = CalendarWorkspace()
         case .note, .scribble: content = UINavigationController(rootViewController: WallpaperNoteController())
-        case .wordOfDay:
-            content = UINavigationController(rootViewController: DailyWallpaperController())
-            content.navigationBar.prefersLargeTitles = true
+        case .wordOfDay: content = nil
         }
-        content.tabBarItem = UITabBarItem(title: mode.displayName, image: UIImage(systemName: mode.symbol),
+        content?.tabBarItem = UITabBarItem(title: mode.displayName, image: UIImage(systemName: mode.symbol),
                                          tag: 10 + (ReminderWallpaperSettings.ContentMode.editorModes.firstIndex(of: mode) ?? 0))
-        content.tabBarItem.accessibilityIdentifier = "home-\(mode.rawValue)"
+        content?.tabBarItem.accessibilityIdentifier = "home-\(mode.rawValue)"
         let wallpaper = UINavigationController(rootViewController: ReminderWallpaperPreview(store: .shared, screen: screen))
         wallpaper.tabBarItem = UITabBarItem(title: String(localized: "Customize"),
                                             image: UIImage(systemName: "photo"), tag: 1)
         wallpaper.tabBarItem.accessibilityIdentifier = "home-wallpaper"
-        viewControllers = [content, wallpaper, settings]
+        viewControllers = [content, wallpaper, settings].compactMap { $0 }
     }
 
     @available(*, unavailable)

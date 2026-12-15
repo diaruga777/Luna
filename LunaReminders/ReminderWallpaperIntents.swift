@@ -56,7 +56,7 @@ struct GenerateConfiguredWallpaperIntent: AppIntent {
             png = try ReminderWallpaper.generateCalendar(settings: settings)
         case (.wordOfDay, _):
             let blurb = try await DailyWallpaperBlurb.text(for: settings.dailyBlurb ?? .init())
-            png = try ReminderWallpaper.make(.text(blurb), settings: settings)
+            png = try ReminderWallpaper.make(.daily(blurb), settings: settings)
         }
         return .result(value: IntentFile(data: png, filename: "Luna Wallpaper.png", type: .png))
     }

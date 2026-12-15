@@ -5,6 +5,39 @@ import XCTest
 
 @MainActor
 final class ReminderWallpaperRenderingTests: XCTestCase {
+    func testDailyLayoutKeepsParagraphsAndStylesIndependent() throws {
+        var settings = solidSettings
+        let entry = ReminderWallpaper.Content.daily("Petrichor\n\nThe scent of rain on dry ground.")
+        func render() throws -> Data {
+            try ReminderWallpaper.png(entry, pixels: CGSize(width: 400, height: 860), settings: settings)
+        }
+
+        let original = try render()
+        settings.dailyHeaderColor = .init(.red)
+        XCTAssertNotEqual(try render(), original)
+        let word = try render()
+        settings.textColor = .init(.blue)
+        XCTAssertNotEqual(try render(), word)
+        for source in [DailyWallpaperBlurb.Source.facts, .csv] {
+            settings.dailyBlurb = .init(source: source)
+            let single = try render()
+            settings.fontSize += 1
+            settings.textOpacity = 0
+            XCTAssertEqual(try render(), single)
+            settings.dailyHeaderSize = settings.headerSize - 3
+            XCTAssertNotEqual(try render(), single)
+            let styles = try ReminderWallpaperSettings.DailyDivider.allCases.map { style in
+                settings.dailyDivider = style
+                return try render()
+            }
+            XCTAssertEqual(Set(styles).count, styles.count)
+        }
+    }
+
+    func testDailyShortcutIsBundled() {
+        XCTAssertNotNil(Bundle.main.url(forResource: "Daily Wallpaper Update", withExtension: "shortcut"))
+    }
+
     func testBulletSettingsMigrateWithoutResettingOtherChoices() throws {
         var settings = ReminderWallpaperSettings()
         settings.typeface = .rounded

@@ -6,8 +6,7 @@
 On first launch, choose **Reminders**, **Calendar**, **Note**, or **Daily Word**.
 The read-only preview starts on Reminders and shows sample content with default styling.
 Tap **Continue**, add any shortcuts you want, then tap **Continue**. Users who already have
-saved wallpaper settings go straight to the app. The first tab matches the
-chosen type. **Customize** previews and styles the Lock Screen, while
+saved wallpaper settings go straight to the app. Daily Word has just **Customize** and **Settings**. Other types also have a content tab. **Customize** previews and styles the Lock Screen, while
 **Settings → Wallpaper Type** switches content without clearing earlier edits.
 The Customize sheet switches between **Content**, **Background** and **Appearance** in place.
 Switching types updates the shortcut tiles immediately. **Change Notifications**
@@ -222,14 +221,16 @@ Drag or pinch to frame a photo.
 
 ## Word of the Day wallpaper
 
-Open **Daily Word** and choose **Word of the Day**,
-**Facts**, or **CSV File**. All three sources use the wallpaper’s appearance,
-background, alignment, and frame. Find links to both online sources in
+In **Customize → Content**, choose **Word of the Day**, **Facts**, or **Custom**.
+In **Appearance**, set the word and definition sizes and colors independently.
+Facts and custom entries use the header style for the whole entry. Accent lines
+frame the definition or single entry. Choose Straight, Diamond, or Dots and
+adjust alignment, border, and fill here too. Find links to both online sources in
 **Settings → ⓘ**.
 
-**Fact Tags** fetches the available FactFacts categories when opened. Facts
+**Facts** shows searchable FactFacts tags inline. Facts
 can come from any category by default. Select one or more tags to limit the
-daily fact. The page keeps pills in place while you tap them and puts selected
+daily fact. The sheet keeps pills in place while you tap them and puts selected
 tags first when reopened.
 
 A CSV is one UTF-8 text entry per row, with no header. Quote entries that contain
@@ -344,7 +345,7 @@ the calendar queue at its discretion.
 On iOS 27, choose the **Notification** trigger in Shortcuts and select
 **Luna Wallpaper**. Filter for `Luna.reminders.changed` for Reminders
 and Calendar, or `Word of the Day Wallpaper Update` for Word of the Day.
-**Auto-Update Word of the Day** fetches the current source and sets the
+**Daily Wallpaper Update** fetches the current source and sets the
 Lock Screen. You can also run it daily with a **Time of Day** automation.
 Run **Make Wallpaper** with the type you want, then pass the PNG to Apple’s
 wallpaper action. Add **Clear Trigger Notifications** as the final action to

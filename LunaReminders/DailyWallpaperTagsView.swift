@@ -1,6 +1,6 @@
 import UIKit
 
-final class DailyWallpaperTagsViewController: UIViewController, UISearchBarDelegate {
+final class DailyWallpaperTagsView: UIStackView, UISearchBarDelegate {
     private var selected: Set<String>
     private let onChange: (Set<String>) -> Void
     private let search = UISearchBar()
@@ -15,15 +15,9 @@ final class DailyWallpaperTagsViewController: UIViewController, UISearchBarDeleg
     init(selected: Set<String>, onChange: @escaping (Set<String>) -> Void) {
         self.selected = selected
         self.onChange = onChange
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Use init(selected:onChange:)") }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        title = String(localized: "Fact Tags")
+        super.init(frame: .zero)
+        axis = .vertical
+        spacing = 8
         search.placeholder = String(localized: "Search Tags")
         search.searchBarStyle = .minimal
         search.delegate = self
@@ -37,20 +31,18 @@ final class DailyWallpaperTagsViewController: UIViewController, UISearchBarDeleg
         retry.configuration?.title = String(localized: "Try Again")
         retry.addAction(UIAction { [weak self] _ in self?.loadTags() }, for: .primaryActionTriggered)
 
-        let form = ReminderForm(header: search)
-        form.backgroundColor = .systemGroupedBackground
-        form.add(row: rows)
-        form.add(row: status)
-        form.add(row: retry)
-        view = form
+        [search, rows, status, retry].forEach(addArrangedSubview)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
-            (self: DailyWallpaperTagsViewController, _) in self.updateRows()
+            (self: DailyWallpaperTagsView, _) in self.updateRows()
         }
         loadTags()
     }
 
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
         let width = rows.bounds.width
         guard width > 0, layoutWidth != width else { return }
         layoutWidth = width

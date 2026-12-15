@@ -299,6 +299,26 @@ struct ReminderWallpaperSettings: Codable, Equatable {
     var gradient: Gradient?
     var contentMode: ContentMode?
     var noteKind: NoteKind?
+    enum DailyDivider: String, Codable, CaseIterable {
+        case straight, diamond, dots
+
+        var label: String {
+            switch self {
+            case .straight: String(localized: "Straight")
+            case .diamond: String(localized: "Diamond")
+            case .dots: String(localized: "Dots")
+            }
+        }
+    }
+
+    var dailyDivider: DailyDivider?
+    var dailyHeaderSize: CGFloat?
+    private var customHeaderColor: Color?
+    var dailyHeaderColor: Color {
+        get { customHeaderColor ?? Color(RemindersStyle.mint) }
+        set { customHeaderColor = newValue }
+    }
+    var headerSize: CGFloat { dailyHeaderSize ?? 42 }
     var dailyBlurb: DailyWallpaperBlurb.Settings?
     var noteText: String?
     var noteAlignment: NoteAlignment?

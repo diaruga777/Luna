@@ -668,16 +668,16 @@ final class ReminderFlowTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchWallpaper("wordOfDay")
-        app.cells["wallpaper-daily-facts"].tap()
-        app.cells["wallpaper-daily-tags"].tap()
-        let factTags = app.navigationBars["Fact Tags"]
-        XCTAssertTrue(factTags.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.searchFields["Search Tags"].exists)
-        factTags.buttons.firstMatch.tap()
-
-        app.cells["wallpaper-daily-csv"].tap()
-        XCTAssertTrue(app.cells["wallpaper-daily-import"].exists)
-        app.cells["wallpaper-daily-wordOfDay"].tap()
+        XCTAssertFalse(app.tabBars.buttons["home-wordOfDay"].exists)
+        app.buttons["wallpaper-edit-content"].tap()
+        app.buttons["wallpaper-daily-1"].tap()
+        XCTAssertTrue(app.searchFields["Search Tags"].waitForExistence(timeout: 5))
+        app.buttons["wallpaper-daily-2"].tap()
+        XCTAssertTrue(app.buttons["wallpaper-daily-import"].exists)
+        app.buttons["wallpaper-daily-0"].tap()
+        app.segmentedControls["wallpaper-panel"].buttons["Appearance"].tap()
+        XCTAssertTrue(app.staticTexts["Header Size"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         app.tabBars.buttons["home-settings"].tap()
         app.navigationBars.buttons["About"].tap()
         XCTAssertTrue(app.staticTexts["wotd.site"].exists)
@@ -1094,6 +1094,6 @@ extension XCUIApplication {
         tile.tap()
         buttons["wallpaper-type-continue"].tap()
         buttons["wallpaper-continue"].tap()
-        XCTAssertTrue(tabBars.buttons["home-\(mode)"].waitForExistence(timeout: 6))
+        XCTAssertTrue(tabBars.buttons[mode == "wordOfDay" ? "home-wallpaper" : "home-\(mode)"].waitForExistence(timeout: 6))
     }
 }

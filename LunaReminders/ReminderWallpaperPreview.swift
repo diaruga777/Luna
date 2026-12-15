@@ -105,7 +105,7 @@ final class ReminderWallpaperPreview: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // Note, drawing and daily source edits are owned by the content tab.
+        // Note and drawing edits are owned by the content tab.
         settings = Settings.load() ?? Settings()
         persistedSettings = settings
         if settings.mode == .note && settings.resolvedNoteKind == .scribble {
@@ -422,7 +422,7 @@ final class ReminderWallpaperPreview: UIViewController {
             return .text(note)
         case .scribble: return scribble.map { .scribble($0) }
         case .calendar: return calendar.map { .calendar($0) }
-        case .wordOfDay: return dailyText.map { .text($0) }
+        case .wordOfDay: return dailyText.map { .daily($0) }
         }
     }
 
@@ -661,8 +661,55 @@ final class ReminderWallpaperPreview: UIViewController {
         case .note, .scribble:
             if settings.resolvedNoteKind == .text { addTextLayoutControls(to: form) }
             else { addScribbleControls(to: form) }
-        case .wordOfDay: addTextLayoutControls(to: form)
+        case .wordOfDay:
+            let options = settings.dailyBlurb ?? .init()
+            let choices: [(DailyWallpaperBlurb.Source, String, String)] = [
+                (.wordOfDay, DailyWallpaperBlurb.Source.wordOfDay.label, "book"),
+                (.facts, DailyWallpaperBlurb.Source.facts.label, "lightbulb"),
+                (.csv, DailyWallpaperBlurb.Source.csv.label, "doc.text")
+            ]
+            form.add(String(localized: "Source"), choiceCards("wallpaper-daily", choices: choices,
+                     selected: options.source) { [weak self] source in
+                guard let self, options.source != source else { return }
+                panelController?.view.endEditing(true)
+                changeDaily { $0.source = source }
+                showControls()
+            })
+            switch options.source {
+            case .wordOfDay: break
+            case .facts:
+                form.add(String(localized: "Fact Tags"), DailyWallpaperTagsView(selected: options.tags) { [weak self] tags in
+                    self?.changeDaily { $0.tags = tags }
+                })
+            case .csv:
+                var config = UIButton.Configuration.tinted()
+                config.title = String(localized: "Choose File")
+                config.subtitle = DailyWallpaperBlurb.csvName
+                config.image = UIImage(systemName: "folder")
+                config.imagePadding = 8
+                let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+                    let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.commaSeparatedText], asCopy: true)
+                    picker.delegate = self
+                    self?.panelController?.present(picker, animated: true)
+                })
+                button.accessibilityIdentifier = "wallpaper-daily-import"
+                form.add(row: button)
+                let hint = UILabel()
+                hint.text = String(localized: "Use a CSV with one entry per row. Put quotes around entries with commas or line breaks.")
+                hint.font = .preferredFont(forTextStyle: .footnote)
+                hint.numberOfLines = 0
+                hint.textColor = .secondaryLabel
+                form.add(row: hint)
+            }
         }
+    }
+
+    private func changeDaily(_ update: (inout DailyWallpaperBlurb.Settings) -> Void) {
+        var options = settings.dailyBlurb ?? .init()
+        update(&options)
+        settings.dailyBlurb = options
+        saveSettings()
+        reloadDailyBlurb()
     }
 
     private func addCalendarControls(to form: ReminderForm) {
@@ -865,7 +912,7 @@ final class ReminderWallpaperPreview: UIViewController {
     private func addTextLayoutControls(to form: ReminderForm) {
         let title = String(localized: "Alignment")
         let alignment = segments("wallpaper-note-alignment", choices: Settings.NoteAlignment.allCases,
-                                 selected: settings.noteAlignment ?? .left, label: { $0.label }) { [weak self] value in
+                                 selected: settings.noteAlignment ?? (settings.mode == .wordOfDay ? .center : .left), label: { $0.label }) { [weak self] value in
             self?.panelController?.view.endEditing(true)
             self?.change { $0.noteAlignment = value }
         }
@@ -1075,25 +1122,41 @@ final class ReminderWallpaperPreview: UIViewController {
                  selected: settings.typeface, sampleFont: { $0.font(24, weight: .semibold, heading: true) }) {
             [weak self] value in self?.change { $0.typeface = value }
         })
-        let size = String(localized: "Text Size")
-        form.add(size, slider(size, range: Settings.fontSizeRange, initial: settings.fontSize, track: .size) {
-            [weak self] value, finish in self?.change(finish: finish) { $0.fontSize = value }
-        })
         let palette = WallpaperPalette.suggestions(over: sampledBackground(width: 36))
-        let text = String(localized: "Text Color")
-        let textOpacity = String(localized: "Text Opacity")
-        let ink = slider(textOpacity, range: 0...1, initial: settings.textOpacity ?? 1,
-                         track: .opacity(settings.textColor.uiColor)) { [weak self] value, finish in
-            self?.change(finish: finish) { $0.textOpacity = value }
+        let daily = settings.mode == .wordOfDay
+        let hasDefinition = (settings.dailyBlurb?.source ?? .wordOfDay) == .wordOfDay
+        if daily {
+            let size = hasDefinition ? String(localized: "Header Size") : String(localized: "Text Size")
+            form.add(size, slider(size, range: 16...64, initial: settings.headerSize, track: .size) {
+                [weak self] value, finish in self?.change(finish: finish) { $0.dailyHeaderSize = value }
+            })
+            let title = hasDefinition ? String(localized: "Header Color") : String(localized: "Text Color")
+            let label = ReminderForm.label(title)
+            label.accessibilityTraits.insert(.header)
+            if showColors { form.initialScrollTarget = label }
+            form.add(row: label)
+            form.add(row: colorRow(title, setting: \.dailyHeaderColor, colors: palette))
         }
-        let textHeader = ReminderForm.label(text)
-        textHeader.accessibilityTraits.insert(.header)
-        if showColors { form.initialScrollTarget = textHeader }
-        form.add(row: textHeader)
-        let textColors = colorRow(text, setting: \.textColor, colors: palette, opacity: ink as? WallpaperSlider)
-        textColorRow = textColors
-        form.add(row: textColors)
-        form.add(textOpacity, ink)
+        if !daily || hasDefinition {
+            let size = daily ? String(localized: "Definition Size") : String(localized: "Text Size")
+            form.add(size, slider(size, range: Settings.fontSizeRange, initial: settings.fontSize, track: .size) {
+                [weak self] value, finish in self?.change(finish: finish) { $0.fontSize = value }
+            })
+            let text = daily ? String(localized: "Definition Color") : String(localized: "Text Color")
+            let textOpacity = daily ? String(localized: "Definition Opacity") : String(localized: "Text Opacity")
+            let ink = slider(textOpacity, range: 0...1, initial: settings.textOpacity ?? 1,
+                             track: .opacity(settings.textColor.uiColor)) { [weak self] value, finish in
+                self?.change(finish: finish) { $0.textOpacity = value }
+            }
+            let textHeader = ReminderForm.label(text)
+            textHeader.accessibilityTraits.insert(.header)
+            if showColors && !daily { form.initialScrollTarget = textHeader }
+            form.add(row: textHeader)
+            let textColors = colorRow(text, setting: \.textColor, colors: palette, opacity: ink as? WallpaperSlider)
+            textColorRow = textColors
+            form.add(row: textColors)
+            form.add(textOpacity, ink)
+        }
 
         let accent = String(localized: "Accent Color")
         let accentOpacity = String(localized: "Accent Opacity")
@@ -1104,7 +1167,17 @@ final class ReminderWallpaperPreview: UIViewController {
         let accentColors = colorRow(accent, setting: \.accentColor, colors: palette, opacity: details as? WallpaperSlider)
         accentColorRow = accentColors
         form.add(accent, accentColors)
-        form.add(accentOpacity, details)
+        if daily {
+            let divider = menu(String(localized: "Divider"), id: "wallpaper-daily-divider",
+                               choices: Settings.DailyDivider.allCases.map { ($0, $0.label) },
+                               selected: settings.dailyDivider ?? .diamond) { [weak self] value in
+                self?.change { $0.dailyDivider = value }
+            }
+            form.add(row: ReminderForm.selectorPanel(divider))
+            addTextLayoutControls(to: form)
+        } else {
+            form.add(accentOpacity, details)
+        }
     }
 
     private func addBackgroundControls(to form: ReminderForm) {
@@ -1536,5 +1609,17 @@ extension ReminderWallpaperPreview: UIColorPickerViewControllerDelegate, PHPicke
                 }
             }
         }
+    }
+}
+
+extension ReminderWallpaperPreview: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        do {
+            try DailyWallpaperBlurb.importCSV(from: url)
+            saveSettings(fileChanged: true)
+            reloadDailyBlurb()
+            showControls()
+        } catch { showError(error) }
     }
 }

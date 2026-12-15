@@ -9,7 +9,7 @@ enum DailyWallpaperBlurb {
             switch self {
             case .wordOfDay: return String(localized: "Word of the Day")
             case .facts: return String(localized: "Facts")
-            case .csv: return String(localized: "CSV File")
+            case .csv: return String(localized: "Custom")
             }
         }
     }
@@ -25,7 +25,7 @@ enum DailyWallpaperBlurb {
         var errorDescription: String? {
             switch self {
             case .unavailable: return String(localized: "Couldn’t load today’s wallpaper text. Try again later.")
-            case .missingCSV: return String(localized: "Choose a CSV file in Daily Word.")
+            case .missingCSV: return String(localized: "Choose a file under Content → Custom.")
             case .invalidCSV: return String(localized: "Choose a UTF-8 CSV with one text entry per row. Put quotes around entries with commas or line breaks.")
             }
         }

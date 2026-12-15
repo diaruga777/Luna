@@ -76,6 +76,7 @@ enum ReminderWallpaper {
     enum Content {
         case reminders(String, [Row], total: Int)
         case text(String)
+        case daily(String)
         case image(UIImage)
         case scribble(WallpaperScribble)
         case calendar(CalendarWallpaper)
@@ -181,6 +182,9 @@ enum ReminderWallpaper {
         let text: NSAttributedString?
         if case .text(let note) = content { text = try fittedText(note, in: textBounds, settings: settings) }
         else { text = nil }
+        let daily: DailyLayout?
+        if case .daily(let entry) = content { daily = try DailyLayout(entry, in: textBounds, settings: settings) }
+        else { daily = nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -192,6 +196,10 @@ enum ReminderWallpaper {
             switch content {
             case .reminders(let heading, let rows, let total):
                 drawList(heading, rows: rows, total: total, in: body, context: context, settings: settings)
+            case .daily:
+                drawContentFrame(body, style: noteFrame, context: context) {
+                    daily?.draw(in: textBounds, context: context, settings: settings)
+                }
             case .text:
                 drawContentFrame(body, style: noteFrame, context: context) {
                     text?.draw(with: textBounds, options: textDrawingOptions, context: nil)
@@ -467,7 +475,7 @@ extension ReminderWallpaper {
         case .note, .scribble:
             content = .text("Check in is at 3pm confirmation code ABCDEFG")
         case .wordOfDay:
-            content = .text("06/12: Serendipity\n\nThe joy of finding something wonderful by chance")
+            content = .daily("Serendipity\n\nThe joy of finding something wonderful by chance")
         }
         return render(content, pixels: CGSize(width: 640, height: 1392), settings: settings, lockScreen: true)
     }

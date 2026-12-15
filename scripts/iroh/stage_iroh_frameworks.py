@@ -2,6 +2,7 @@
 """Give Iroh its own module map in each Apple SDK's build directory."""
 from pathlib import Path
 import plistlib
+import os
 import shutil
 import subprocess
 import sys
@@ -28,7 +29,11 @@ for target, platform, sdk in [
             'MinimumOSVersion': '15.0' if sdk == 'macosx' else '17.5',
         }, dest)
     archive = build / target / 'release/libiroh_ffi.a'
-    if sdk == 'iphonesimulator':
+    if sdk == 'macosx' and os.environ.get('LUNA_MAC_UNIVERSAL') == '1':
+        subprocess.run(['lipo', '-create', str(archive),
+                        str(build / 'x86_64-apple-darwin/release/libiroh_ffi.a'),
+                        '-output', str(root / 'Iroh')], check=True)
+    elif sdk == 'iphonesimulator':
         subprocess.run(['lipo', '-create', str(archive),
                         str(build / 'x86_64-apple-ios/release/libiroh_ffi.a'),
                         '-output', str(root / 'Iroh')], check=True)

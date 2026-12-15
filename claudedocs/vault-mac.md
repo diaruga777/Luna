@@ -1,5 +1,33 @@
 # Luna Vault Mac companion (v1 foundation)
 
+## Public downloads
+
+Vault and Music open the system browser at
+`https://github.com/diaruga777/Luna/releases/latest/download/Luna-Mac.dmg`.
+Publish the notarized disk image under that exact name and mark its release
+latest. Other releases marked latest must also include the image.
+
+Run `script/package_luna_mac.sh universal <release-tag>` to build, sign,
+notarize, staple and publish. Omit the tag to keep the result locally. Set
+`LUNA_MAC_SIGNING_IDENTITY` to the Apple Development identity used by the
+installed app and `LUNA_DEVELOPER_ID_IDENTITY` to a Developer ID Application
+identity. The script stages a separate app and never replaces the installed
+one. The `asc` CLI must have access to the Apple Notary API.
+
+The native libraries must include both macOS architectures for a universal
+build. Rebuild `LibTailscale.xcframework` with
+`scripts/build_libtailscale.sh` and the generated Iroh package with
+`scripts/iroh/build_iroh_direct.sh`. The latter requires Rust targets for
+both macOS architectures and the iOS device and simulator targets in the
+script. These builds require substantial free disk space. The script also
+accepts `arm64` or `x86_64` for single-architecture builds. Separate images
+would need distinct asset names and a download page that lets users choose
+their architecture.
+
+The GitHub mark in the download control comes from
+[Simple Icons](https://github.com/simple-icons/simple-icons/blob/develop/icons/github.svg).
+GitHub is a trademark of GitHub, Inc.
+
 The current connected Vault uses the certificate-pinned BEP path described in
 [the pairing repair](vault-pairing-repair.md). The encrypted backend below
 covers legacy credentials created by an earlier Vault connection screen.

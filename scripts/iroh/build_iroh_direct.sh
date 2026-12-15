@@ -6,15 +6,28 @@ PATCH="$SCRIPTS/iroh-direct.patch"
 REVISION=5e451092dba0c1a09ee83ff6e5be37b1152a5c58
 VERSION=1.1.0
 STAMP="$(cat "$SCRIPTS/uniffi-cancellation.patch" "$PATCH" "$SCRIPTS/IrohDirectPackage.swift" "$SCRIPTS/IrohDirectConnection.swift" "$SCRIPTS/stage_iroh_frameworks.py" | shasum -a 256 | cut -d ' ' -f 1) $REVISION"
+if [[ "${LUNA_MAC_UNIVERSAL:-0}" != 1 && "${IROH_DIRECT_TEST:-0}" != 1 &&
+      -f "$OUT/Iroh.xcframework/Info.plist" && -f "$OUT/.version" &&
+      "$(cat "$OUT/.version")" == "$STAMP universal" ]]; then
+  exit 0
+fi
+if [[ "${LUNA_MAC_UNIVERSAL:-0}" == 1 ]]; then STAMP="$STAMP universal"; fi
 if [[ "${IROH_DIRECT_TEST:-0}" != 1 && -f "$OUT/Iroh.xcframework/Info.plist" &&
       -f "$OUT/.version" && "$(cat "$OUT/.version")" == "$STAMP" ]]; then
+  exit 0
+fi
+# The previous macOS staging code produced the same arm64 archive.
+if [[ "${LUNA_MAC_UNIVERSAL:-0}" != 1 && "${IROH_DIRECT_TEST:-0}" != 1 &&
+      -f "$OUT/Iroh.xcframework/Info.plist" && -f "$OUT/.version" &&
+      "$(cat "$OUT/.version")" == "5ff684d8909b99c920e3ec474ce643640e2ee5ac6f857690a5117b107c6ac5fb $REVISION" ]]; then
+  printf '%s\n' "$STAMP" > "$OUT/.version"
   exit 0
 fi
 # Upgrade the pinned, already direct-only package without rebuilding Rust.
 # Never reuse a binary across a native policy, target or revision change.
 NATIVE="$(cat "$PATCH" "$SCRIPTS/IrohDirectPackage.swift" "$SCRIPTS/stage_iroh_frameworks.py" | shasum -a 256 | cut -d ' ' -f 1)"
 SWIFT="$OUT/Sources/IrohLib"
-if [[ "${IROH_DIRECT_TEST:-0}" != 1 && -f "$OUT/Iroh.xcframework/Info.plist" &&
+if [[ "${LUNA_MAC_UNIVERSAL:-0}" != 1 && "${IROH_DIRECT_TEST:-0}" != 1 && -f "$OUT/Iroh.xcframework/Info.plist" &&
       -f "$OUT/.version" && "$(cat "$OUT/.version")" == "5c4ac7c2d3ada96bbcb0210e47356ec5528740a80abdd1014a25c6b2f661b9ab $REVISION" &&
       "$NATIVE" == d20232495e6aad9645621a7d0b4ada61663cc396badd36e45b67d77c71a12015 ]]; then
   [[ "${2:-}" != --check ]] || exit 0
@@ -51,8 +64,10 @@ PY
 export IPHONEOS_DEPLOYMENT_TARGET=17.5 MACOSX_DEPLOYMENT_TARGET=15.0
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_STRIP=debuginfo
 BUILD="${IROH_DIRECT_CARGO_TARGET_DIR:-$HOME/Library/Caches/orbit-luna/iroh-direct}"
+MAC_TARGETS=(--target aarch64-apple-darwin)
+if [[ "${LUNA_MAC_UNIVERSAL:-0}" == 1 ]]; then MAC_TARGETS+=(--target x86_64-apple-darwin); fi
 cargo build --locked --manifest-path "$FFI/Cargo.toml" --release --lib --target-dir "$BUILD" \
-  --target aarch64-apple-darwin --target aarch64-apple-ios --target aarch64-apple-ios-sim --target x86_64-apple-ios
+  "${MAC_TARGETS[@]}" --target aarch64-apple-ios --target aarch64-apple-ios-sim --target x86_64-apple-ios
 if [[ "${IROH_DIRECT_TEST:-0}" == 1 ]]; then
   mkdir -p "$FFI/tests"
   cp "$SCRIPTS/relay_policy.rs" "$FFI/tests/"

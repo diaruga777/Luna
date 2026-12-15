@@ -5,7 +5,7 @@
 # pinned libtailscale revision. Requires a Go toolchain and Xcode.
 #
 # Slices: ios-arm64 (device), ios-arm64_x86_64-simulator (fat — a
-# generic-simulator app build links both architectures), macos-arm64.
+# generic-simulator app build links both architectures), macos-arm64_x86_64.
 # After running, update the commit hash in
 # LunaVaultTailscale/Sources/TailscaleKit/VENDORED.md and re-apply the marked
 # Luna changes to any vendored Swift file upstream touched.
@@ -34,6 +34,13 @@ echo "Building macOS arm64 archive…"
 MACOSX_DEPLOYMENT_TARGET=15.0 CGO_ENABLED=1 \
   CGO_CFLAGS="-mmacos-version-min=15.0" CGO_LDFLAGS="-mmacos-version-min=15.0" \
   go build -ldflags "-w" -buildmode=c-archive -o libtailscale_macos.a
+echo "Building macOS x86_64 archive…"
+MACOSX_DEPLOYMENT_TARGET=15.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 \
+  CGO_CFLAGS="-arch x86_64 -mmacos-version-min=15.0" \
+  CGO_LDFLAGS="-arch x86_64 -mmacos-version-min=15.0" \
+  go build -ldflags "-w" -buildmode=c-archive -o libtailscale_macos_x86_64.a
+mv libtailscale_macos.a libtailscale_macos_arm64.a
+lipo -create libtailscale_macos_arm64.a libtailscale_macos_x86_64.a -output libtailscale_macos.a
 
 SHELL_VERSION="$(cd "$LUNABEP_SOURCES" && go list -m -f '{{.Version}}' github.com/ewhauser/gbash)"
 go get "github.com/ewhauser/gbash@$SHELL_VERSION"

@@ -196,9 +196,12 @@ struct QuickRemindersSnippet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Shortcuts scrolls the snippet above its fixed confirmation buttons.
-            // App Intents cannot encode a nested SwiftUI ScrollView.
-            checklist
+            // Keep the action row outside the list's scroll region so it stays
+            // available while browsing longer reminder lists.
+            ScrollView(.vertical) {
+                checklist
+            }
+            .frame(maxHeight: 360)
             if showAddNew {
                 Button(intent: AddNewQuickReminderIntent(sessionID: sessionID)) {
                     HStack(spacing: 9) {
@@ -214,7 +217,6 @@ struct QuickRemindersSnippet: View {
                 .buttonStyle(.plain)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
         .padding(.leading, 14)
         .padding(.trailing, 22)

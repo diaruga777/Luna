@@ -52,8 +52,10 @@ final class VaultVisualFlowTests: XCTestCase {
                 let controls = views(in: try XCTUnwrap(controller.tableView.tableHeaderView))
                 let download = try XCTUnwrap(controls.first { $0.accessibilityIdentifier == "luna.mac.download" } as? UIButton)
                 XCTAssertEqual(download.configuration?.title, "get Luna Mac")
-                XCTAssertNotNil(download.configuration?.image)
-                XCTAssertNotNil(controls.first { $0.accessibilityIdentifier == "luna.mac.download.share" } as? UIButton)
+                XCTAssertEqual(download.configuration?.image?.size, CGSize(width: 20, height: 20))
+                let share = try XCTUnwrap(controls.first { $0.accessibilityIdentifier == "luna.mac.download.share" } as? UIButton)
+                XCTAssertEqual(share.constraints.first { $0.firstAttribute == .width }?.constant, 44)
+                XCTAssertEqual(share.constraints.first { $0.firstAttribute == .height }?.constant, 44)
             }
         }
     }

@@ -240,21 +240,37 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
     }
     private func downloadControls() -> UIView {
         let download = UIButton(type: .system)
-        var configuration = UIButton.Configuration.tinted()
+        download.tintColor = .label
+        var configuration = UIButton.Configuration.filled()
+        configuration.baseForegroundColor = .label
+        configuration.background.backgroundColor = .secondarySystemFill
         configuration.title = "get Luna Mac"
-        configuration.image = UIImage(named: "GitHub", in: .module, compatibleWith: nil)?
-            .withRenderingMode(.alwaysTemplate)
+        if let mark = UIImage(named: "GitHub", in: .module, compatibleWith: nil) {
+            let size = CGSize(width: 20, height: 20)
+            configuration.image = UIGraphicsImageRenderer(size: size).image { _ in
+                mark.draw(in: CGRect(origin: .zero, size: size))
+            }.withRenderingMode(.alwaysTemplate)
+        }
         configuration.imagePadding = 8
         configuration.cornerStyle = .capsule
         download.configuration = configuration
+        download.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         download.accessibilityIdentifier = "luna.mac.download"
         download.addAction(UIAction { _ in UIApplication.shared.open(LunaMacDownload.url) }, for: .primaryActionTriggered)
 
         let share = UIButton(type: .system)
-        var shareConfiguration = UIButton.Configuration.tinted()
-        shareConfiguration.image = UIImage(systemName: "square.and.arrow.up")
+        share.tintColor = .label
+        var shareConfiguration = UIButton.Configuration.filled()
+        shareConfiguration.baseForegroundColor = .label
+        shareConfiguration.background.backgroundColor = .secondarySystemFill
+        shareConfiguration.image = UIImage(systemName: "square.and.arrow.up",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
         shareConfiguration.cornerStyle = .capsule
         share.configuration = shareConfiguration
+        NSLayoutConstraint.activate([
+            share.widthAnchor.constraint(equalToConstant: 44),
+            share.heightAnchor.constraint(equalToConstant: 44)
+        ])
         share.accessibilityLabel = "Share Luna Mac download"
         share.accessibilityIdentifier = "luna.mac.download.share"
         share.addAction(UIAction { [weak self, weak share] _ in
@@ -266,6 +282,7 @@ public final class LunaMacConnectionViewController: UITableViewController, UITex
         }, for: .primaryActionTriggered)
         let controls = UIStackView(arrangedSubviews: [download, share])
         controls.axis = .horizontal
+        controls.alignment = .center
         controls.spacing = 8
         controls.distribution = .fill
         share.setContentHuggingPriority(.required, for: .horizontal)

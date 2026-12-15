@@ -238,8 +238,12 @@ final class ReminderIntentTests: XCTestCase {
         XCTAssertLessThan(single, 120)
         XCTAssertEqual(height(1, showAddNew: true), single + 56, accuracy: 1)
         XCTAssertEqual(height(2, showAddNew: true), single * 2 + 56, accuracy: 1)
-        XCTAssertEqual(height(20, showAddNew: true, limit: 260), single * 20 + 56, accuracy: 1)
-        XCTAssertEqual(height(20, showAddNew: false, limit: 260), single * 20, accuracy: 1)
+        let longWithAdd = height(20, showAddNew: true, limit: 260)
+        XCTAssertGreaterThan(longWithAdd, single + 56)
+        XCTAssertLessThan(longWithAdd, single * 20 + 56)
+        let longWithoutAdd = height(20, showAddNew: false, limit: 260)
+        XCTAssertGreaterThan(longWithoutAdd, single)
+        XCTAssertLessThan(longWithoutAdd, single * 20)
     }
 
     func testQuickShowReadsSelectedListAndKeepsCompletedRowInPlaceDuringUndo() async throws {

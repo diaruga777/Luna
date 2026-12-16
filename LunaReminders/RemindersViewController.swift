@@ -77,6 +77,14 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         item.accessibilityIdentifier = "cancel-new-reminder"
         return item
     }()
+    private lazy var inlineSaveButton: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: UIImage(systemName: "checkmark.circle.fill"),
+                                   primaryAction: UIAction { [weak self] _ in self?.finishInlineEditing() })
+        item.accessibilityLabel = String(localized: "Save Reminder")
+        item.accessibilityIdentifier = "save-inline-reminder"
+        item.tintColor = .systemBlue
+        return item
+    }()
     private var all: [EKReminder] = []
     private enum GroupID: Hashable {
         case workspace, section(String), aisle(ReminderGroceryAisle), unsectioned
@@ -379,7 +387,7 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
         inlineEdit = edit
         inlineEditor.setTagEntryVisible(false)
         inlineEditor.titleField.text = edit.reminder.title ?? ""
-        inlineEditor.titleField.returnKeyType = edit.id == nil ? .next : .done
+        inlineEditor.titleField.returnKeyType = .default
         inlineEditor.setCompleted(edit.id.flatMap { pendingCompletions[$0]?.completed } ?? edit.reminder.isCompleted)
         inlineEditor.completionButton.isEnabled = !inlineTitle.isEmpty
         wantsInlineFocus = !inlineEditor.titleField.isFirstResponder
@@ -1113,10 +1121,14 @@ final class RemindersViewController: UIViewController, UIGestureRecognizerDelega
             updateSelectionMenu()
             return
         }
-        let searchController = authorized ? search : nil
+        let isEditingReminder = inlineEdit != nil
+        let searchController = authorized && !isEditingReminder ? search : nil
         if navigationItem.searchController !== searchController { navigationItem.searchController = searchController }
         if let options = navigationItem.rightBarButtonItems?.last {
-            let items = hasDraft ? [cancelDraftButton, options] : [options]
+            inlineSaveButton.isEnabled = !inlineTitle.isEmpty && !isFinishingInline
+            let items: [UIBarButtonItem] = isEditingReminder
+                ? [inlineSaveButton, options]
+                : (hasDraft ? [cancelDraftButton, options] : [options])
             if navigationItem.rightBarButtonItems != items {
                 navigationItem.setRightBarButtonItems(items, animated: false)
             }

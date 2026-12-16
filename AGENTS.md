@@ -61,8 +61,7 @@ See `claudedocs/saves.md`. Keep feature docs in `claudedocs/` current.
 
 **Targets.** `LunaReader` links `LunaKit` and embeds its own Share, Action, Safari
 extensions. `LunaTests` hosts on Luna Reader. Vault, Music,
-Keyboard, Writer and Reminders remain independent. Dev uses Xcode 27 beta; archive/upload
-uses stable Xcode 26.2. Preserve the existing handmade Action extension icons.
+Keyboard, Writer and Reminders remain independent. Use stable Xcode 27.2 for development, archives, and App Store uploads. Preserve the existing handmade Action extension icons.
 
 **Luna Mac signing.** `script/build_and_run.sh` stages and signs the
 `LunaVaultMacCompanion` app. Its default is ad-hoc signing, which changes the

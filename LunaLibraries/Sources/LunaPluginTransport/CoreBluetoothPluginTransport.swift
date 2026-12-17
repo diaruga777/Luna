@@ -239,9 +239,14 @@ public final class CoreBluetoothPluginTransport: NSObject, PluginBluetoothTransp
         queue.async { [self] in
             defer { completion() }
             guard let manager else { return }
-            manager.stopScan()
-            for peripheral in peripherals.values { manager.cancelPeripheralConnection(peripheral) }
-            for peripheral in standing.values { manager.cancelPeripheralConnection(peripheral) }
+            // Missing accessory access is reported as poweredOff. CoreBluetooth
+            // rejects scan and cancellation commands in that state.
+            if manager.state == .poweredOn {
+                manager.stopScan()
+                for peripheral in peripherals.values { manager.cancelPeripheralConnection(peripheral) }
+                for peripheral in standing.values { manager.cancelPeripheralConnection(peripheral) }
+            }
+            parkedConnects.removeAll()
             standing = [:]
             peripherals = [:]
             characteristics = [:]

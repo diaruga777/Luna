@@ -286,6 +286,67 @@ final class PluginBluetoothCenterTests: XCTestCase {
             ["connect(\(device.id))", "startScan(\(serviceUUID))"])
     }
 
+    // MARK: - Lost system authorization
+
+    @MainActor
+    func testRecoveryRequiresEnabledSavedDeviceAndConfirmedMissingAccess() async throws {
+        let center = makeCenter(settingFields: [
+            PluginSettingField(key: "enabled", type: .toggle, label: "On")
+        ])
+        let store = PluginPairedDeviceStore(store: kv)
+        try kv.setValueJSON("true", pluginID: pluginID, key: "enabled")
+        try await center.restoreAccessoryAccess(displayName: "Reader")
+        store.add(device, pluginID: pluginID, settingKey: "device")
+        maker.transport.state = .poweredOff
+        maker.pairing.authorizedIDs = [device.id]
+        try await center.restoreAccessoryAccess(displayName: "Reader")
+        maker.pairing.authorizedIDs = nil
+        try await center.restoreAccessoryAccess(displayName: "Reader")
+        maker.pairing.authorizedIDs = []
+        try kv.setValueJSON("false", pluginID: pluginID, key: "enabled")
+        try await center.restoreAccessoryAccess(displayName: "Reader")
+        XCTAssertTrue(maker.transport.calls.isEmpty)
+    }
+
+    @MainActor
+    func testCancelledAndFailedRecoveryKeepPairingAndRebuildRadio() async throws {
+        let center = makeCenter()
+        let store = PluginPairedDeviceStore(store: kv)
+        store.add(device, pluginID: pluginID, settingKey: "device")
+        try await center.restoreAccessoryAccess(displayName: "Reader")
+        maker.pairing.answer = .failure(PluginTransportError(code: "test", message: "failed"))
+        do {
+            try await center.restoreAccessoryAccess(displayName: "Reader")
+            XCTFail("picker failure was lost")
+        } catch let error as PluginTransportError {
+            XCTAssertEqual(error.code, "test")
+        }
+        XCTAssertEqual(maker.transport.calls, ["release", "showPicker", "rebuild", "release", "showPicker", "rebuild"])
+        XCTAssertEqual(store.devices(pluginID: pluginID), [device])
+        XCTAssertTrue(maker.pairing.removedAccessories.isEmpty)
+    }
+
+    @MainActor
+    func testRestoringAccessRearmsStandingConnectAndRunsTheNormalSweep() async throws {
+        let center = makeCenter()
+        let store = PluginPairedDeviceStore(store: kv)
+        store.add(PluginBluetoothDevice(id: "stale", name: nil, serviceUUIDs: []),
+                  pluginID: pluginID, settingKey: "device")
+        maker.transport.state = .poweredOff
+        center.start()
+        maker.pairing.answer = .success(device)
+        try await center.restoreAccessoryAccess(displayName: "Reader")
+        XCTAssertEqual(store.devices(pluginID: pluginID), [device])
+        XCTAssertEqual(maker.transport.calls, ["release", "showPicker", "rebuild"])
+        maker.transport.state = .poweredOn
+        center.bluetoothTransportDidChangeState(.poweredOn)
+        XCTAssertEqual(Array(maker.transport.calls.suffix(2)), ["connect(\(device.id))", "startScan(\(serviceUUID))"])
+        maker.transport.fireConnect(device)
+        waitUntil("state and connected hooks") { self.invoker.hooks.count == 2 }
+        maker.transport.fireDisconnect(device)
+        XCTAssertEqual(Array(maker.transport.calls.suffix(2)), ["connect(\(device.id))", "startScan(\(serviceUUID))"])
+    }
+
     // MARK: - Pairing
 
     /// The picker cannot appear while the process holds any live CBManager

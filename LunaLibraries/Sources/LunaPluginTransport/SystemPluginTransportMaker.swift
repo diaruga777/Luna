@@ -83,6 +83,19 @@ public final class AccessorySetupKitPairing: PluginAccessoryPairing {
         }
     }
 
+    @MainActor
+    public func authorizedBluetoothIDs() async -> Set<String>? {
+        await withCheckedContinuation { continuation in
+            awaitActivation { [self] in
+                guard isActivated else { return continuation.resume(returning: nil) }
+                let ids = activatedSession().accessories.compactMap { accessory in
+                    accessory.state == .authorized ? accessory.bluetoothIdentifier?.uuidString : nil
+                }
+                continuation.resume(returning: Set(ids))
+            }
+        }
+    }
+
     public func showPicker(
         serviceUUIDs: [String], displayName: String,
         completion: @escaping (Result<PluginBluetoothDevice?, PluginTransportError>) -> Void
@@ -93,6 +106,14 @@ public final class AccessorySetupKitPairing: PluginAccessoryPairing {
         }
         let descriptor = ASDiscoveryDescriptor()
         descriptor.bluetoothServiceUUID = first
+        // Reader declares one service and one over-the-air name. Use the
+        // advertised name, not the localized picker or plugin display name.
+        if let services = Bundle.main.object(forInfoDictionaryKey: "NSAccessorySetupBluetoothServices") as? [String],
+           services.count == 1, CoreBluetoothPluginTransport.uuid(from: services[0]) == first,
+           let names = Bundle.main.object(forInfoDictionaryKey: "NSAccessorySetupBluetoothNames") as? [String],
+           names.count == 1 {
+            descriptor.bluetoothNameSubstring = names[0]
+        }
         let item = ASPickerDisplayItem(
             name: displayName,
             productImage: UIImage(systemName: "dot.radiowaves.left.and.right") ?? UIImage(),
@@ -102,13 +123,17 @@ public final class AccessorySetupKitPairing: PluginAccessoryPairing {
         latchLock.unlock()
         Task { @MainActor [self] in
             do {
-                try await activatedSession().showPicker(for: [item])
-                // A selection arrives through `.accessoryAdded`; a dismissed
-                // picker reports nothing at all. Answer nil shortly after, so
-                // the caller is never left waiting on a picker that is gone.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
-                    settle(.success(nil))
+                let session = activatedSession()
+                if #available(iOS 26.0, *) {
+                    // Leave time to wake the reader and start a second sync
+                    // window without having to restart discovery on the phone.
+                    let settings = ASPickerDisplaySettings()
+                    settings.discoveryTimeout = .medium
+                    session.pickerDisplaySettings = settings
                 }
+                try await session.showPicker(for: [item])
+                // The user may still be choosing. Only an accessory event
+                // or actual dismissal should end the picker operation.
             } catch {
                 settle(.failure(.unavailable("\(error)")))
             }
@@ -121,7 +146,7 @@ public final class AccessorySetupKitPairing: PluginAccessoryPairing {
             guard !accessories.isEmpty else { return completion() }
             Task { @MainActor [self] in
                 for accessory in accessories {
-                    try? await activatedSession().removeAccessory(accessory)
+                    try? await self.activatedSession().removeAccessory(accessory)
                 }
                 completion()
             }
@@ -135,7 +160,7 @@ public final class AccessorySetupKitPairing: PluginAccessoryPairing {
             }
             guard let match else { return completion() }
             Task { @MainActor [self] in
-                try? await activatedSession().removeAccessory(match)
+                try? await self.activatedSession().removeAccessory(match)
                 completion()
             }
         }
@@ -143,6 +168,12 @@ public final class AccessorySetupKitPairing: PluginAccessoryPairing {
 
     private func handle(_ event: ASAccessoryEvent) {
         if event.eventType == .activated { isActivated = true }
+        if event.eventType == .pickerDidDismiss { settle(.success(nil)) }
+        if event.eventType == .invalidated {
+            isActivated = false
+            session = nil
+            settle(.failure(.unavailable("the accessory session ended")))
+        }
         guard event.eventType == .accessoryAdded,
               let accessory = event.accessory,
               let identifier = accessory.bluetoothIdentifier

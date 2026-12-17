@@ -39,6 +39,16 @@ public final class PluginPairedDeviceStore: @unchecked Sendable {
         var devices = self.devices(pluginID: pluginID).filter { $0.id != device.id }
         devices.append(device)
         write(devices, pluginID: pluginID)
+        updateLabel(device, pluginID: pluginID, settingKey: settingKey)
+    }
+
+    /// A fresh system grant supersedes the now-inaccessible identifiers.
+    func replace(_ device: PluginBluetoothDevice, pluginID: String, settingKey: String?) {
+        write([device], pluginID: pluginID)
+        updateLabel(device, pluginID: pluginID, settingKey: settingKey)
+    }
+
+    private func updateLabel(_ device: PluginBluetoothDevice, pluginID: String, settingKey: String?) {
         guard let settingKey else { return }
         let label = device.name ?? device.id
         try? PluginPlatformServices.settings?.setValueJSON(

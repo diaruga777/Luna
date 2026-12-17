@@ -236,6 +236,7 @@ final class FakeXteinkReaderTransport: PluginBluetoothTransporting, @unchecked S
 /// plugin asked for the picker at all.
 final class FakeXteinkAccessoryPairing: PluginAccessoryPairing, @unchecked Sendable {
     private let lock = NSLock()
+    func authorizedBluetoothIDs() async -> Set<String>? { [] }
     private(set) var pickerRequests = 0
     private(set) var removedAccessories: [String] = []
 

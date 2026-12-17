@@ -150,6 +150,9 @@ public protocol PluginBluetoothTransporting: AnyObject {
 /// The system pairing step, as a protocol so the pair flow is testable without
 /// AccessorySetupKit's picker.
 public protocol PluginAccessoryPairing: AnyObject {
+    /// nil means the system has not yet returned a reliable list.
+    @MainActor func authorizedBluetoothIDs() async -> Set<String>?
+
     /// Shows the system picker scoped to `serviceUUIDs`. Answers nil when the
     /// user dismissed it without choosing.
     func showPicker(

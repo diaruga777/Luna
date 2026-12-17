@@ -22,6 +22,10 @@
 	<array>
 		<string>Bluetooth</string>
 	</array>
+	<key>NSAccessorySetupBluetoothNames</key>
+	<array>
+		<string>Luna X3</string>
+	</array>
 	<key>NSAccessorySetupBluetoothServices</key>
 	<array>
 		<string>6F9F0A00-9B1D-4D1F-9F53-5B6B8B3D0F10</string>

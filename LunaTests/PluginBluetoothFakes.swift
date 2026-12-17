@@ -141,6 +141,9 @@ final class FakePluginBluetoothTransport: PluginBluetoothTransporting, @unchecke
 /// own call list so the pair flow's ORDER is one sequence.
 final class FakePluginAccessoryPairing: PluginAccessoryPairing, @unchecked Sendable {
 
+    var authorizedIDs: Set<String>? = []
+    func authorizedBluetoothIDs() async -> Set<String>? { authorizedIDs }
+
     var answer: Result<PluginBluetoothDevice?, PluginTransportError> = .success(nil)
     private let transport: FakePluginBluetoothTransport
     private let lock = NSLock()

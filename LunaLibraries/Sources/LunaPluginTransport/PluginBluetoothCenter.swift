@@ -4,9 +4,11 @@
 //
 
 import Foundation
+import LunaAppConfig
 import LunaPluginKit
 import LunaPluginRuntime
 import LunaStorage
+import os
 
 /// One `onBluetooth` event, as the hook's argument (§10.1).
 struct PluginBluetoothEvent: Encodable {
@@ -55,6 +57,7 @@ public final class PluginBluetoothCenter: PluginBluetoothTransportDelegate {
     /// and nested exports. Match the reader's ten-minute window cap.
     public static let rendezvousTimeout: TimeInterval = 600
 
+    private let logger = Logger(subsystem: LunaLogging.subsystem, category: "pluginBluetooth")
     public let pluginID: String
 
     private let declaration: PluginBluetoothDeclaration
@@ -225,6 +228,46 @@ public final class PluginBluetoothCenter: PluginBluetoothTransportDelegate {
         }
     }
 
+    /// AccessorySetupKit can forget an authorization while the app still has
+    /// the device and its credential. CoreBluetooth then looks powered off.
+    /// Never infer lost access from power state or an unactivated session.
+    @MainActor
+    public func needsAccessoryAccess() async -> Bool {
+        guard isPermittedToStart, let pairing, liveSession == nil,
+              !pairedDevices.devices(pluginID: pluginID).isEmpty,
+              let authorized = await pairing.authorizedBluetoothIDs()
+        else { return false }
+        return authorized.isEmpty && isPermittedToStart && liveSession == nil
+    }
+
+    @MainActor private var restoringAccess = false
+
+    /// Restore only iOS access. The next connection must run the normal
+    /// authenticated sweep, not a first-use hello that replaces the secret.
+    @MainActor
+    public func restoreAccessoryAccess(displayName: String) async throws {
+        guard !restoringAccess, let pairing else { return }
+        restoringAccess = true
+        defer { restoringAccess = false }
+        guard await needsAccessoryAccess() else { return }
+        let radio = radio()
+        await withCheckedContinuation { continuation in
+            radio.releaseForAccessoryPicker { continuation.resume() }
+        }
+        let result = await withCheckedContinuation { continuation in
+            pairing.showPicker(serviceUUIDs: declaration.services, displayName: displayName) {
+                continuation.resume(returning: $0)
+            }
+        }
+        radio.rebuildAfterAccessoryPicker()
+        guard let device = try result.get(), isPermittedToStart else { return }
+        // A newly authorized peripheral can have a new system identifier.
+        // Retain the old row until selection succeeds, including on cancel.
+        logger.notice("Bluetooth accessory access restored")
+        pairedDevices.replace(device, pluginID: pluginID, settingKey: pairedDeviceSettingKey)
+        start()
+    }
+
     /// Runs the system pairing picker, tearing the transport down around it.
     ///
     /// `ASAccessorySession.showPicker` fails with ASErrorDomain 550 while the
@@ -302,6 +345,8 @@ public final class PluginBluetoothCenter: PluginBluetoothTransportDelegate {
     // MARK: - PluginBluetoothTransportDelegate
 
     public func bluetoothTransportDidChangeState(_ state: PluginBluetoothState) {
+        logger.notice("Bluetooth state \(state.rawValue, privacy: .public)")
+        PluginDiagnostics.shared.record("Bluetooth state: " + state.rawValue, pluginID: pluginID)
         dispatch(.stateChanged(state))
         lock.lock()
         let started = isStarted
@@ -313,6 +358,7 @@ public final class PluginBluetoothCenter: PluginBluetoothTransportDelegate {
         _ device: PluginBluetoothDevice, restored: Bool
     ) {
         let radio = radio()
+        logger.notice("Bluetooth connected, restored=\(restored)")
         radio.stopScan()
         let session = PluginBluetoothSession(
             device: device, transport: radio, queue: queue)

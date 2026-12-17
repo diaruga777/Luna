@@ -40,16 +40,15 @@ final class PluginPlatformBootTests: XCTestCase {
           "name": "Boot Fixture",
           "version": "1.0.0",
           "api": 1,
-          "produces": ["media"],
+          "produces": ["article"],
           "match": { "hosts": ["boot.example.com"] },
           "priority": 100
         }
         */
         luna.register({
-            classify({ url }) { return { kind: "media", itemId: "one" }; },
+            classify({ url }) { return { kind: "article" }; },
             async ingest({ url }) {
-                return { kind: "media", assets: [
-                    { url: "https://cdn.example.com/one.mp4", type: "video" }] };
+                return { kind: "article", title: "One", html: "<p>Test body</p>" };
             }
         });
         """
@@ -140,7 +139,7 @@ final class PluginPlatformBootTests: XCTestCase {
     }
 
     /// The stage the install leaves behind runs the runtime the install built:
-    /// the fixture plugin claims its host and answers a media Model.
+    /// the fixture plugin claims its host and answers an article Model.
     func testTheInstalledStageRunsTheLoadedPlugin() async throws {
         try install()
         let stage = try XCTUnwrap(IngestPipeline.pluginStage)

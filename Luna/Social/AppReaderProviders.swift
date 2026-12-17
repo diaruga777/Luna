@@ -9,6 +9,7 @@ import LunaModels
 import LunaDesignSystem
 import LunaReaderUI
 import LunaSend
+import LunaPluginTransport
 import LunaStorage
 import UIKit
 
@@ -93,9 +94,8 @@ public final class AppReaderShareProvider: ReaderShareProviding {
         for item: SavedItem?, isArticle: Bool, from presenter: UIViewController
     ) -> [ReaderShareSheet.Row] {
         guard let item, isArticle, item.state == .ready else { return [] }
-        // Gives the rendezvous a chance to be live before the row below reads
-        // `isRendezvousActive` for its dot.
-        XteinkBLECentral.shared.beginRendezvousScan()
+        let live = PluginTransportComposition.centers?.existingCenter(
+            pluginID: PluginTransportComposition.xteinkPluginID)?.liveSession?.isLive == true
         return ArticleSendCoordinator.shared.configuredDestinations()
             .filter { PluginFeatureAvailability.isDestinationAvailable($0.id) }
             .map { destination in
@@ -104,9 +104,7 @@ public final class AppReaderShareProvider: ReaderShareProviding {
                 title: L10n.string(
                     "Sharing_readerShareSheet_sendToDestination", destination.displayName),
                 systemImage: isXteink ? "books.vertical" : "book.closed",
-                statusDotColor: isXteink
-                    ? (XteinkBLECentral.shared.isRendezvousActive ? .systemGreen : .tertiaryLabel)
-                    : nil
+                statusDotColor: isXteink ? (live ? .systemGreen : .tertiaryLabel) : nil
             ) { [weak presenter] in
                 // Xteink is enqueue-only: the device collects queued sends only
                 // when the reader opens a sync window, so there is nothing to

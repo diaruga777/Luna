@@ -113,7 +113,10 @@ public struct SystemXteinkTransferNotifier: XteinkTransferNotifying {
 /// for an active BLE rendezvous. Large files ask the reader for Wi-Fi details;
 /// the reader itself may have selected its remembered STA before it created AP.
 public final class XteinkCrossPointTransferRouter {
-    private let ble: any XteinkBLETransporting
+    // Constructing the coordinator also constructs its fallback destinations.
+    // Only an actual Swift transfer should open a second CoreBluetooth manager.
+    private let injectedBLE: (any XteinkBLETransporting)?
+    private var ble: any XteinkBLETransporting { injectedBLE ?? XteinkBLECentral.shared }
     private let wifi: any XteinkWiFiJoining
     private let uploader: any XteinkHTTPUploading
     private let notifier: any XteinkTransferNotifying
@@ -122,7 +125,7 @@ public final class XteinkCrossPointTransferRouter {
     private let uploadRetryPause: TimeInterval
 
     public init(
-        ble: any XteinkBLETransporting = XteinkBLECentral.shared,
+        ble: (any XteinkBLETransporting)? = nil,
         wifi: any XteinkWiFiJoining = SystemXteinkWiFiJoiner(),
         uploader: any XteinkHTTPUploading = XteinkCrossPointClient(),
         notifier: any XteinkTransferNotifying = SystemXteinkTransferNotifier(),
@@ -130,7 +133,7 @@ public final class XteinkCrossPointTransferRouter {
         policy: XteinkTransferSizePolicy = XteinkTransferSizePolicy(),
         uploadRetryPause: TimeInterval = 2
     ) {
-        self.ble = ble; self.wifi = wifi; self.uploader = uploader
+        self.injectedBLE = ble; self.wifi = wifi; self.uploader = uploader
         self.notifier = notifier
         self.isForeground = isForeground; self.policy = policy
         self.uploadRetryPause = uploadRetryPause

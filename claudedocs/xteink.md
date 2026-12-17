@@ -20,7 +20,7 @@ share-row send is **enqueue-only** (below); the reader is what opens the
 window. A window opens from the reader's HOME-menu **Luna Sync** row
 (manual, shows overall progress) or first-time pairing. Finishing a book
 persists its read state locally without opening a BLE window. The **X3 firmware
-fork** also wakes from deep sleep twice a day to open a headless automatic
+fork** also wakes from deep sleep every four hours to open a headless automatic
 sync window; the plugin build does not. Over-sized books escalate to
 CrossPoint Wi-Fi inside that same window.
 
@@ -43,11 +43,11 @@ sweep. `XteinkDestination.send` calls `router.send` (the in-window transport
 below) directly: if no rendezvous is active it throws `.unavailable` →
 `XteinkRendezvousUnavailableError` instantly, and the coordinator leaves the
 item `.queued` at no retry cost. Delivery happens exclusively when the reader
-opens a window and Luna's `.xteinkRendezvousReady` sweep runs (see
-"Rendezvous-ready sweep" below). `beginRendezvousScan()` still runs
-passively at row-build time and at launch/foreground — the background scan
-has to stay warm for a device-initiated rendezvous to have a central to
-connect to.
+opens a window. In Reader the plugin's `onBluetooth` hook runs the sweep.
+The app starts the plugin scan and standing connection on launch and foreground.
+Constructing the fallback Swift destination or building a share menu must
+leave `XteinkBLECentral` dormant. A second manager could take the link or
+prevent AccessorySetupKit from opening its picker.
 
 Bluetooth restoration launches install the services and reopen their central
 managers directly from `didFinishLaunching`, before any display-frame or
@@ -56,6 +56,29 @@ for an already-connected restored peripheral once the manager is powered on;
 such a link does not produce another `didConnect` callback. Disconnected links
 reconnect, and pending links retain their existing callbacks. This applies to
 ordinary iOS termination; iOS does not relaunch a force-quit Luna for BLE.
+
+## Recovering lost Bluetooth access
+
+The saved reader ID and shared credential can outlive iOS authorization.
+CoreBluetooth can report `poweredOff` in that state even when Bluetooth is on.
+An X3 manual window then ends with `result=no_phone` and `connected=0`.
+Check the activated AccessorySetupKit session before drawing a conclusion.
+A real power-off, a session still activating, and disabled sync should never
+by themselves cause a pairing reset.
+
+When the Xteink plugin is enabled and configured but iOS has no authorized
+Bluetooth accessories, Reader offers **Reconnect Xteink** once per app run
+in an active scene. The reader row in the plugin's settings also offers
+**Reconnect**. Tap **Continue**, start **Luna Sync** on the existing X3 and
+choose it in the picker. The picker looks for the service UUID and the
+advertised name `Luna X3`. The two-minute search allows another manual window
+if the first expires.
+
+This path restores iOS access only. It keeps the pairing secret and queued
+sends, replaces stale peripheral identifiers after selection, and resumes the
+normal HMAC sweep and standing connect. Cancellation or a picker error
+rebuilds the radio and leaves the saved pairing alone. **Pair Luna** is for
+setting up a new pairing. No prompt runs on background restoration launches.
 
 ## CrossPoint X3 transport
 
@@ -455,23 +478,10 @@ window, which drives the same trigger and queue sweep.
 
 ## UI
 
-- **Settings → Xteink** (`Luna/Settings/XteinkSettingsScreen.swift`, reached
-  from `KindWiring+Reader` only; central Luna shows the plugin's own settings
-  screen under Settings → Plugins instead): enable switch,
-  AccessorySetupKit pairing (above), Auto-Send by Source
-  (`AutoSendBySourceScreen`, already destination-generic), and Unpair (shown
-  once paired). There is no phone-side "transfer now" row — it contradicted
-  the device-initiated model and was removed.
-- **Share menu row**: `AppReaderShareProvider.ereaderRows` adds a "Send to
-  Xteink" row (`books.vertical`) between the email row and the export
-  submenu, gated on `XteinkSendSettings.isEnabled` and the article being
-  `.ready`. Its `ReaderShareSheet.Row.statusDotColor` shows a small green dot
-  while `XteinkBLECentral.isRendezvousActive` and an unlit (`.tertiaryLabel`)
-  dot otherwise — `beginRendezvousScan()` runs at row-build time so the state
-  has a chance to be current. The native `UIMenu` presentation of the same
-  rows has no dot; only the sheet fallback draws it. A tap shows the "Queued
-  for Xteink" toast and fires the send with no completion alert (enqueue-only,
-  above); Kindle/other destinations still await and show a still-queued alert.
+- **Settings → Plugins → Xteink** uses the plugin detail screen for the
+  enable switch, pairing, access recovery, Auto-Send by Source and Unpair.
+- **Share menu** queues the send. The fallback sheet reads the plugin's
+  live session for its connection dot without creating a Bluetooth manager.
 - `NSBluetoothAlwaysUsageDescription`, `bluetooth-central`, and the Hotspot
   Configuration entitlement are enabled only for the article-capable apps.
 

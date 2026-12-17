@@ -356,6 +356,36 @@ final class PluginDetailScreenTests: XCTestCase {
         XCTAssertEqual(invoker.argumentJSON.last, "{\"action\":\"unpair\",\"key\":\"device\"}")
     }
 
+    func testSavedReaderWithMissingAccessOffersRecoveryInsteadOfRemovingPairing() {
+        let previous = PluginDetailScreen.accessoryRecovery
+        defer { PluginDetailScreen.accessoryRecovery = previous }
+        var requested = false
+        PluginDetailScreen.accessoryRecovery = { _ in
+            UIAction(title: "Reconnect") { _ in requested = true }
+        }
+        let listing = PluginListing(
+            summary: summary(isBundled: true), description: nil, status: .enabled,
+            capabilities: [.bluetooth], runsInBackground: true,
+            settings: [field(key: "device", type: .pairedDevice)])
+        let settings = FakePluginSettingsStore()
+        settings.setString("Xteink X3", pluginID: listing.summary.id, key: "device")
+        let catalog = FakeCatalog([listing])
+        catalog.allowsManagement = false
+        let invoker = FakeInvoker()
+        let screen = PluginDetailScreen(
+            listing: listing, catalog: catalog, settingsStore: settings, invoker: invoker)
+        _ = UITestSupport.host(screen)
+        screen.viewDidAppear(false)
+        func button() -> UIButton? {
+            screen.tableView(screen.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
+                .accessoryView as? UIButton
+        }
+        pollUntil { button()?.configuration?.title == "Reconnect" }
+        button()?.sendActions(for: .touchUpInside)
+        XCTAssertTrue(requested)
+        XCTAssertTrue(invoker.invocations.isEmpty)
+    }
+
     /// Picking an option pops back to this screen, which must show what was
     /// picked rather than the value it had on the way in.
     func testPickingAChoiceRedrawsTheRowWithTheNewValue() {

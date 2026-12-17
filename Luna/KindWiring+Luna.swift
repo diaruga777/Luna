@@ -134,6 +134,14 @@ enum KindWiring {
     @MainActor
     private static func installPluginAppWitnesses(migrateLegacySettings: Bool = true) {
         PluginUIComposition.installAppWitnesses()
+        PluginDetailScreen.accessoryRecovery = { id in
+            guard id == PluginTransportComposition.xteinkPluginID,
+                  let center = PluginTransportComposition.centers?.existingCenter(pluginID: id),
+                  await center.needsAccessoryAccess() else { return nil }
+            return UIAction(title: L10n.string("Settings_xteink_reconnect")) { _ in
+                Task { @MainActor in await offerXteinkRecovery(requested: true) }
+            }
+        }
         // The export tier reads the runtime the call above built, so it comes
         // after it. It also retires the Swift destinations its plugins take
         // over — `KindleDestination` is the Kindle plugin's now.
@@ -369,13 +377,49 @@ enum KindWiring {
         // Xteink is a bundled PLUGIN in this app: `xteink.js` owns the
         // rendezvous sweep, the transfer and the settings screen, and its
         // `luna.bluetooth` center opens the standing connect a short wake
-        // window needs. Luna Reader keeps the Swift path (`KindWiring+Reader`)
-        // and the two exclude each other through the service lock.
+        // window needs. Keep the legacy Swift central dormant.
         if !didMigrateTransport {
             PluginTransportComposition.install()
             didMigrateTransport = true
         }
         PluginTransportComposition.appDidLaunch()
+    }
+
+    @MainActor private static var offeredXteinkRecovery = false
+
+    /// Ask only in an active scene. Bluetooth restoration launches must
+    /// never interrupt the user or wait for the system picker.
+    @MainActor
+    static func offerXteinkRecovery(requested: Bool = false) async {
+        let id = PluginTransportComposition.xteinkPluginID
+        guard requested || !offeredXteinkRecovery,
+              let center = PluginTransportComposition.centers?.existingCenter(pluginID: id),
+              await center.needsAccessoryAccess(),
+              requested || !offeredXteinkRecovery, UIApplication.shared.applicationState == .active,
+              let presenter = PluginTopPresenter.current(), presenter.viewIfLoaded?.window != nil,
+              !(presenter is UIAlertController) else { return }
+        offeredXteinkRecovery = true
+        SharedDiagnosticLog.record("Saved reader has no iOS accessory authorization", category: "xteink")
+        let alert = UIAlertController(
+            title: L10n.string("Settings_xteink_reconnectTitle"),
+            message: L10n.string("Settings_xteink_reconnectMessage"), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L10n.string("Common_notNow"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.string("Settings_xteink_pairConfirm"), style: .default) { _ in
+            Task { @MainActor in
+                do {
+                    try await center.restoreAccessoryAccess(
+                        displayName: L10n.string("Settings_xteink_pickerAccessoryName"))
+                } catch {
+                    SharedDiagnosticLog.record("Access recovery failed: \(error)", category: "xteink")
+                    let failure = UIAlertController(
+                        title: L10n.string("Settings_xteink_pairFailedTitle"),
+                        message: L10n.string("Settings_xteink_reconnectFailed"), preferredStyle: .alert)
+                    failure.addAction(UIAlertAction(title: L10n.string("Common_ok"), style: .default))
+                    PluginTopPresenter.current()?.present(failure, animated: true)
+                }
+            }
+        })
+        presenter.present(alert, animated: true)
     }
 
     static func appDidEnterBackground() {

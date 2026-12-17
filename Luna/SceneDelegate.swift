@@ -265,6 +265,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         (UIApplication.shared.delegate as? AppDelegate)?.startLaunchMaintenance()
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        guard !LunaStage.isActive, NSClassFromString("XCTestCase") == nil else { return }
+        AppLaunchServices.shared.whenReady {
+            Task { @MainActor in await KindWiring.offerXteinkRecovery() }
+        }
+    }
+
     func sceneWillEnterForeground(_ scene: UIScene) {
         // UIKit sends this on cold launch too. The launch pass already owns
         // refresh/retry work, and runs it after the first card is revealed.

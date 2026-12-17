@@ -529,6 +529,10 @@
 "Settings_xteink_pairRow_Luna" = "Pair Xteink";
 "Settings_xteink_pairDetail_Luna" = "Tap to pair over Bluetooth";
 "Settings_xteink_pairedDetail_Luna" = "Paired. Tap to pair again.";
+"Settings_xteink_reconnect_Luna" = "Reconnect";
+"Settings_xteink_reconnectTitle_Luna" = "Reconnect Xteink?";
+"Settings_xteink_reconnectMessage_Luna" = "Luna needs Bluetooth access to your reader again. Tap Continue, start Luna Sync on your Xteink, then choose it on your phone.";
+"Settings_xteink_reconnectFailed_Luna" = "Check that Bluetooth is on and try again in Xteink settings.";
 "Settings_xteink_pairTitle_Luna" = "Pair Xteink";
 "Settings_xteink_pairMessage_Luna" = "On your Xteink, open File Transfer → Pair Luna, or Settings → Plugins → Pair Luna. Then choose your reader on this iPhone.";
 "Settings_xteink_pairConfirm_Luna" = "Continue";

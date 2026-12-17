@@ -19,6 +19,10 @@ struct PluginHookAck: Decodable {}
 
 public final class PluginDetailScreen: NavHeaderTableController {
 
+    /// App-only recovery for a saved device that lost system access.
+    public static var accessoryRecovery: ((String) async -> UIAction?)?
+    private var reconnectAction: UIAction?
+
     private enum Row: Equatable {
         case enable
         case reenable
@@ -63,6 +67,29 @@ public final class PluginDetailScreen: NavHeaderTableController {
         headerTitle = listing.summary.name
         super.viewDidLoad()
         reloadValues()
+    }
+
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        refreshAccessoryAction()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshAccessoryAction),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        NotificationCenter.default.removeObserver(
+            self, name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    @objc private func refreshAccessoryAction() {
+        guard listing.settings.contains(where: { $0.type == .pairedDevice }),
+              let recovery = Self.accessoryRecovery else { return }
+        Task { @MainActor in
+            reconnectAction = await recovery(listing.summary.id)
+            reloadValues()
+        }
     }
 
     private func reloadValues() {
@@ -256,6 +283,13 @@ public final class PluginDetailScreen: NavHeaderTableController {
             let cell = subtitleCell(
                 field, value: value ?? L10n.string("Plugins_pairedDeviceNotPaired"))
             let button = UIButton(configuration: .plain())
+            if value != nil, let reconnectAction {
+                button.configuration?.title = reconnectAction.title
+                button.addAction(reconnectAction, for: .touchUpInside)
+                button.sizeToFit()
+                cell.accessoryView = button
+                return cell
+            }
             button.configuration?.title = value == nil
                 ? L10n.string("Plugins_pairButton") : L10n.string("Plugins_unpairButton")
             let action = value == nil ? PluginFieldAction.pair : .unpair
@@ -330,6 +364,7 @@ public final class PluginDetailScreen: NavHeaderTableController {
             values[field.key] = visibleJSON
             notifySettingsChanged(key: field.key, valueJSON: visibleJSON)
             if reloadsRows { reloadValues() }
+            if field.key == "enabled" { refreshAccessoryAction() }
         } catch {
             presentError(error)
         }
@@ -356,7 +391,7 @@ public final class PluginDetailScreen: NavHeaderTableController {
             _ = await invoker.invoke(
                 .onAction, pluginID: listing.summary.id,
                 argument: Argument(key: field.key, action: action?.rawValue),
-                timeout: 30, decode: PluginHookAck.self)
+                timeout: action == .pair ? 150 : 30, decode: PluginHookAck.self)
             self.reloadValues()
         }
     }
